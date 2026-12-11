@@ -163,7 +163,99 @@ Pure uniform #FF00FF chroma-key background in every cell, no added text, shadows
     mapped.save(NORM / "edition-motion_normal.webp", quality=93)
 
 
+def menus(reference):
+    designs = {
+        "selector": ("1:1", """One tiny game menu selection glyph on a pure flat #FF00FF backdrop.
+A hand-painted asymmetric, slender RIGHT pointing flare: short ivory-gold engraved brushstroke
+like the arc of a rising star, bright tip and soft bronze tail, with a single small teal glint.
+Clean silhouette, no diamond, enclosing shape, lettering, frame, or button. Centered and isolated."""),
+        "outcome": ("16:9", """Paint a ceremonial sci-fi victory vignette for the Elysium orbital med-bay, isolated on pure #FF00FF.
+At center top a painted antique gold orbital crest with a small white and teal medical star.
+Fine sweeping engraved laurel wings extending out to left and right and curling up, with small bright teal inlays.
+Wings and crest occupy a slim horizontal composition. Below crest in the middle, leave EMPTY MAGENTA for game title lettering.
+Not a box or solid panel: open silhouettes, no rectangular outline, no backplate, no typography, game interface illustration."""),
+    }
+
+    def create(item):
+        name, (aspect, prompt) = item
+        src = render("edit", RAW / f"edition_menu_{name}.png", prompt, (reference,), aspect)
+        with Image.open(src) as image:
+            art = key(image)
+            art = art.crop(art.getbbox())
+            art.thumbnail((600, 200) if name == "outcome" else (140, 60), Image.Resampling.LANCZOS)
+            art.save(ART / f"edition-{name}.webp", quality=94)
+
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(create, designs.items()))
+
+
+COMBAT = {
+    "attack": ("weapon already extended at the instant of firing, recoil peak, recoil return, settling, lowering weapon, ready stance",
+               (1, .7, .55, .45, .25, .15), (0, -7, -4, -2, 0, 0)),
+    "hit": ("sharp hit reaction, maximum stagger, bracing, pulling upright, re-centering, ready",
+            (.35, .15, .1, .2, .25, .3), (-4, -9, -7, -4, -2, 0)),
+    "death": ("initial collapse, buckling, dropping to one side, hitting the ground, settling, still fully prone",
+              (.3, .2, .1, .1, 0, 0), (0, 3, 8, 15, 21, 25)),
+}
+
+
+def combat_pose(path, action):
+    _, arms, motion = COMBAT[action]
+    image = Image.new("RGB", (768, 512), "#ff00ff")
+    pen = ImageDraw.Draw(image)
+    for row, (fx, fy) in enumerate(((1, 0), (0, .62), (-1, 0), (0, -.62))):
+        for frame, (arm, shift) in enumerate(zip(arms, motion)):
+            x, y = frame * 128 + 64, row * 128 + 62
+            fall = shift if action == "death" else 0
+            cx, cy = x + (fall if action == "death" else fx * shift), y + fall * .25 + fy * shift
+            pen.line((cx - 7, cy + 10, x - 12, y + 35), "#54595c", width=9)
+            pen.line((cx + 7, cy + 10, x + 12, y + 31), "#738084", width=9)
+            pen.ellipse((cx - 18, cy - 14 + fall * .4, cx + 18, cy + 19), fill="#788688")
+            hx, hy = cx + fx * 9 + fall * .34, cy + fy * 8 - 17 + fall
+            pen.ellipse((hx - 8, hy - 9, hx + 8, hy + 9), fill="#bac7c7")
+            pen.line((cx + fx * 8, cy + fy * 8, cx + fx * (15 + arm * 28), cy + fy * (15 + arm * 28) + 4),
+                     "#41484c", width=9)
+    image.save(path)
+
+
+def combat(reference):
+    def create(job):
+        actor, name, desc, action = job
+        stem = f"edition_{name}_{action}6"
+        guide = RAW / f"{stem}_guide.png"
+        combat_pose(guide, action)
+        design = RAW / f"edition_{name}_design.png"
+        identity = design if design.exists() else RAW / f"edition_{name}_design_actions.png"
+        if not identity.exists():
+            identity = render("edit", design, f"Four-view high-three-quarter production identity sheet, {desc}.", (reference,), "4:1")
+        sheet = render("edit", RAW / f"{stem}.png", f"""
+Paint a precise 6 column by 4 row professional game animation sheet of one whole isolated {desc}.
+Every row has the same six consecutive, clearly distinct animation poses from left to right: {COMBAT[action][0]}.
+Rows from top: facing right (east), toward camera (south), left (west), away from camera (north).
+First reference is palette, second is actor identity, third is the EXACT grid and pose guide.
+Lock camera, actor scale and floor contact in each cell. Retain enough space to fall fully prone.
+Stationary turret pivots from its anchored base; hovering scout has NO legs and banks instead.
+Every cell on perfectly uniform #FF00FF, broad gutters, no text, no borders, no added effects.
+""", (reference, identity, guide), "3:2")
+        return actor, tuple(COMBAT).index(action), sheet, normal(sheet, "3:2")
+
+    size = 128
+    atlas = Image.new("RGBA", (size * 12, size * 24))
+    mapped = Image.new("RGB", atlas.size, (128, 128, 255))
+    jobs = [(i, name, desc, action) for i, (name, desc) in enumerate(ENTITIES) for action in COMBAT]
+    with ThreadPoolExecutor(12) as pool:
+        for actor, action, sheet, maps in pool.map(create, jobs):
+            with Image.open(sheet) as albedo, Image.open(maps) as normals:
+                for i, (a, n) in enumerate(zip(grid(albedo, 6, 4), grid(normals, 6, 4))):
+                    direction, frame = divmod(i, 6)
+                    xy = ((direction % 2 * 6 + frame) * size, ((actor * 3 + action) * 2 + direction // 2) * size)
+                    atlas.paste(key(a).resize((size, size), Image.Resampling.LANCZOS), xy)
+                    mapped.paste(n.resize((size, size), Image.Resampling.LANCZOS), xy)
+    atlas.save(ART / "edition-combat.webp", quality=91)
+    mapped.save(NORM / "edition-combat_normal.webp", quality=93)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("phase", choices=["ui", "world", "motion"])
+    parser.add_argument("phase", choices=["ui", "world", "motion", "menus", "combat"])
     globals()[parser.parse_args().phase](style())

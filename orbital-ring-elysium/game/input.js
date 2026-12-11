@@ -8,6 +8,7 @@ export class Controls {
     this.mouseDown = false;
     this.mode = 'mouse';
     this.padButtons = [];
+    this.padVertical = 0;
     const mapping = { Space: 0, KeyQ: 2, KeyE: 3 };
     const navigation = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS'];
     const touch = () => {
@@ -100,7 +101,7 @@ export class Controls {
     const actions = new Set(this.queued);
     this.queued.clear();
     if (this.mouseDown) actions.add(1);
-    let aim = null, padStart = false;
+    let aim = null, padStart = false, padConfirm = false, padBack = false, padMove = 0;
     const pad = Array.from(navigator.getGamepads?.() || []).find(Boolean);
     if (pad) {
       const axis = i => Math.abs(pad.axes[i] || 0) > .18 ? pad.axes[i] : 0;
@@ -115,14 +116,22 @@ export class Controls {
       if (pressed(7) || pressed(2)) actions.add(1);
       if (edge(4) || edge(1)) actions.add(2);
       if (edge(5) || edge(3)) actions.add(3);
-      padStart = edge(9) || edge(0);
+      const vertical = pressed(12) || py < -.5 ? -1 : pressed(13) || py > .5 ? 1 : 0;
+      if (vertical !== this.padVertical) padMove = vertical;
+      this.padVertical = vertical;
+      padStart = edge(9);
+      padConfirm = edge(0);
+      padBack = edge(1);
       this.padButtons = pad.buttons.map(button => button.pressed);
-    } else this.padButtons = [];
+    } else {
+      this.padButtons = [];
+      this.padVertical = 0;
+    }
     if (this.mode === 'mouse' && this.point && view) {
       const rect = this.canvas.getBoundingClientRect();
       aim = {x: view.x + (this.point[0] - rect.left) * view.width / rect.width,
         y: view.y + (this.point[1] - rect.top) * view.height / rect.height};
     }
-    return {x, y, actions, aim, padStart};
+    return {x, y, actions, aim, padStart, padConfirm, padBack, padMove};
   }
 }

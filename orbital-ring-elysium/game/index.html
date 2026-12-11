@@ -45,9 +45,10 @@
       <div class="embers" aria-hidden="true"></div>
       <h1 class="wordmark"><span>Orbital Ring: Elysium Break</span></h1>
       <nav class="menu" aria-label="Main menu">
-        <button id="launch" class="metal" disabled>Start</button>
-        <button id="controls-menu" class="menu-link" aria-expanded="false" aria-controls="bindings">Controls</button>
+        <button id="launch" class="menu-choice" data-selected disabled>Start</button>
+        <button id="controls-menu" class="menu-choice" aria-expanded="false" aria-controls="bindings">Controls</button>
         <span id="loading" role="status">Loading</span>
+        <span id="menu-hint" class="menu-hint" hidden>Press any key</span>
       </nav>
       <div id="bindings" class="bindings ornate" hidden>
         <h2>Controls</h2>
@@ -60,17 +61,17 @@
           <dt>Drone Hack</dt><dd>E / RB</dd>
         </dl>
         <p>On touch, drag the stick and tap an ability.</p>
-        <button id="controls-back" class="menu-link">Back</button>
+        <button id="controls-back" class="menu-choice" data-selected>Back</button>
       </div>
     </section>
 
     <section id="result" class="result" hidden>
-      <div class="outcome ornate">
-        <div class="medal" aria-hidden="true"></div>
+      <div class="outcome">
+        <div class="outcome-crest" aria-hidden="true"></div>
         <div id="result-label"></div>
         <h2 id="result-title"></h2>
         <div id="result-score"></div>
-        <button id="retry" class="metal">Redeploy</button>
+        <button id="retry" class="menu-choice" data-selected>Redeploy</button>
       </div>
     </section>
   </main>

@@ -129,7 +129,7 @@ export class ArenaView {
   async load(assets, atlas) {
     this.atlas = atlas;
     this.textures = {};
-    await Promise.all(['arena', 'actors', 'effects'].map(async name => {
+    await Promise.all(['arena', 'actors', 'combat', 'effects'].map(async name => {
       const images = await Promise.all([loadImage(assets[name]), loadImage(assets[name + 'Normal'])]);
       this.textures[name] = images.map(image => this.texture(image));
     }));
@@ -215,8 +215,10 @@ export class ArenaView {
   sprite(sheet, row, col, x, y, size, angle = 0, tint = white) {
     this.bind(sheet);
     const actor = sheet === 'actors';
-    const cols = actor ? 8 : this.atlas.columns, rows = actor ? 32 : this.atlas.columns;
-    const inset = .65 / (actor ? 128 : this.atlas.cell);
+    const combat = sheet === 'combat';
+    const cols = combat ? 12 : actor ? 8 : this.atlas.columns;
+    const rows = combat ? 24 : actor ? 32 : this.atlas.columns;
+    const inset = .65 / (actor || combat ? 128 : this.atlas.cell);
     this.quad(x, y, size, size, tint, 0, angle,
       [(col + inset) / cols, (row + inset) / rows, (col + 1 - inset) / cols, (row + 1 - inset) / rows]);
   }
@@ -292,29 +294,35 @@ export class ArenaView {
       const sector = Math.round(heading / arc);
       const facing = (sector % directions + directions) % directions;
       let animation = row * 8, frame = facing;
+      let sheet = 'actors', action = -1, progress = 0;
       let lean = (heading - sector * arc) * .25;
       let lift = 0, kick = 0;
       if (!e.hp) {
-        const fall = clamp(e.death / .42, 0, 1);
-        animation += 7;
-        frame = facing * 2 + Number(fall > .46);
-        lift = -4 * Math.sin(fall * Math.PI);
-        lean *= 1 - fall;
-      } else if (e.hit || e.attack || e.warning || !e.moving) {
-        animation += e.hit ? 6 : e.attack || e.warning ? 5 : 4;
-        const strike = e.attack ? 1 - e.attack / e.attackDuration : 0;
-        const punch = player && e.attackKind === 0;
-        frame = facing * 2 + (e.hit ? Number(e.hit < .09) : e.warning ? 0 :
-          e.attack ? Number(strike < .55 && (!punch || strike > .14)) : Math.floor(t * 2) % 2);
-        kick = e.hit ? -4 * e.hit / .18 : e.attack ?
-          (punch ? 9 * Math.sin(strike * Math.PI) : -7 * Math.pow(1 - strike, 3)) : 0;
-        if (e.warning) kick = -e.warning.charge * 3;
+        action = 2;
+        progress = clamp(e.death / .42, 0, 1);
+        lean *= 1 - progress;
+      } else if (e.hit) {
+        action = 1;
+        progress = 1 - e.hit / .18;
+      } else if (e.attack) {
+        action = 0;
+        progress = 1 - e.attack / e.attackDuration;
+        kick = player && e.attackKind === 0 ? 9 * Math.sin(progress * Math.PI) : -4 * (1 - progress) ** 3;
+      } else if (e.warning || !e.moving) {
+        animation += e.warning ? 5 : 4;
+        frame = facing * 2 + (e.warning ? 0 : Math.floor(t * 2) % 2);
+        kick = e.warning ? -e.warning.charge * 3 : 0;
       } else {
         animation += Math.floor(e.phase) % 4;
         lift = Math.sin(e.phase * Math.PI) * (e.type === 'scout' ? 2.8 : 1.2);
       }
+      if (action >= 0) {
+        sheet = 'combat';
+        animation = (row * 3 + action) * 2 + Math.floor(facing / 2);
+        frame = (facing % 2) * 6 + Math.min(5, Math.floor(progress * 6));
+      }
       if (e.type === 'scout' && e.hp) lift += 4 + Math.sin(t * 8 + row) * 2.5;
-      this.sprite('actors', animation, frame, e.x + Math.cos(heading) * kick,
+      this.sprite(sheet, animation, frame, e.x + Math.cos(heading) * kick,
         e.y - width * .22 - lift + Math.sin(heading) * kick * .55,
         width, lean, e.hit ? [1.45, .9, .8, 1] : player ? [1.25, 1.19, 1.12, 1] : white);
       if (!player && e.hp) {

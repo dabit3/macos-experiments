@@ -6,6 +6,7 @@ const el = id => document.getElementById(id);
 const canvas = el('arena'), hud = el('hud'), briefing = el('briefing'), result = el('result');
 const launch = el('launch'), loading = el('loading'), retry = el('retry');
 const menu = el('controls-menu'), bindings = el('bindings'), back = el('controls-back');
+const menuHint = el('menu-hint'), titleChoices = [launch, menu];
 const map = el('map'), scope = map.getContext('2d');
 const battle = el('battle-ink'), ink = battle.getContext('2d');
 const buttons = [...document.querySelectorAll('[data-ability]')];
@@ -17,7 +18,7 @@ const stages = [
   ['Med-bay', 'Reach the medical beacon']
 ];
 const offline = globalThis.ELY_FILES;
-const art = Object.fromEntries(Object.entries({arena: 'edition-arena', actors: 'edition-motion', effects: 'effects'}).flatMap(([name, file]) => [
+const art = Object.fromEntries(Object.entries({arena: 'edition-arena', actors: 'edition-motion', combat: 'edition-combat', effects: 'effects'}).flatMap(([name, file]) => [
   [name, '../assets/processed/' + file + '.webp'], [name + 'Normal', '../assets/normals/' + file + '_normal.webp']
 ]));
 const sounds = ['punch', 'rail', 'shield', 'hack'].map(name => '../assets/audio/' + name + '.wav');
@@ -103,6 +104,13 @@ let prev = performance.now(), freeze = 0, inkDrawn = false;
 const defeatHold = .44;
 let mapTime = -1;
 const pending = new Set();
+let selected = 0;
+
+function selectChoice(index, focus = false) {
+  selected = index;
+  titleChoices.forEach((choice, i) => choice.toggleAttribute('data-selected', i === selected));
+  if (focus) titleChoices[selected].focus();
+}
 
 function showBindings(open) {
   bindings.hidden = !open;
@@ -234,8 +242,24 @@ launch.addEventListener('click', start);
 retry.addEventListener('click', start);
 menu.addEventListener('click', () => showBindings(true));
 back.addEventListener('click', () => showBindings(false));
+titleChoices.forEach((choice, index) => {
+  choice.addEventListener('pointerenter', () => selectChoice(index));
+  choice.addEventListener('focus', () => selectChoice(index));
+});
 addEventListener('keydown', event => {
-  if (event.code === 'Escape' && !bindings.hidden) showBindings(false);
+  if (briefing.hidden) return;
+  if (!bindings.hidden) {
+    if (event.code === 'Escape') showBindings(false);
+    return;
+  }
+  if (!assetsReady || event.ctrlKey || event.altKey || event.metaKey) return;
+  menuHint.hidden = true;
+  if (event.code === 'ArrowUp' || event.code === 'ArrowDown') {
+    event.preventDefault();
+    selectChoice(1 - selected, true);
+  } else if (!titleChoices.includes(document.activeElement) && event.code !== 'Tab') {
+    selectChoice(selected, true);
+  }
 });
 canvas.addEventListener('webglcontextlost', event => {
   event.preventDefault();
@@ -244,6 +268,7 @@ canvas.addEventListener('webglcontextlost', event => {
   hud.hidden = result.hidden = true;
   briefing.hidden = false;
   launch.disabled = true;
+  menuHint.hidden = true;
   loading.textContent = 'Graphics interrupted. Reload to play.';
 });
 
@@ -260,7 +285,16 @@ function loop(now) {
     view.draw(mission);
     if (mission.hero.death >= defeatHold) end();
   } else if (!mission || mission.outcome) {
-    if (input.padStart) start();
+    if (!bindings.hidden) {
+      if (input.padBack || input.padConfirm) showBindings(false);
+    } else if (!briefing.hidden && assetsReady) {
+      if (input.padMove) {
+        selectChoice(input.padMove < 0 ? 0 : 1, true);
+        menuHint.hidden = true;
+      }
+      if (input.padConfirm) titleChoices[selected].click();
+      else if (input.padStart) start();
+    } else if (input.padStart || input.padConfirm) start();
   } else if (document.visibilityState === 'visible') {
     for (const action of input.actions) pending.add(action);
     const activeTime = Math.max(0, dt - freeze);
@@ -297,6 +331,7 @@ async function initialize() {
     assetsReady = true;
     launch.disabled = false;
     loading.textContent = '';
+    menuHint.hidden = false;
     requestAnimationFrame(loop);
   } catch (error) {
     loading.textContent = 'Unable to start: ' + error.message;

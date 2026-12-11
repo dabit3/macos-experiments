@@ -51,17 +51,31 @@ globalThis.renderTier = () => {
 def desktop(browser, url, save, errors):
     page = browser.new_page(viewport={"width": 1280, "height": 720})
     page.add_init_script("delete Array.prototype.findLast")
+    page.add_init_script("""(() => {
+      const buttons = Array.from({length: 16}, () => ({pressed: false}));
+      globalThis.padButton = (button, pressed) => { buttons[button].pressed = pressed; };
+      navigator.getGamepads = () => [{axes: [0, 0, 0, 0], buttons}];
+    })()""")
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
     page.route("**/main.js", lambda route: route.fulfill(
         response=(response := route.fetch()), body=response.text() + TRACE))
     page.goto(url)
     launch = page.get_by_role("button", name="Start")
-    launch.wait_for()
+    page.wait_for_function("!document.querySelector('#launch').disabled")
+    assert page.locator("#menu-hint").is_visible()
     save(page, "title")
-    page.get_by_role("button", name="Controls").focus()
+    menu = page.get_by_role("button", name="Controls")
+    menu.hover()
+    assert menu.get_attribute("data-selected") is not None
+    page.keyboard.press("ArrowUp")
+    assert launch.get_attribute("data-selected") is not None
+    page.evaluate("padButton(13, true)")
+    page.wait_for_function("document.querySelector('#controls-menu').hasAttribute('data-selected')")
+    page.evaluate("padButton(13, false)")
     page.keyboard.press("Enter")
     assert page.locator("#bindings").is_visible()
+    save(page, "controls")
     page.keyboard.press("Escape")
     assert launch.is_visible()
     launch.click()
@@ -96,6 +110,7 @@ def desktop(browser, url, save, errors):
     ability(2, "q", "shield")
     assert int(page.locator(".dome").get_attribute("aria-valuenow")) > 0
     page.wait_for_function("breachTrace().target?.type === 'scout'", timeout=8000)
+    save(page, "scout")
     s = state()
     aim(s["target"], s["view"])
     ability(3, "e", "hack")
@@ -116,6 +131,7 @@ def desktop(browser, url, save, errors):
     firing = False
     fought = False
     ward = False
+    seen = {"scout"}
     for _ in range(420):
         s = state()
         if s["outcome"]:
@@ -125,6 +141,10 @@ def desktop(browser, url, save, errors):
             ward = True
         wanted = set()
         if s["target"] and s["stage"] in (0, 2):
+            kind = s["target"]["type"]
+            if kind not in seen:
+                save(page, kind)
+                seen.add(kind)
             aim(s["target"], s["view"])
             if not firing:
                 page.mouse.down()
@@ -160,6 +180,7 @@ def desktop(browser, url, save, errors):
     if firing:
         page.mouse.up()
     assert state()["outcome"] == "won", json.dumps(state(), default=str)
+    assert seen == {"scout", "turret", "warden"}, seen
     assert page.locator("#result-title").inner_text() == "MED-BAY SECURED"
     best = page.evaluate("Number(localStorage.getItem('orbital-ring-elysium.best'))")
     assert best > 0
