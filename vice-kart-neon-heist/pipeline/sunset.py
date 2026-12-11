@@ -28,8 +28,8 @@ no horizon, no text, no cars on course, no labels, no black borders. First refer
 PALETTES = [
     "pearl turquoise superkart with two warm white stripes, purple tinted windshield",
     "persimmon red superkart with cream number-free racing stripe, ivory rear wing",
-    "mango gold rally kart with dark teal greenhouse, stubby square hood and black wheels",
-    "violet superkart, pink stripe, white wheels, wing and rounded wheel arches",
+    "mango gold open-cockpit circuit kart with a cream stripe, dark teal helmet and black exposed wheels",
+    "violet open-cockpit circuit kart with pink stripes, pale lilac helmet and exposed wheels",
     "police intercept kart, pearl white body, navy hood, cyan and red rooftop lightbar, no lettering",
 ]
 
@@ -168,7 +168,7 @@ frames, ample padding, pure flat #FF00FF magenta everywhere else, no stray shado
     studio.normal(atlas, NORMALS / "sunset-karts.webp", atlas.size)
 
 
-def articulated_karts():
+def articulated_karts(cars=range(5)):
     lineup = RAW / "sunset-lineup.png"
     guide = pose_guide(16)
     motions = [
@@ -183,6 +183,20 @@ def articulated_karts():
 
     def paint(job):
         car, pose = job
+        if car in (2,3):
+            color, source, palette = (
+                ("gold",1,"persimmon red body to mango gold ochre, red/white driver accents to dark jade")
+                if car==2 else ("violet",0,"turquoise body to electric plum, white stripes to pale coral, helmet to lilac")
+            )
+            raw = RAW / f"ocean-{color}-kart-{pose}.png"
+            reference = RAW / f"ocean-kart-{source}-{pose}.png"
+            edit(f"""Repaint the second reference, which is the authoritative exact 4 by 4
+game sprite atlas. Keep every sub-cell center, vehicle direction, geometry, proportions,
+displacement, framing, paint style, and pose unchanged. Colorway only: change {palette}.
+Keep the exposed tires, low racing body with rear wing, and helmet
+driver. Match all sixteen heading silhouettes exactly. Keep solid pure #FF00FF background.
+No numbers, no letters, no ground, no shadows.""", raw, "1:1", 551+(car-2)*4+pose, [reference], "2K")
+            return car, pose, solid_atlas(Image.open(raw), 4, 4, 128)
         raw = RAW / f"ocean-kart-{car}-{pose}.png"
         edit(f"""EXACT 4 by 4 atlas of sixteen small painted game sprites. Car identity: {PALETTES[car]},
 from column {car+1} of reference two. Follow reference three for exact sub-cell center, rotation and
@@ -196,11 +210,69 @@ One mechanically expressive pose throughout this sheet: {motions[pose]}""",
         return car, pose, art
 
     with ThreadPoolExecutor(max_workers=5) as pool:
-        atlases = [Image.new("RGBA", (1024,1024)) for _ in PALETTES]
-        for car, pose, art in pool.map(paint, ((car,pose) for car in range(5) for pose in range(4))):
+        atlases = {car: Image.new("RGBA", (1024,1024)) for car in cars}
+        for car, pose, art in pool.map(paint, ((car,pose) for car in atlases if car not in (2,3) for pose in range(4))):
             atlases[car].paste(art, (512*(pose%2),512*(pose//2)))
-        for car, art in enumerate(atlases):
+        for car, pose, art in pool.map(paint, ((car,pose) for car in atlases if car in (2,3) for pose in range(4))):
+            atlases[car].paste(art, (512*(pose%2),512*(pose//2)))
+        for car, art in atlases.items():
             art.save(PROCESSED / f"ocean-kart-{car}.webp", "WEBP", lossless=True)
+
+
+def release_stage():
+    raw = RAW / "ocean-awards.png"
+    edit("""One isolated in-world coastal racing winners' stage, hand-painted game asset.
+Wide symmetrical Art Deco structure with three connected bays: elevated central champagne-gold
+deck, lower teal left deck, lowest warm coral right deck. Broad flat textured concrete decks
+with wet reflections, enamel panels, layered bronze metalwork, glowing neon edge tubes and
+small integrated lamps. Racing karts will stand atop the decks; don't paint any vehicles or
+people. Fixed north-up 3/4 oblique orthographic view, vertical faces extend toward image bottom,
+no diagonal isometric rotation. Deck centers at 20/50/80 percent horizontal; central deck center
+at 38 percent down, side decks a little lower. Draw very wide, nearly fill image width,
+with empty pure #FF00FF backing and no cast shadow or floor outside entire stage silhouette.
+No podium numbers, letters, signage, borders or typography.""",
+         raw, "16:9", 538)
+    art = studio.key(Image.open(raw))
+    art = art.crop(art.getbbox())
+    art.thumbnail((1024, 576), Image.Resampling.LANCZOS)
+    art.save(PROCESSED / "ocean-awards.webp", lossless=True)
+    studio.normal(art, NORMALS / "ocean-awards.webp", art.size)
+
+
+def release_hud():
+    raw = RAW / "ocean-hud.png"
+    edit("""Exact 2 by 2 atlas, four independent transparent-cutout game assets on pure #FF00FF.
+Top left: front view of premium arcade racing item roulette housing, a wide rounded
+inset smoked indigo glass viewport, vintage dashboard art deco brushed bronze casing,
+painted ivory reflections, a pair of tiny turquoise indicator lights. Empty dark center
+for a large game icon. Top right: compact horizontal enameled grand prix course badge
+backplate, asymmetric polished bronze speed lines with dark indigo recessed face,
+blank center for typesetting later. Bottom cells empty magenta. Hand-painted with ink
+edges and tiny enamel wear, not flat vector, no words, numbers or symbols.""",
+         raw, "1:1", 539)
+    parts = studio.cells(Image.open(raw), 2, 2)
+    for name, part in zip(("roulette", "edition"), parts):
+        art = studio.key(part)
+        art = art.crop(art.getbbox())
+        art.thumbnail((360, 300), Image.Resampling.LANCZOS)
+        art.save(PROCESSED / f"ocean-{name}.webp", lossless=True)
+
+
+def release_street():
+    raw = RAW / "ocean-street-life.png"
+    edit("""Exact 4 columns by 2 rows game sprite atlas, 8 isolated subjects, pure solid
+#FF00FF background. North-up 3/4 oblique orthographic art matching a painterly Art Deco
+Miami blue hour street. Each isolated sprite entirely within its cell with margin.
+Row 1 left to right: circular iron utility manhole seen on flat ground; a wet asphalt
+puddle with silver and teal rim and only reflections inside; worn ivory pair of short
+parallel skew-free white directional chevrons painted on the ground pointing right;
+horizontal bronze sidewalk drain grill. Row 2 left to right: pedestrian walking east
+in pale teal summer outfit; pedestrian walking east in warm cream and coral outfit;
+low muted magenta 1980s convertible civilian car pointed right, tail lights;
+small street bollard lantern with jade enamel posts and warm interior light.
+One subject per cell, no cast shadows, no extra scenery, no grid, no writing.""",
+         raw, "16:9", 540)
+    solid_atlas(Image.open(raw), 4, 2, 128, PROCESSED / "ocean-street-life.webp")
 
 
 def pickups():
@@ -314,7 +386,8 @@ weathering, luxurious illustration, detailed material transitions without clutte
     with ThreadPoolExecutor(max_workers=6) as pool:
         if not (RAW / "sunset-lineup.png").exists():
             racers()
-        jobs = [pool.submit(job) for job in (oblique_circuit, articulated_karts, pickups, title, driver_cast)]
+        jobs = [pool.submit(job) for job in (oblique_circuit, articulated_karts, pickups, title, driver_cast,
+                                             release_stage, release_hud, release_street)]
         for job in jobs:
             job.result()
         vfx()

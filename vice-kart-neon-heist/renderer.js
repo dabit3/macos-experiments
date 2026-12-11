@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const { track, gatePositions, gateHalfWidth, boostPads, abilities, turboColors } = Vice;
+  const { track, gatePositions, gateHalfWidth, boostPads, abilities, turboColors, onRoute, circuit, surfaceAt } = Vice;
   const assets = "assets/";
   const images = {
     coast: "processed/ocean-drive-oblique.webp", land: "normals/ocean-drive-oblique.webp",
@@ -8,13 +8,25 @@
     kart0: "processed/ocean-kart-0.webp", kart1: "processed/ocean-kart-1.webp",
     kart2: "processed/ocean-kart-2.webp", kart3: "processed/ocean-kart-3.webp", kart4: "processed/ocean-kart-4.webp",
     icons: "processed/sunset-gear.webp", fx: "processed/sunset-fx.webp", fxNormals: "normals/sunset-fx.webp",
-    canopy: "processed/ocean-canopies.png"
+    canopy: "processed/ocean-canopies.png",
+    stage: "processed/ocean-awards.webp", stageNormals: "normals/ocean-awards.webp",
+    street: "processed/ocean-street-life.webp"
   };
   const squash = 1;
   const TAU = Math.PI*2;
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const angleDelta = (a, b) => Math.atan2(Math.sin(b-a), Math.cos(b-a));
   const canopies = OCEAN_CANOPIES.map(([l,t,r,b])=>({x:(l+r)/2,y:(t+b)/2,w:r-l,h:b-t,anchor:b+65}));
+  const roadDetails = Array.from({length:34},(_,i)=>{
+    const sid = i%4, s = (i+.48)*circuit/34;
+    const p = onRoute(s,(i%3===0 ? -1 : 1)*(sid===3 ? 64 : 26+i%3*12));
+    return {...p,sid,w:[25,86,54,38][sid],h:[19,39,39,22][sid],opacity:[.7,.32,.57,.77][sid]};
+  }).filter(({x,y,w,h})=>[[-w/2,0],[w/2,0],[0,-h/2],[0,h/2]].every(([dx,dy])=>surfaceAt(x+dx,y+dy)>=4));
+  const streetSites = Array.from({length:24},(_,i)=>{
+    const p=onRoute((i+.1)*circuit/24,(i%2 ? 1 : -1)*(track.road*.5+17));
+    return {...p,i};
+  }).filter(({x,y})=>surfaceAt(x,y)===3 || surfaceAt(x,y)===2);
+  const trafficLanes = [[405,954,562,949],[1010,962,1190,956],[1421,1294,1571,1268],[401,404,568,398]];
   const lamps = [
     [475,1218,[1,.38,.16]], [665,1256,[1,.58,.24]], [913,1257,[.10,.88,.79]],
     [1364,1238,[1,.27,.48]], [1538,1204,[.19,.70,1]], [638,955,[1,.26,.54]],
@@ -45,7 +57,7 @@
         p = pixels;
       }
       vec2 axis = facing;
-      world = rect.xy + (mode == 5 || mode == 6 || mode == 9 ? axis*p.x+vec2(-axis.y,axis.x)*p.y : right*p.x+down*p.y);
+      world = rect.xy + (mode == 5 || mode == 6 || mode == 9 || mode == 12 || mode == 14 ? axis*p.x+vec2(-axis.y,axis.x)*p.y : right*p.x+down*p.y);
       vec2 q = world - camera;
       vec2 screen = vec2(dot(q,right), dot(q,down)) / viewport;
       gl_Position = vec4(screen.x*2., -screen.y*2., 0., 1.);
@@ -75,17 +87,12 @@
     ink.a *= float(all(greaterThanEqual(q,vec2(0.))) && all(lessThanEqual(q,vec2(1.))));
     return vec4(ink.rgb*ink.a,ink.a);
   }
-  vec4 registeredBlend(vec4 a, vec4 b, float weight) {
-    vec4 blended = mix(a,b,weight);
-    float silhouette = weight<.5 ? a.a : b.a;
-    return vec4(blended.rgb * silhouette/max(blended.a,.01),silhouette);
-  }
   vec4 kartPaint(float pose) {
     float lo = floor(poses.x), part = fract(poses.x);
     const float arc = .3926990817;
     vec4 a = kartFrame(lo,pose,part*arc);
     vec4 b = kartFrame(mod(lo+1.,16.),pose,(part-1.)*arc);
-    return registeredBlend(a,b,part);
+    return mix(a,b,smoothstep(.16,.84,part));
   }
   void main() {
     if (mode == 3) {
@@ -115,15 +122,11 @@
       outColor = vec4(flame,edge*alpha);
       return;
     }
-    if (mode == 11) {
-      vec2 p = abs(local-.5);
-      float r = length(p);
-      float face = 1.-smoothstep(.483,.5,r);
-      float edge = smoothstep(.413,.441,r)*(1.-smoothstep(.463,.476,r));
-      float detail = step(.84,fract((local.x+local.y)*9.))*smoothstep(.26,.40,p.x);
-      vec3 top = mix(vec3(.018,.035,.075),motion.rgb*.32,1.-local.y);
-      vec3 lit = mix(top+detail*.13,motion.rgb*motion.w,edge);
-      outColor = vec4(lit,face*alpha);
+    if (mode == 14) {
+      vec2 p=abs(local-.5);
+      float tires=exp(-abs(p.y-.25)*63.);
+      float fade=1.-smoothstep(.36,.5,p.x);
+      outColor=vec4(.029,.034,.053,fade*tires*alpha);
       return;
     }
     bool terrain = mode == 0 || mode == 8;
@@ -131,17 +134,22 @@
     vec4 texel;
     if (mode == 10) {
       vec4 base = kartPaint(0.);
-      texel = poses.z>.005 ? registeredBlend(base,kartPaint(poses.y),poses.z) : base;
-      if (poses.w>.005) texel = registeredBlend(texel,kartPaint(3.),poses.w);
+      texel = poses.z>.001 ? mix(base,kartPaint(poses.y),poses.z) : base;
+      if (poses.w>.001) texel = mix(texel,kartPaint(3.),poses.w);
       texel.rgb /= max(.01,texel.a);
     } else texel = texture(albedo, uv);
     if (mode == 8) {
       texel.a = texture(canopyMask,uv).r;
       if (texel.a < .04) discard;
     }
-    if (mode != 0 && texel.a < .02) discard;
+    if (mode != 0 && (mode == 10 ? texel.a <= 0. : texel.a < .02)) discard;
     if (mode == 2) {
       outColor = vec4(texel.rgb*1.25,texel.a*alpha);
+      return;
+    }
+    if (mode == 12 || mode == 13) {
+      float tone=mode == 12 ? .80-dusk*.28 : .76-dusk*.15;
+      outColor=vec4(texel.rgb*tone,texel.a*alpha);
       return;
     }
     vec3 color = texel.rgb;
@@ -156,16 +164,20 @@
       float tread = sin((body.x+front*body.y*motion.y)*185. - motion.x);
       color += vec3(.10,.13,.17)*tire*black*motion.w*(.25+.75*max(tread,0.));
     }
-    float wet = 0.;
+    float wet = 0., pooling = 0.;
     if (terrain) {
       vec3 zone = texture(plan, uv).rgb;
       wet = float(distance(zone,vec3(74.,65.,88.)/255.) < .044 ||
                   distance(zone,vec3(238.,206.,146.)/255.) < .06 ||
                   distance(zone,vec3(56.,180.,175.)/255.) < .06);
-      float grit = fract(dot(floor(world*1.32),vec2(.7549,.5698)));
+      float grit = fract(52.9829189*fract(dot(floor(world*1.32),vec2(.06711056,.00583715))));
       if (mode == 8) wet = 0.;
-      color = mix(color,vec3(.09,.10,.14)+color*.75+grit*.024,wet*.36);
-      n = mix(n,vec3((grit-.5)*.18,0.,1.),wet*.73);
+      if (wet > 0.) {
+        float moisture = sin(world.x*.057+sin(world.y*.094)*1.7)*sin(world.y*.092+world.x*.011);
+        pooling = smoothstep(.47,.86,moisture);
+        color = color*(.94-.18*pooling)+vec3(.052,.049,.058)*(grit-.35);
+        n.xy = n.xy*(.7-.32*pooling)+vec2(grit-.5)*(.21-.16*pooling);
+      }
     } else {
       n.xy = right*n.x + down*n.y;
     }
@@ -194,12 +206,14 @@
              (color*(lambert+.12)*.72+.038+sheen*(.038+.24*wet))*(terrain ? 1. : .46);
       if (wet > 0.) {
         vec2 streak = vec2(dot(delta,right),dot(delta,down));
-        float ripple = 3.8*sin(world.y*.73+world.x*.23)+2.1*sin(world.x*1.3);
-        float reflected = exp(-abs(streak.x+ripple)*.085) *
-                          exp(-abs(streak.y)*.018) * smoothstep(-15.,29.,-streak.y);
-        lit += lightColor[i].rgb * reflected * wet * beam * lightColor[i].a * (.1+dusk*.24);
+        float ripple = 2.3*sin(world.y*.70+world.x*.23)+1.3*sin(world.x*1.3);
+        float ridge = abs(streak.x+ripple+n.x*23.);
+        float reflected = exp(-ridge*.073-abs(streak.y+n.y*18.)*.014) *
+                          smoothstep(-26.,29.,-streak.y) * (.18+.70*pooling+.62*sheen);
+        lit += lightColor[i].rgb * reflected * beam * lightColor[i].a * (.10+dusk*.32);
       }
     }
+    if (mode == 11) lit += color * smoothstep(.46,.97,max(color.r,max(color.g,color.b)))*1.6;
     outColor = vec4(lit,texel.a*alpha);
   }`;
   const postVertex = `#version 300 es
@@ -454,38 +468,69 @@
       return {x,y,span};
     }
     awards(race,v,dt,stage) {
-      const {gl,u}=this, t=this.podiumTime, {x,y,span}=stage;
+      const {gl,u}=this, {x,y,span}=stage;
       if (!this.awardKarts) this.awardKarts=race.standings.slice(0,3).map(row=>({
         speed:0,skin:row.skin,angle:0,stun:0
       }));
-      const tiers=[[-1,1,[.42,.80,1.0]],[1,2,[1.0,.51,.40]],[0,0,[1.5,.92,.34]]];
+      const tiers=[[-1,1],[0,0],[1,2]];
       const kartView={...v,rx:1,ry:0,dx:0,dy:1};
-      for (const [side,rank,light] of tiers) {
-        const pulse=1.25+.32*Math.sin(t*5-rank);
-        const cx=x+side*span, cy=y+rank*13;
+      gl.uniform1i(u.mode,3);
+      this.quad(x,y+42,span*3.55,span*1.26,.8);
+      gl.uniform1i(u.mode,11);
+      this.bind(0,"stage"); this.bind(1,"stageNormals");
+      this.quad(x,y+12,span*3.48,span*1.03,1);
+      for (const [side,rank] of tiers) {
+        const cx=x+side*span*.99, cy=y+(rank ? 15 : 2);
         const car=this.awardKarts[rank];
         gl.uniform1i(u.mode,3);
-        this.quad(cx,cy+29,span*1.33,52,1);
-        gl.uniform1i(u.mode,11);
-        gl.uniform4f(u.motion,...light,.23);
-        this.quad(cx,cy+23,span*1.16,67,1);
-        gl.uniform4f(u.motion,...light,pulse);
-        this.quad(cx,cy+8,span*1.18,59,1);
-        Object.assign(car,{x:cx,y:cy-12,angle:Math.PI/2+side*.35+Math.sin(t*1.25-rank)*.42});
-        this.vehicle(car,race,kartView,dt,span*.94);
+        this.quad(cx,cy+5,span*.78,span*.37,.65);
+        Object.assign(car,{x:cx,y:cy-12,angle:Math.PI/2+side*TAU/16});
+        this.vehicle(car,race,kartView,dt,span*.83);
       }
     }
     celebration(ctx,{x,y,span}) {
       const t=this.podiumTime, colors=["#ffba57","#6dffee","#fc7cba","#ece6ff"];
-      for (let i=0;i<85;i++) {
-        const phase=(t*(.24+(i%6)*.06)+i*.067)%1;
-        const dx=Math.sin(i*4.13)*span*1.62+Math.sin(t*2+i)*12;
-        const dy=-112+phase*190;
-        ctx.fillStyle=colors[i%4];
-        ctx.globalAlpha=Math.min(1,phase*5,(1-phase)*5)*.86;
-        ctx.fillRect(x+dx,y+dy,5*Math.cos(phase*15+i),i%3+2);
+      ctx.save();
+      ctx.globalCompositeOperation="screen";
+      for (const side of [-1,1]) {
+        const bx=x+side*span*1.62, by=y+span*.59;
+        const tx=x+side*span*.49+25*Math.sin(t*1.14+side), ty=y-span*1.82;
+        const beam=ctx.createLinearGradient(bx,by,tx,ty);
+        beam.addColorStop(0,side<0 ? "#86eaff78" : "#ffc39678");
+        beam.addColorStop(1,"#cadfff00");
+        ctx.fillStyle=beam;
+        ctx.beginPath(); ctx.moveTo(bx-3,by); ctx.lineTo(tx-33,ty);
+        ctx.lineTo(tx+33,ty); ctx.lineTo(bx+3,by); ctx.closePath(); ctx.fill();
       }
-      ctx.globalAlpha=1;
+      ctx.restore();
+      for (let i=0;i<77;i++) {
+        const phase=(t*(.24+(i%6)*.06)+i*.067)%1;
+        const dx=Math.sin(i*4.13)*span*1.62+Math.sin(t*2.4+i+phase*7)*16;
+        const dy=span*(-1.38+phase*2.35);
+        const fold=Math.cos(phase*18+i);
+        const length=i%8===0 ? 18 : 6+i%4;
+        ctx.save(); ctx.translate(x+dx,y+dy); ctx.rotate(i*1.7+phase*4);
+        ctx.fillStyle=colors[i%4];
+        ctx.globalAlpha=Math.min(1,phase*5,(1-phase)*5)*(.55+.37*Math.abs(fold));
+        ctx.beginPath();
+        ctx.moveTo(-length*.5,-fold*1.4);
+        ctx.quadraticCurveTo(0,-fold*4,length*.5,1.6);
+        ctx.lineTo(length*.5,3.8);
+        ctx.quadraticCurveTo(0,-fold*4+2.7,-length*.5,fold*1.4);
+        ctx.closePath(); ctx.fill(); ctx.restore();
+      }
+    }
+    streetActors(t) {
+      const people=streetSites.map(({x,y,angle,i})=>{
+        const phase=t*.18+i*1.7, step=Math.sin(phase)*18;
+        return {x:x+Math.cos(angle)*step,y:y+Math.sin(angle)*step,sid:i%3===0 ? 7 : 4+i%2,
+          w:i%3===0 ? 25 : 22,h:i%3===0 ? 37 : 28,actor:true,bob:i%3===0 ? 0 : Math.abs(Math.sin(t*7+i))*1.3};
+      });
+      return people.concat(trafficLanes.map(([ax,ay,bx,by],i)=>{
+        const t01=(t*.14+i*.31)%1;
+        return {x:ax+(bx-ax)*t01,y:ay+(by-ay)*t01,sid:6,w:52,h:34,actor:true,bob:0,
+          opacity:Math.min(1,t01*10,(1-t01)*10)*.85};
+      }));
     }
     lighting(race,dusk,stage) {
       const pos=[], color=[], dir=[];
@@ -497,9 +542,9 @@
       const {player:p,t} = race;
       const heading = p.angle, x = Math.cos(heading), y = Math.sin(heading);
       if (stage) {
-        add(stage.x,stage.y-45,190,[1,.76,.43],5.3);
-        add(stage.x-stage.span,stage.y+20,145,[.30,.76,1],4.0);
-        add(stage.x+stage.span,stage.y+26,137,[1,.36,.53],3.1);
+        add(stage.x,stage.y-45,190,[1,.83,.62],3.1);
+        add(stage.x-stage.span,stage.y+20,145,[.47,.77,1],2.3);
+        add(stage.x+stage.span,stage.y+26,137,[1,.52,.64],2.0);
       } else {
         add(p.x+x*28,p.y+y*28,279,[.44,.78,1],2.2+race.lap*.57,.65,heading);
         if (race.boost > 0 || race.tier) add(p.x-x*26,p.y-y*26,98,[.2,.83,1],race.boost>0 ? 2.4 : 1.3);
@@ -566,17 +611,29 @@
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
       if (visible(gatePositions[0])) this.stamp(gatePositions[0],gateHalfWidth*2/7,gateHalfWidth*2,5);
       for (const pad of boostPads) if (visible(pad)) this.stamp(pad,58,50,6);
+      this.bind(0,"street");
+      for (const p of roadDetails) if (visible(p)) {
+        gl.uniform2f(u.facing,Math.cos(p.angle),Math.sin(p.angle));
+        gl.uniform1i(u.mode,12);
+        this.quad(p.x,p.y,p.w,p.h,p.opacity,p.sid,0,4,2);
+        if (p.sid===2) {
+          gl.uniform1i(u.mode,14);
+          this.quad(p.x+Math.cos(p.angle)*54,p.y+Math.sin(p.angle)*54,99,20,.29);
+        }
+      }
       const cars = ceremony ? [] : [...race.rivals,...race.police,p].filter(car => visible(car));
       const boxes = ceremony ? [] : race.boxes.filter(box => box.ready<=race.t && visible(box));
+      const activity = this.streetActors(race.t+(ceremony ? this.podiumTime : 0)).filter(actor=>visible(actor));
       gl.uniform1i(u.mode,3);
       for (const car of cars) this.quad(car.x+8,car.y+7,80,48,.66);
       for (const box of boxes) this.quad(box.x,box.y,52,32,.8);
+      for (const actor of activity) this.quad(actor.x+2,actor.y,actor.w*.7,actor.h*.32,.4*(actor.opacity??1));
       gl.uniform1i(u.mode,2); this.bind(0,"icons");
       if (!ceremony) for (const drop of race.drops) if (visible(drop)) this.quad(drop.x,drop.y,56,56,1,1,1,3,2);
       let spriteMode = 0;
-      const layers = {2:["icons","icons"],8:["coast","land"]};
-      for (const sprite of [...cars,...props,...boxes].sort((a,b)=>(a.anchor??depth(a))-(b.anchor??depth(b)))) {
-        const mode = sprite.anchor!==undefined ? 8 : sprite.ready!==undefined ? 2 : 10;
+      const layers = {2:["icons","icons"],8:["coast","land"],13:["street","street"]};
+      for (const sprite of [...cars,...props,...boxes,...activity].sort((a,b)=>(a.anchor??depth(a))-(b.anchor??depth(b)))) {
+        const mode = sprite.actor ? 13 : sprite.anchor!==undefined ? 8 : sprite.ready!==undefined ? 2 : 10;
         if (spriteMode !== mode) {
           spriteMode = mode;
           gl.uniform1i(u.mode,mode);
@@ -587,6 +644,10 @@
         }
         if (mode === 8) {
           this.quad(sprite.x,sprite.y,sprite.w,sprite.h,1);
+          continue;
+        }
+        if (mode === 13) {
+          this.quad(sprite.x,sprite.y-sprite.h*.22-sprite.bob,sprite.w,sprite.h,sprite.opacity??1,sprite.sid%4,1,4,2);
           continue;
         }
         if (mode === 2) {
@@ -619,6 +680,18 @@
       if (race.boost>0) this.speedLines(ctx,w,h,dpr,race.t);
     }
     markings(ctx,race,visible) {
+      for (const vent of roadDetails) if (vent.sid===3 && visible(vent)) {
+        for (let i=0;i<4;i++) {
+          const age=(race.t*.43+i*.25+vent.s*.008)%1;
+          const x=vent.x+age*16+Math.sin(5*age+i)*age*9, y=vent.y-43*age;
+          const radius=3+age*13, haze=ctx.createRadialGradient(x,y,0,x,y,radius);
+          haze.addColorStop(0,"#c0e0ee");
+          haze.addColorStop(1,"#c0e0ee00");
+          ctx.globalAlpha=age*(1-age)*.73;
+          ctx.fillStyle=haze; ctx.fillRect(x-radius,y-radius,radius*2,radius*2);
+        }
+      }
+      ctx.globalAlpha=1;
       for (const slick of race.slicks) if (visible(slick)) {
         ctx.beginPath(); ctx.ellipse(slick.x,slick.y,28,19,.3,0,TAU);
         ctx.fillStyle="#1c122bd8"; ctx.strokeStyle="#e18ef59c"; ctx.fill(); ctx.stroke();

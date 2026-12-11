@@ -26,11 +26,17 @@ window.seenEvents = new Set();
 window.frameStamps = [];
 window.trustedKeys = new Set();
 window.podiumFrames = 0;
+window.releaseTextures = new Set();
 Object.defineProperty(globalThis, "ViceRenderer", {
   configurable: true,
   set(renderer) {
     Object.defineProperty(globalThis, "ViceRenderer", {value:renderer, configurable:true});
     const awards = renderer.prototype.awards;
+    const bind = renderer.prototype.bind;
+    renderer.prototype.bind = function(unit,key) {
+      window.releaseTextures.add(key);
+      return bind.call(this,unit,key);
+    };
     renderer.prototype.awards = function(...args) {
       const stage = awards.apply(this,args);
       if (this.awardKarts.length===3) window.podiumFrames++;
@@ -62,6 +68,7 @@ def load(page):
     page.add_init_script(MONITOR)
     page.goto(BASE + "/?seed=832")
     page.locator("#play:enabled").wait_for()
+    assert "ocean-edition.webp" in page.locator(".tour").evaluate("(el) => getComputedStyle(el).backgroundImage")
 
 
 def fresh(page):
@@ -155,6 +162,8 @@ def desktop(browser):
     assert page.locator("#standings li time").count() == 8
     assert all(":" in result for result in page.locator("#standings time").all_text_contents())
     page.wait_for_function("window.podiumFrames > 1")
+    assert {"stage","stageNormals","street"} <= set(page.evaluate("[...releaseTextures]"))
+    assert "ocean-roulette.webp" in page.locator(".item-dial").evaluate("(el) => getComputedStyle(el).backgroundImage")
     assert "Personal best" in page.locator("#record").text_content()
     assert int(page.locator("#standings .you strong").inner_text()) == state["position"]
     assert page.evaluate("Number(localStorage.getItem('vice-kart-v2-best'))") == state["t"]
