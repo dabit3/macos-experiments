@@ -8,6 +8,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 BASE = os.environ.get("VICE_TEST_URL", "http://127.0.0.1:8765").rstrip("/")
 SHOTS = ROOT / "docs/screenshots"
+HARDWARE = os.environ.get("VICE_GPU") == "1"
 MONITOR = """Object.defineProperty(globalThis, "Vice", {
   configurable: true,
   set(value) {
@@ -104,11 +105,19 @@ def drive(page):
 
 
 def desktop(browser):
-    page = browser.new_page(viewport={"width":1280,"height":720})
+    page = browser.new_page(viewport={"width":1920,"height":1080} if HARDWARE else {"width":1280,"height":720})
     errors,external = [],[]
     page.on("pageerror",lambda error: errors.append(str(error)))
     page.on("request",lambda req: external.append(req.url) if not req.url.startswith((BASE+"/","data:")) else None)
     load(page)
+    if HARDWARE:
+        gpu = page.evaluate("""() => {
+          const canvas = document.querySelector("#world"), gl = canvas.getContext("webgl2");
+          const info = gl.getExtension("WEBGL_debug_renderer_info");
+          return [gl.getParameter(info.UNMASKED_RENDERER_WEBGL), !!gl.getExtension("EXT_color_buffer_float")];
+        }""")
+        assert "Tesla T4" in gpu[0] and gpu[1],gpu
+        print("Hardware:",gpu[0],"with float render targets",flush=True)
     shot(page,"title")
     page.locator("#guide").click()
     assert page.get_by_role("heading",name="Getaway school").is_visible()
@@ -140,9 +149,13 @@ def desktop(browser):
     assert {"KeyW","KeyE"} <= keys and keys & {"KeyA","KeyD"} and not keys & {"KeyC","KeyR"}
     shot(page,"results")
     stamps = page.evaluate("frameStamps.slice(10,-4)")
-    fps = 1000/statistics.median(b-a for a,b in zip(stamps,stamps[1:]))
+    intervals = [b-a for a,b in zip(stamps,stamps[1:])]
+    fps = 1000/statistics.median(intervals)
+    average = 1000/statistics.mean(intervals)
+    p95 = sorted(intervals)[int(len(intervals)*.95)]
     print(f"Desktop: {state['position']}/8, {state['t']:.2f}s, all 15 gates via trusted keys, "
-          f"items {sorted(deployed)}, both police, final lap and results; {fps:.1f} median FPS (SwiftShader).",flush=True)
+          f"items {sorted(deployed)}, both police, final lap and results; {average:.1f} mean / {fps:.1f} median FPS, "
+          f"{p95:.1f}ms p95 frame interval ({'T4, 1080p' if HARDWARE else 'SwiftShader'}).",flush=True)
     page.set_viewport_size({"width":844,"height":200})
     page.locator("#retry").click(trial=True)
     page.locator("#home").click()
@@ -197,7 +210,9 @@ if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
             executable_path=os.environ.get("CHROME_PATH","/home/ubuntu/.local/bin/google-chrome"),
-            args=["--enable-unsafe-swiftshader","--use-angle=swiftshader"],
+            headless=not HARDWARE,
+            args=["--use-gl=angle","--use-angle=gl-egl","--disable-software-rasterizer"] if HARDWARE else
+                ["--enable-unsafe-swiftshader","--use-angle=swiftshader"],
         )
         print("Chrome",browser.version,flush=True)
         desktop(browser)
