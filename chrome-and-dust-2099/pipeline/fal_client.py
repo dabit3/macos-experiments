@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 from io import BytesIO
 import os
@@ -32,7 +33,11 @@ def inline(path):
 
 
 def paint(output, prompt="", references=(), aspect="1:1", mode="edit"):
-    if output.exists():
+    inputs = (STYLE, *references) if mode != "generate" else ()
+    key = hashlib.sha256(json.dumps([CFG[mode], CFG["resolution"], prompt, aspect,
+        [hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs]]).encode()).hexdigest()
+    stamp = output.with_suffix(output.suffix + ".sha256")
+    if output.exists() and stamp.exists() and stamp.read_text() == key:
         return output
     if mode == "normals":
         source = Image.open(references[0]).convert("RGB")
@@ -67,6 +72,7 @@ def paint(output, prompt="", references=(), aspect="1:1", mode="edit"):
                 normal.crop((0, 0, normal.width, cutoff)).resize(source.size).save(output)
             else:
                 output.write_bytes(data)
+            stamp.write_text(key)
             print(f"{output.name}: downloaded", flush=True)
             return output
         time.sleep(4)
@@ -74,15 +80,16 @@ def paint(output, prompt="", references=(), aspect="1:1", mode="edit"):
 
 
 if __name__ == "__main__":
-    paint(STYLE, "Wide cinematic first-person view of a dusty 2099 ruined futuristic "
-          "megacity, brutalist concrete high-rise canyon in a desert, a huge pale apricot "
-          "sun piercing layers of amber haze, ember orange skies, deep brown-black and "
-          "desaturated dark copper foreground silhouettes, sparse dim cyan lights, "
-          "abandoned elevated industrial infrastructure, intricate environmental concept "
-          "art, tactile digital gouache, gritty painted film grain, stark composition, "
-          "keep the left foreground dark for a title overlay. No people in foreground, "
-          "no hands, no gun, no writing or graphics, no lettering.", aspect="16:9",
-          mode="generate")
+    if not STYLE.exists():
+        paint(STYLE, "Wide cinematic first-person view of a dusty 2099 ruined futuristic "
+              "megacity, brutalist concrete high-rise canyon in a desert, a huge pale apricot "
+              "sun piercing layers of amber haze, ember orange skies, deep brown-black and "
+              "desaturated dark copper foreground silhouettes, sparse dim cyan lights, "
+              "abandoned elevated industrial infrastructure, intricate environmental concept "
+              "art, tactile digital gouache, gritty painted film grain, stark composition, "
+              "keep the left foreground dark for a title overlay. No people in foreground, "
+              "no hands, no gun, no writing or graphics, no lettering.", aspect="16:9",
+              mode="generate")
     title = Image.open(STYLE).convert("RGB")
     title.thumbnail((1920, 1080))
     title.save(ASSETS / "processed/title.webp", quality=88)

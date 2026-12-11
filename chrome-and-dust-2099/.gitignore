@@ -2,3 +2,5 @@ __pycache__/
 node_modules/
 docs/.*.log
 assets/raw/*.png
+assets/raw/*.png.sha256
+assets/style/style_key.png.sha256
