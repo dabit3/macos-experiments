@@ -321,9 +321,91 @@ def effect(name):
     sheet(kind,source,4,3)
 
 
+MOTIONS = {
+    "stride":"Even 8-frame cyclic gait: left contact, left weight down, right foot passing under body, left heel raised, right contact, right weight down, left passing, right heel raised. Fixed body registration, clearly alternate the two distinct boots; cloth swings a pose behind the body. For a ghost, the same cadence billows its shroud instead of feet.",
+    "run":"Eight-frame cyclic committed run: left contact, left compression, right passing and hips rising, left toe push and suspended right knee, then repeat with mirrored legs. Strong lean and staggered swinging arms. Scarf whips a full frame behind.",
+    "strike":"Eight consecutive attack poses: ready, gather weight, distinctly recoil in anticipation, attack extension, maximum impact extension, follow-through, settle, ready. Keep body registered, move shoulders and hips as well as weapon. For the stone Warden use an overhead double-fist slam; for the ghost a slashing lunge, for the knight its axe, for the hero a low sword cut.",
+    "reactions":"Eight poses in order: neutral idle breathing in, breathing out, turning toward facing row leading with the head, committed turn leading with the hips, torso flinches backward weapon close, catches balance still recoiling, knees buckle and weapon drops, collapsed motionless (ghost dissolves into ragged cloth, golem crumbles into stones).",
+}
+
+
+def cadence_guide(path, motion):
+    image=Image.new("RGB",(1792,896),"#ff00ff")
+    draw=ImageDraw.Draw(image)
+    for y,(fx,fy) in enumerate(((-1,0),(0,-1),(1,0),(0,1))):
+        for x in range(8):
+            cx,cy=112+x*224,104+y*224
+            a=np.pi*x/4
+            step=int(np.cos(a)*(34 if motion=="run" else 24))
+            lean=12 if motion=="run" else 0
+            lift=abs(int(np.sin(a)*6))
+            if motion=="strike":
+                lean=(-1,-7,-16,8,21,17,8,0)[x]
+                lift=(0,0,2,2,-7,-12,-5,0)[x]
+            if motion=="reactions":
+                lean=(0,0,-6,8,-19,-12,-7,2)[x]
+                lift=(2,-2,0,0,0,-8,-25,-43)[x]
+            h=(cx+fx*lean,cy-35+fy*lean//2-lift)
+            draw.ellipse((h[0]-12,h[1]-12,h[0]+12,h[1]+12),fill="#e9bf88")
+            draw.line((h,(cx,cy+20-lift//2)),fill="#aa684e",width=27)
+            for side in (-1,1):
+                dx=fx*step*side+side*(9 if fx else 13)
+                dy=fy*step*side//2
+                foot=(cx+dx,cy+58+dy-max(0,side*int(np.sin(a)*16)))
+                draw.line(((cx+side*9,cy+17-lift//2),foot),fill="#547976",width=9)
+                draw.rectangle((foot[0]-6,foot[1]-4,foot[0]+6,foot[1]+2),fill="#6a473b")
+                sw=((-14,-30,-43,19,45,30,8,0)[x] if motion=="strike" else -side*step//2)
+                hand=(cx+side*23+fx*(lean+sw),cy+4+fy*sw//2-lift)
+                draw.line(((h[0]+side*11,h[1]+18),hand),fill="#ca9671",width=8)
+                if side==1 and motion=="strike":
+                    draw.line((hand,(hand[0]+fx*(17+sw//2),hand[1]+fy*18-18)),fill="#f4e7bc",width=5)
+    image.save(path)
+
+
+def cadence(actor,motion):
+    kind=f"pixel_{actor}_{motion}"
+    guide_file=RAW/(kind+"_guide.png")
+    design=RAW/f"pixel_{actor}_design.png"
+    previous=OUT/f"pixel_{actor}.png"
+    subject=ENEMIES.get(actor,"slender dark-haired young explorer with bronze shield, steel sword, and a trailing rust-red cape")
+    cadence_guide(guide_file,motion)
+    source=edit(kind,f"""Game sprite sheet for the IDENTICAL {subject} shown in image 2 and existing tiny sprites image 4.
+    Follow image 3 EXACTLY as an eight column, four row guide. 32 cells, same sized. In strict order rows face WEST (left),
+    NORTH (back), EAST (right), SOUTH (front). Each cell contains ONE complete character centered. Match all rows to the
+    same shoulder height and same size, feet baseline about y=72% within each cell. Keep generous empty magenta gutters
+    and isolate every sprite. No cast shadow. Pure flat #FF00FF everywhere behind characters. Precise authored 16 bit
+    shapes; dark outlines, painterly highlights; do not redraw outfit or weapon.
+    The motion, column by column left-to-right: {MOTIONS[motion]}
+    """,(design,guide_file,previous),"16:9",18500+list(("hero",*ENEMIES)).index(actor)*10+list(MOTIONS).index(motion))
+    sheet(kind,source,8,4)
+
+
+def ending_banner(word):
+    kind="pixel_"+word
+    tone="warm amber, a small turquoise keystone and rising laurel engraving" if word=="victory" else "tarnished silver, a dark oxblood keystone and split downward-pointing engravings"
+    source=edit(kind,f"""One wide cinematic end-of-level game banner isolated entirely on perfect
+    flat chroma #FF00FF, lettered exactly '{word.upper()}' in large ornate custom Roman serif capitals,
+    embossed ivory metal like image 2. A SINGLE slim carved runestone plaque with narrow pointed wings,
+    {tone}. Typeface and edges drawn by hand in the style of the game logo. Very wide and short, at least
+    five times wider than tall, straight and front on. Do not add prose, sparkle, floor, scene or drop-shadow.
+    """,(OUT/"pixel_logo.png",),"21:9",18549+(word=="defeat"))
+    art=pixels(Image.open(source),(658,282),True)
+    art.crop(art.getbbox()).save(OUT/(kind+".png"))
+
+
+def menu_frame():
+    source=edit("pixel_menu_frame","""One flat square nine-slice inventory frame for a dark fantasy console game.
+    The edges, exactly outer 12 percent, are a straight frame of engraved blue-green sandstone and regular inlaid
+    bronze with turquoise gemstones only at the four corners. The inner 76% square is entirely flat uniform dark
+    charcoal teal parchment, devoid of objects, grids, typography, letters, rules, reflection or decoration.
+    Front on, hard edges square not rounded, no bevel perspective, frame touches all four edges exactly.
+    """,ratio="1:1",seed=18551)
+    pixels(Image.open(source),(128,128)).save(OUT/"pixel_menu_frame.png")
+
+
 if __name__ == "__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("target",choices=("style","all","world","title","logo","hud","frame","hero","chapter"))
+    parser.add_argument("target",choices=("style","all","world","title","logo","hud","frame","hero","chapter","motion"))
     target=parser.parse_args().target
     if target=="style":
         style_key()
@@ -334,5 +416,13 @@ if __name__ == "__main__":
         jobs=[(enemy,key) for key in ENEMIES]+[(minimap,None),(props,None)]+[(effect,key) for key in EFFECTS]
         with ThreadPoolExecutor(max_workers=7) as pool:
             list(pool.map(lambda job:job[0]() if job[1] is None else job[0](job[1]),jobs))
+    elif target=="motion":
+        with ThreadPoolExecutor(max_workers=9) as pool:
+            jobs=[pool.submit(cadence,actor,motion) for actor in ("hero",*ENEMIES)
+                  for motion in MOTIONS if motion!="run" or actor=="hero"]
+            jobs.extend(pool.submit(ending_banner,w) for w in ("victory","defeat"))
+            jobs.append(pool.submit(menu_frame))
+            for job in jobs:
+                job.result()
     else:
         globals()[target]()
