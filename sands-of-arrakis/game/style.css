@@ -8,6 +8,7 @@ button:disabled { cursor: wait; filter: saturate(.45) brightness(.65); }
 #app, #scene, #combat-text, .vignette, .screen, #mission-hud { position: absolute; inset: 0; width: 100%; height: 100%; }
 #scene { touch-action: none; }
 #combat-text, #mission-hud, .vignette, .title-dust { pointer-events: none; }
+#mission-hud { display: grid; align-content: end; justify-items: center; gap: 12px; padding-bottom: max(9px, env(safe-area-inset-bottom)); }
 .vignette { background: radial-gradient(ellipse at 50% 48%, transparent 46%, #150b0977 100%); }
 .screen { display: flex; flex-direction: column; align-items: center; justify-content: center; isolation: isolate; }
 .title-screen {
@@ -51,7 +52,7 @@ button:disabled { cursor: wait; filter: saturate(.45) brightness(.65); }
 #mute[aria-pressed="true"] .audio-slash { display: initial; }
 
 .telemetry, .console {
-  position: absolute; isolation: isolate; left: 50%; transform: translateX(-50%);
+  isolation: isolate;
   filter: drop-shadow(0 5px 8px #0e0705be);
 }
 .telemetry::before, .telemetry::after, .console::before, .console::after {
@@ -65,6 +66,7 @@ button:disabled { cursor: wait; filter: saturate(.45) brightness(.65); }
   box-shadow: inset 0 0 0 1px #976d426a, inset 0 4px 12px #c58c4528;
 }
 .telemetry {
+  position: absolute; left: 50%; transform: translateX(-50%);
   --cut: polygon(0 0, 100% 0, 98% 38%, 95% 58%, 86% 95%, 62% 95%, 60% 100%, 40% 100%, 38% 95%, 14% 95%, 5% 58%, 2% 38%);
   top: max(9px, env(safe-area-inset-top)); width: min(505px, calc(100% - 126px)); min-height: 65px;
   display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: start; gap: clamp(9px, 2vw, 24px);
@@ -90,7 +92,7 @@ button:disabled { cursor: wait; filter: saturate(.45) brightness(.65); }
 
 .console {
   --cut: polygon(0 10%, 15% 10%, 17% 2%, 29% 2%, 31% 13%, 69% 13%, 71% 2%, 83% 2%, 85% 10%, 100% 10%, 97% 39%, 99% 62%, 91% 93%, 60% 93%, 57% 100%, 43% 100%, 40% 93%, 9% 93%, 1% 62%, 3% 39%);
-  bottom: max(9px, env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: center;
+  position: relative; display: flex; align-items: center; justify-content: center;
   gap: clamp(8px, 1.7vw, 22px); width: min(646px, 99vw); padding: 9px clamp(12px, 3vw, 49px) 15px;
 }
 .portrait, .map-bezel {
@@ -125,7 +127,7 @@ button:disabled { cursor: wait; filter: saturate(.45) brightness(.65); }
 .vitals strong { font-size: clamp(8px, 1.1vw, 10px); }
 #health-meter { --fill: linear-gradient(#bf4c49, #9b2429 46%, #68191b 52%, #8a282b); }
 #shield-meter { --fill: linear-gradient(#58aee4, #2c65ac 46%, #233d77 52%, #305793); }
-.touch-move { display: none; position: absolute; bottom: calc(max(9px, env(safe-area-inset-bottom)) + 111px); left: 13px; grid-template-columns: repeat(3, 38px); grid-template-rows: repeat(2, 38px); gap: 3px; }
+.touch-move { display: none; justify-self: start; margin-left: max(13px, env(safe-area-inset-left)); grid-template-columns: repeat(3, 38px); grid-template-rows: repeat(2, 38px); gap: 3px; }
 .touch-move button { background: #211813e8; border: 1px solid #b4864e; }
 .touch-move button:first-child { grid-column: 2; }
 .touch-move button:nth-child(2) { grid-column: 1; }
@@ -147,7 +149,6 @@ button:disabled { cursor: wait; filter: saturate(.45) brightness(.65); }
 @media (max-height: 450px) and (orientation: landscape) {
   .console { width: min(495px, 75vw); }
   .portrait, .map-bezel { width: 74px; }
-  .touch-move { bottom: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .title-dust::before, .title-dust::after, #worm-meter { animation: none !important; }
