@@ -12,6 +12,22 @@ def run(browser, url, evidence):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.add_init_script("""(() => {
       let frame, now = 1;
+      const fetchFile = window.fetch.bind(window);
+      const audioGate = new Promise(resolve => { window.releaseAudio = resolve; });
+      window.fetch = async (url, ...args) => {
+        if (url.pathname?.endsWith('.wav')) {
+          window.audioPending = true;
+          await audioGate;
+        }
+        return fetchFile(url, ...args);
+      };
+      const decode = AudioContext.prototype.decodeAudioData;
+      window.decodedAudio = 0;
+      AudioContext.prototype.decodeAudioData = async function(...args) {
+        const result = await decode.apply(this, args);
+        window.decodedAudio++;
+        return result;
+      };
       window.requestAnimationFrame = callback => { frame = callback; };
       window.advanceGame = ms => {
         for (let left = ms; left > 0; left -= 40) {
@@ -23,7 +39,12 @@ def run(browser, url, evidence):
       };
     })()""")
     page.goto(url)
+    page.wait_for_function("window.audioPending", polling=50)
+    expect(page.locator("#play")).to_be_disabled()
+    page.keyboard.press("Enter")
+    page.evaluate("window.releaseAudio()")
     expect(page.locator("#play")).to_be_enabled(timeout=20000)
+    page.wait_for_function("window.decodedAudio === 4", polling=50)
     page.screenshot(path=evidence / "title-1280x720.png")
 
     def pause(ms):

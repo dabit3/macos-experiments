@@ -20,13 +20,19 @@ function readBest() {
   catch { return best; }
 }
 
+function decodeSounds() {
+  if(!ac||!soundFiles) return;
+  for(const [name,data] of Object.entries(soundFiles))
+    ac.decodeAudioData(data).then(b=>samples[name]=b).catch(()=>{});
+  soundFiles=null;
+}
+
 function audio() {
   if(!ac) {
     const Context=window.AudioContext||window.webkitAudioContext;
     if(!Context) return;
     ac=new Context();
-    for(const [name,data] of Object.entries(soundFiles??{}))
-      ac.decodeAudioData(data.slice(0)).then(b=>samples[name]=b).catch(()=>{});
+    decodeSounds();
   }
   if(ac.state==='suspended') ac.resume().catch(()=>{});
 }
@@ -179,6 +185,7 @@ try {
     return [name,await r.arrayBuffer()];
   }));
   [painter,soundFiles]=await Promise.all([makePainter(world,ink),audioFiles.then(Object.fromEntries)]);
+  decodeSounds();
   play.disabled=false;requestAnimationFrame(frame);
 } catch(error) {
   byId('fatal').textContent=error.message+'. Serve the project over HTTP or open the standalone build.';
