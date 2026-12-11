@@ -1,31 +1,24 @@
 (() => {
   "use strict";
-  const { track, onRoute, nearest, circuit, gatePositions, gateHalfWidth, boostPads, abilities, turboColors } = Vice;
+  const { track, gatePositions, gateHalfWidth, boostPads, abilities, turboColors } = Vice;
   const assets = "assets/";
   const images = {
-    coast: "processed/sunset-coast.webp", land: "normals/sunset-coast.webp",
+    coast: "processed/ocean-drive-oblique.webp", land: "normals/ocean-drive-oblique.webp",
     plan: "plan/map_plan.png", karts: "processed/sunset-karts.webp", kartNormals: "normals/sunset-karts.webp",
     icons: "processed/sunset-gear.webp", fx: "processed/sunset-fx.webp", fxNormals: "normals/sunset-fx.webp",
-    street: "processed/sunset-street.webp", streetNormals: "normals/sunset-street.webp",
-    hotels: "processed/sunset-hotels.webp", hotelNormals: "normals/sunset-hotels.webp"
+    canopy: "processed/ocean-canopies.png"
   };
-  const squash = .66;
+  const squash = 1;
   const TAU = Math.PI*2;
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const angleDelta = (a, b) => Math.atan2(Math.sin(b-a), Math.cos(b-a));
-  const streetSizes = [164, 127, 103, 133, 105, 65];
-  const street = Array.from({length: 30}, (_, i) => {
-    const s = circuit * (i + .31) / 30;
-    const side = i % 2 ? -1 : 1;
-    const kind = [0,2,1,5,2,0,4,1,0,3,2,5,1,4,0][i % 15];
-    return {...onRoute(s, side * (113 + (i * 13 % 29))), kind, size: streetSizes[kind]};
-  }).filter(prop => nearest(prop.x,prop.y).distance > gateHalfWidth + 19);
-  const hotels = Array.from({length: 13}, (_,i) => {
-    const s = circuit*(i+.35)/13;
-    const side = i%3 ? 1 : -1;
-    return {...onRoute(s,side*(179+(i*17)%29)),kind:i%6,size:230+(i*23)%66,hotel:true};
-  }).filter(prop => prop.x>90 && prop.y>82 && prop.x<track.width-90 && prop.y<track.height-85 &&
-    nearest(prop.x,prop.y).distance>gateHalfWidth+74);
+  const canopies = OCEAN_CANOPIES.map(([l,t,r,b])=>({x:(l+r)/2,y:(t+b)/2,w:r-l,h:b-t,anchor:b+65}));
+  const lamps = [
+    [475,1218,[1,.38,.16]], [665,1256,[1,.58,.24]], [913,1257,[.10,.88,.79]],
+    [1364,1238,[1,.27,.48]], [1538,1204,[.19,.70,1]], [638,955,[1,.26,.54]],
+    [1235,985,[.12,.86,.82]], [474,435,[1,.33,.49]], [1040,108,[.12,.87,.83]],
+    [1540,388,[1,.23,.51]], [1855,908,[.11,.87,.81]], [215,622,[.12,.81,1]]
+  ];
   const vertex = `#version 300 es
   precision highp float;
   uniform vec2 camera, viewport, right, down;
@@ -44,18 +37,14 @@
     } else {
       vec2 p = (local - .5) * rect.zw;
       if (mode == 10) {
-        vec2 pixels = vec2(p.x,p.y*.66);
+        vec2 pixels = p;
         pixels += vec2(chassis.x*pixels.y, chassis.y*pixels.x);
         pixels.y = pixels.y*chassis.z-chassis.w;
-        p = vec2(pixels.x,pixels.y/.66);
+        p = pixels;
       }
       vec2 axis = facing;
       world = rect.xy + (mode == 5 || mode == 6 || mode == 9 ? axis*p.x+vec2(-axis.y,axis.x)*p.y : right*p.x+down*p.y);
       vec2 q = world - camera;
-      if (mode == 4 || mode == 8) {
-        q -= down*rect.w*.46;
-        world = rect.xy + right*p.x*.28;
-      }
       vec2 screen = vec2(dot(q,right), dot(q,down)) / viewport;
       gl_Position = vec4(screen.x*2., -screen.y*2., 0., 1.);
     }
@@ -66,7 +55,7 @@
   in vec2 local;
   in vec2 world;
   out vec4 outColor;
-  uniform sampler2D albedo, normals, plan;
+  uniform sampler2D albedo, normals, plan, canopyMask;
   uniform vec2 worldSize, right, down;
   uniform vec4 atlas;
   uniform vec4 motion;
@@ -103,8 +92,13 @@
       outColor = vec4(flame,edge*alpha);
       return;
     }
-    vec2 uv = mode == 0 ? world/worldSize : atlas.xy + local*atlas.zw;
+    bool terrain = mode == 0 || mode == 8;
+    vec2 uv = terrain ? world/worldSize : atlas.xy + local*atlas.zw;
     vec4 texel = texture(albedo, uv);
+    if (mode == 8) {
+      texel.a = texture(canopyMask,uv).r;
+      if (texel.a < .04) discard;
+    }
     if (mode != 0 && texel.a < .02) discard;
     if (mode == 2) {
       outColor = vec4(texel.rgb*1.25,texel.a*alpha);
@@ -130,15 +124,14 @@
       }
     }
     float wet = 0.;
-    if (mode == 0) {
+    if (terrain) {
       vec3 zone = texture(plan, uv).rgb;
       wet = float(distance(zone,vec3(74.,65.,88.)/255.) < .044 ||
                   distance(zone,vec3(238.,206.,146.)/255.) < .06 ||
                   distance(zone,vec3(56.,180.,175.)/255.) < .06);
-      float curb = float(distance(zone,vec3(115.,85.,104.)/255.) < .044);
       float grit = fract(dot(floor(world*1.32),vec2(.7549,.5698)));
-      color = mix(color,vec3(.22,.23,.30)+color*.28+grit*.045,wet*.82);
-      color = mix(color,vec3(.38,.25,.37)+color*.2,curb*.6);
+      if (mode == 8) wet = 0.;
+      color = mix(color,vec3(.09,.10,.14)+color*.75+grit*.024,wet*.36);
       n = mix(n,vec3((grit-.5)*.18,0.,1.),wet*.73);
     } else {
       n.xy = right*n.x + down*n.y;
@@ -146,16 +139,10 @@
     n = normalize(vec3(n.xy,max(.43,n.z)));
     float sun = max(.15,dot(n,normalize(vec3(-.62,-.45,.82))));
     vec3 ambient = mix(vec3(.72,.74,1.02),vec3(.22,.25,.49),dusk);
-    if (mode == 0) ambient *= mix(.59,1.01,wet);
+    if (terrain) ambient *= mix(.77,1.06,wet);
     else ambient += vec3(.07,.09,.17);
     vec3 lit = color*(ambient+sun*mix(vec3(.27,.14,.14),vec3(.07,.085,.19),dusk));
-    if (mode == 8) {
-      float saturated = max(texel.r,max(texel.g,texel.b))-min(texel.r,min(texel.g,texel.b));
-      vec3 lamp = texel.rgb * smoothstep(.36,.66,saturated) *
-                  smoothstep(.57,.91,max(texel.r,max(texel.g,texel.b)));
-      lit += lamp * (.28+dusk*.61);
-    }
-    if (mode == 0) {
+    if (terrain) {
       float coast = smoothstep(.22,.95,uv.x);
       lit += color*mix(vec3(.24,.09,.021),vec3(.025,.11,.22),dusk)*coast;
     }
@@ -171,7 +158,7 @@
       float lambert = max(0.,dot(n,incoming));
       float sheen = pow(max(0.,dot(n,normalize(incoming+vec3(0.,0.,1.)))),11.);
       lit += lightColor[i].rgb*fade*fade*beam*lightColor[i].a*
-             (color*(lambert+.12)*.72+.038+sheen*(.038+.24*wet))*(mode == 0 ? 1. : .46);
+             (color*(lambert+.12)*.72+.038+sheen*(.038+.24*wet))*(terrain ? 1. : .46);
       if (wet > 0.) {
         vec2 streak = vec2(dot(delta,right),dot(delta,down));
         float ripple = 3.8*sin(world.y*.73+world.x*.23)+2.1*sin(world.x*1.3);
@@ -244,7 +231,7 @@
   }
 
   class Renderer {
-    static camera(w,h,player,angle = player.angle, lead = 128) {
+    static camera(w,h,player,angle = -Math.PI/2, lead = 0, heading = player.angle) {
       const rx = -Math.sin(angle), ry = Math.cos(angle), dx = -ry, dy = rx;
       const minZoom = Math.max((Math.abs(rx)*w+Math.abs(dx)*h/squash)/track.width,
         (Math.abs(ry)*w+Math.abs(dy)*h/squash)/track.height);
@@ -253,7 +240,8 @@
       const width = w/zoom, height = h/(zoom*squash);
       const ex = (Math.abs(rx)*width+Math.abs(dx)*height)/2;
       const ey = (Math.abs(ry)*width+Math.abs(dy)*height)/2;
-      return { x:clamp(player.x-dx*lead,ex,track.width-ex), y:clamp(player.y-dy*lead,ey,track.height-ey),
+      return { x:clamp(player.x+Math.cos(heading)*lead,ex,track.width-ex),
+        y:clamp(player.y+Math.sin(heading)*lead,ey,track.height-ey),
         width,height,zoom,rx,ry,dx,dy };
     }
     constructor(surface,ink) {
@@ -274,11 +262,12 @@
       }
       gl.useProgram(program);
       this.u = Object.fromEntries(("camera viewport worldSize right down rect mode atlas count alpha facing chassis motion cockpit " +
-        "albedo normals plan lightPos lightColor lightDir dusk").split(" ").map(key=>[key,gl.getUniformLocation(program,key)]));
+        "albedo normals plan canopyMask lightPos lightColor lightDir dusk").split(" ").map(key=>[key,gl.getUniformLocation(program,key)]));
       gl.uniform2f(this.u.worldSize,track.width,track.height);
       gl.uniform1i(this.u.albedo,0);
       gl.uniform1i(this.u.normals,1);
       gl.uniform1i(this.u.plan,2);
+      gl.uniform1i(this.u.canopyMask,3);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       this.texture = {};
@@ -299,7 +288,7 @@
         };
         image.onerror = () => reject(Error("Could not load " + path));
         image.src = assets+path;
-      }))).then(() => this.bind(2,"plan"));
+      }))).then(() => { this.bind(2,"plan"); this.bind(3,"canopy"); });
       this.reset();
     }
     postProgram(source,names) {
@@ -416,7 +405,7 @@
         gl.uniform1i(u.mode,9);
         gl.uniform2f(u.facing,x,y);
         gl.uniform4f(u.motion,race.t*57,0,0,0);
-        this.quad(car.x-x*(53+flicker*5),car.y-y*(53+flicker*5),40+flicker*9,15*.66,.85);
+        this.quad(car.x-x*(43+flicker*5),car.y-y*(43+flicker*5),40+flicker*9,15,.85);
       }
       gl.uniform1i(u.mode,10);
       gl.uniform4f(u.chassis,-yaw-old.roll*.14,yaw-old.roll*.08,
@@ -429,7 +418,7 @@
         seat+Math.sin(pose*poseStep)*-.027-old.pitch*.02,open ? .047 : 0,rear ? .15 : 1);
       this.quad(car.x,car.y,size,size,1,frame%4,2*car.skin+(frame>>2),4,10);
     }
-    lighting(race, props, dusk) {
+    lighting(race, dusk) {
       const pos=[], color=[], dir=[];
       const add = (x,y,r,rgb,a,cone=0,theta=0) => {
         if (pos.length >= 36) return;
@@ -447,12 +436,10 @@
       }
       const fx = race.effects.at(-1);
       if (fx) add(fx.x,fx.y,155,fx.kind===3 ? [1,.55,.19] : [.2,.62,1],(1-t+fx.start)*3.4);
-      const lamps = props.filter(prop => prop.hotel || prop.kind===2 || prop.kind===4).sort((a,b)=>
-        Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y));
-      for (const lamp of lamps.slice(0,3)) {
-        const rgb = lamp.hotel ? (lamp.kind%2 ? [1,.095,.39] : [.10,.91,.83]) :
-          lamp.kind===2 ? [1,.52,.13] : [.09,1,.73];
-        add(lamp.x,lamp.y,216,rgb,1.3+dusk*2.8);
+      const nearby = lamps.filter(([lx,ly])=>Math.hypot(lx-p.x,ly-p.y)<420).sort((a,b)=>
+        Math.hypot(a[0]-p.x,a[1]-p.y)-Math.hypot(b[0]-p.x,b[1]-p.y));
+      for (const [lx,ly,rgb] of nearby.slice(0,3)) {
+        add(lx,ly,216,rgb,1.3+dusk*2.8);
       }
       this.gl.uniform1i(this.u.count,dir.length/2);
       this.gl.uniform4fv(this.u.lightPos,pos);
@@ -477,19 +464,19 @@
       const iw=Math.round(w*dpr), ih=Math.round(h*dpr);
       if (ink.width !== iw || ink.height !== ih) { ink.width=iw; ink.height=ih; }
       const p = race.player;
-      const heading = onRoute(race.near.s+37+Math.max(0,p.speed)*.16).angle;
+      const heading = p.move;
       if (this.angle === null) this.angle = heading;
       this.angle += angleDelta(this.angle,heading)*(1-Math.exp(-dt*3.8));
-      const lead = 65+Math.max(0,p.speed)*.085;
+      const lead = 24+Math.max(0,p.speed)*.12;
       const kick = race.shake*24;
       const eye = { x:p.x+Math.sin(race.t*97)*kick, y:p.y+Math.cos(race.t*67)*kick, speed:p.speed };
-      const v = Renderer.camera(w,h,eye,this.angle,lead);
+      const v = Renderer.camera(w,h,eye,-Math.PI/2,lead,this.angle);
       const depth = c => c.x*v.dx+c.y*v.dy;
       const visible = (c,margin = 84) => Math.abs((c.x-v.x)*v.rx+(c.y-v.y)*v.ry)<v.width/2+margin &&
                            Math.abs((c.x-v.x)*v.dx+(c.y-v.y)*v.dy)<v.height/2+margin;
-      const props = [...street,...hotels].filter(prop => visible(prop,prop.size/squash));
+      const props = canopies.filter(prop => visible(prop));
       const dusk = clamp(.53+(race.lap-1)*.19+race.t*.004,0,.98);
-      this.lighting(race,props,dusk);
+      this.lighting(race,dusk);
       gl.uniform2f(u.camera,v.x,v.y);
       gl.uniform2f(u.right,v.rx,v.ry);
       gl.uniform2f(u.down,v.dx,v.dy);
@@ -503,28 +490,22 @@
       const cars = [...race.rivals,...race.police,p].filter(car => visible(car));
       const boxes = race.boxes.filter(box => box.ready<=race.t && visible(box));
       gl.uniform1i(u.mode,3);
-      for (const prop of props) {
-        this.quad(prop.x+prop.size*.19,prop.y+prop.size*.14,prop.size*.8,prop.size*.34,.61-dusk*.25);
-        this.quad(prop.x,prop.y,prop.size*.40,prop.size*.20,.51);
-      }
       for (const car of cars) this.quad(car.x+8,car.y+7,80,48,.66);
       for (const box of boxes) this.quad(box.x,box.y,52,32,.8);
       gl.uniform1i(u.mode,2); this.bind(0,"icons");
       for (const drop of race.drops) if (visible(drop)) this.quad(drop.x,drop.y,56,56,1,1,1,3,2);
       let spriteMode = 0;
-      const layers = {10:["karts","kartNormals"],2:["icons","icons"],4:["street","streetNormals"],8:["hotels","hotelNormals"]};
-      for (const sprite of [...cars,...props,...boxes].sort((a,b)=>depth(a)-depth(b))) {
-        const mode = sprite.hotel ? 8 : sprite.kind!==undefined ? 4 : sprite.ready!==undefined ? 2 : 10;
+      const layers = {10:["karts","kartNormals"],2:["icons","icons"],8:["coast","land"]};
+      for (const sprite of [...cars,...props,...boxes].sort((a,b)=>(a.anchor??depth(a))-(b.anchor??depth(b)))) {
+        const mode = sprite.anchor!==undefined ? 8 : sprite.ready!==undefined ? 2 : 10;
         if (spriteMode !== mode) {
           spriteMode = mode;
           gl.uniform1i(u.mode,mode);
           this.bind(0,layers[mode][0]);
           this.bind(1,layers[mode][1]);
         }
-        if (mode === 4 || mode === 8) {
-          const x=(sprite.x-p.x)*v.rx+(sprite.y-p.y)*v.ry, y=depth(sprite)-depth(p);
-          const cover=y>0 && y<sprite.size/squash && Math.abs(x)<sprite.size*.45;
-          this.quad(sprite.x,sprite.y,sprite.size,sprite.size,cover ? .26 : 1,sprite.kind%3,Math.floor(sprite.kind/3),3,2);
+        if (mode === 8) {
+          this.quad(sprite.x,sprite.y,sprite.w,sprite.h,1);
           continue;
         }
         if (mode === 2) {

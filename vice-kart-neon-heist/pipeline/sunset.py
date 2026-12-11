@@ -66,12 +66,48 @@ def landscape():
     studio.normal(merged, NORMALS / "sunset-coast.webp", merged.size)
 
 
-def pose_guide():
-    guide = Image.new("RGB", (1024, 512), "#ff00ff")
+def oblique_circuit():
+    plan = Image.open(ROOT / "assets/plan/map_plan.png").convert("RGB")
+    raw = RAW / "ocean-drive-oblique.png"
+    edit("""Draw one continuous playable video game race circuit, no interface, no vehicles, no text.
+Image two is an exact terrain plan: trace its entire gray-purple road band pixel for pixel,
+with the same curb, four corners, hairpins, and junctions. Do not reshape the circuit or
+add any intersections. Fill the entire image, no horizon, skyline, frame or margins.
+Use fixed north-up 3/4 parallel projection: every roof foreshortened, south-facing
+walls visible, and all walls descend vertically toward the bottom of the picture.
+The semantic plan is already projected onto the floor; DO NOT rotate or warp it. Keep
+building feet away from the road, with even tall roofs clear of the road silhouette.
+In teal districts use dense, modest-scale 2–4 story Art Deco hotels, restaurants, rooftop
+patios, sidewalks and palms. A midsize hotel spans about twice the width of the adjacent
+street; avoid giant individual towers. Sand zones have palms, boardwalks and lifeguard
+stands. Blue zones have deep ocean, foam, docks and scattered boats. Paint detailed wet
+charcoal asphalt, fine dashed ivory lines, no colored edge outlines, dark blue-hour
+shadows, turquoise and pink light pools, small warm glowing windows, no pastel wash.
+Consistent painterly illustrated game art, natural light falloff, unified dusk palette.
+The first reference is only brush/material style; second is authoritative geometry.""",
+         raw, "3:2", 324, [plan], "4K")
+    art = Image.open(raw).convert("RGB").resize((W, H), Image.Resampling.LANCZOS)
+    art.save(PROCESSED / "ocean-drive-oblique.webp", quality=93)
+    studio.normal(art, NORMALS / "ocean-drive-oblique.webp", art.size)
+    palms = [(313,1135,388,1197), (558,1174,632,1238), (679,1185,752,1249),
+             (1054,1175,1132,1241), (1414,1151,1480,1209), (1585,1124,1658,1184)]
+    alpha = Image.new("L", art.size)
+    for bounds in palms:
+        crop = np.asarray(art.crop(bounds), dtype=np.int32)
+        r, g, b = crop.transpose(2,0,1)
+        mask = np.clip((g-b-6)*36,0,255)*np.clip((g-r+4)*63,0,255)//255
+        alpha.paste(Image.fromarray(mask.astype(np.uint8)), bounds[:2])
+    alpha.save(PROCESSED / "ocean-canopies.png")
+    script = "globalThis.OCEAN_CANOPIES = " + repr([list(bounds) for bounds in palms]) + ";\n"
+    (PROCESSED / "ocean-canopies.js").write_text(script)
+
+
+def pose_guide(count=8):
+    guide = Image.new("RGB", (1024, 256*(count//4)), "#ff00ff")
     shape = [(-75,-45),(42,-45),(75,-30),(75,30),(42,45),(-75,45)]
-    for i in range(8):
+    for i in range(count):
         x, y = 128 + i%4*256, 128 + i//4*256
-        angle = i*math.pi/4
+        angle = i*math.tau/count
         c, s = math.cos(angle), math.sin(angle)
         draw = ImageDraw.Draw(guide)
         draw.polygon([(x+a*c-b*s, y+(a*s+b*c)*.78) for a,b in shape], fill="#406672")
@@ -129,6 +165,40 @@ frames, ample padding, pure flat #FF00FF magenta everywhere else, no stray shado
         (PROCESSED / f"sunset-kart-{i}.webp").unlink()
     atlas.save(PROCESSED / "sunset-karts.webp", "WEBP", lossless=True)
     studio.normal(atlas, NORMALS / "sunset-karts.webp", atlas.size)
+
+
+def articulated_karts():
+    lineup = RAW / "sunset-lineup.png"
+    guide = pose_guide(16)
+    motions = [
+        "Neutral ride, four firmly planted tires and centered driver.",
+        "Leaning left relative to vehicle heading: compressed left suspension, slightly higher right side, "
+        "front wheels steered left, helmet leaning left where present, four wheels on the ground.",
+        "Leaning right relative to vehicle heading: compressed right suspension, slightly higher left side, "
+        "front wheels steered right, helmet leaning right where present, four wheels on the ground.",
+        "Power slide: aggressive counter-steer at the front axle and loaded rear suspension; driver braced. "
+        "No painted dust, flames, sparks or streaks.",
+    ]
+
+    def paint(job):
+        car, pose = job
+        raw = RAW / f"ocean-kart-{car}-{pose}.png"
+        edit(f"""EXACT 4 by 4 atlas of sixteen small painted game sprites. Car identity: {PALETTES[car]},
+from column {car+1} of reference two. Follow reference three for exact sub-cell center, rotation and
+sequence: zero points right, next sixteen headings advance clockwise in steps of 22.5 degrees.
+Fixed orthographic camera, low-topped 3/4 view, neon-edged enamel and ink shadows. Same calibrated size,
+body geometry and wheelbase in all sixteen cells. Each centered vehicle uses at most 84 percent of its cell,
+is completely separate, empty pure #FF00FF background, no shadows, numbers, grid or text.
+One mechanically expressive pose throughout this sheet: {motions[pose]}""",
+             raw, "1:1", 480+4*car+pose, [lineup, guide], "2K")
+        path = PROCESSED / f"ocean-kart-{car}-{pose}.webp"
+        art = solid_atlas(Image.open(raw), 4, 4, 128, path)
+        path.unlink()
+        return car, pose, art
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        for car, pose, art in pool.map(paint, ((car,pose) for car in range(5) for pose in range(4))):
+            art.save(PROCESSED / f"ocean-kart-{car}-{pose}.webp", "WEBP", lossless=True)
 
 
 def pickups():
