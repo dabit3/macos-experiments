@@ -35,16 +35,16 @@ void main(){
     vec2 coords=vec2((vWorld.x+0.5-(vWorld.x<13.0?0.0:12.0))/14.0,(vWorld.y+0.5)/24.0);
     vec3 map=vWorld.x<13.0?texture(terrain0,coords).rgb:texture(terrain1,coords).rgb;
     vec3 mapN=vWorld.x<13.0?texture(terrainN0,coords).rgb:texture(terrainN1,coords).rgb;
-    tex.rgb=mix(tex.rgb,map,0.16);
-    tangent=mix(tangent,mapN*2.0-1.0,0.18);
+    tex.rgb=mix(tex.rgb,map,0.52);
+    tangent=mix(tangent,mapN*2.0-1.0,0.30);
   }
-  tangent=normalize(vec3(tangent.xy*0.48,max(tangent.z,0.42)));
+  tangent=normalize(vec3(tangent.xy*0.65,max(tangent.z,0.42)));
   vec3 n=tangent;
   if(vFace==1.0) n=vec3(tangent.z,tangent.x,tangent.y);
   if(vFace==2.0) n=vec3(tangent.x,tangent.z,tangent.y);
   if(vFace==3.0) n=normalize(vec3(0.42*tangent.z+tangent.x*0.55,0.42*tangent.z-tangent.x*0.55,0.62+tangent.y));
   float sun=max(dot(n,normalize(vec3(-0.53,0.22,1.0))),0.0);
-  vec3 sky=mix(vec3(0.68,0.75,0.72)+sun*vec3(0.54,0.43,0.26),vec3(0.20,0.31,0.45)+sun*vec3(0.12,0.13,0.14),dusk);
+  vec3 sky=mix(vec3(0.58,0.71,0.72)+sun*vec3(0.52,0.45,0.32),vec3(0.20,0.37,0.48)+sun*vec3(0.14,0.20,0.22),dusk);
   vec3 fire=vec3(0.0);
   for(int i=0;i<14;i++){
     if(i>=count) break;
@@ -146,10 +146,11 @@ export async function makeRenderer(canvas) {
   texs.flat=[1,1,flat(gl,255,255,255),flat(gl,128,128,255)];
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
   gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-  let width=1,height=1,unit=36,cx=11,cy=11;
-  const project=(x,y,z=0)=>[width*.5+(x-cx-y+cy)*unit,height*.48+(x-cx+y-cy)*unit*slope-z*unit];
+  let width=1,height=1,unit=36,cx=11,cy=11,kickX=0,kickY=0;
+  const reducedMotion=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const project=(x,y,z=0)=>[width*.5+kickX+(x-cx-y+cy)*unit,height*.48+kickY+(x-cx+y-cy)*unit*slope-z*unit];
   function pick(world,x,y) {
-    const rect=canvasRect(), a=(x-rect.left-width*.5)/unit,b=(y-rect.top-height*.48)/(unit*slope);
+    const rect=canvasRect(), a=(x-rect.left-width*.5-kickX)/unit,b=(y-rect.top-height*.48-kickY)/(unit*slope);
     return pickTerrain(world,cx+(a+b)/2,cy+(b-a)/2);
   }
   let batches={};
@@ -190,6 +191,8 @@ export async function makeRenderer(canvas) {
     unit=Math.max(33,Math.min(58,width/24,height/11));
     const p=s.player, follow=1-Math.exp(-dt*6);
     cx+=(p.x+.25-cx)*follow; cy+=(p.y-.25-cy)*follow;
+    const shake=reducedMotion?0:s.impact*15;
+    kickX=Math.sin(clock*67)*shake; kickY=Math.cos(clock*89)*shake*.6;
     const dusk=s.stage==='won'?.33:s.stage==='lost'||s.stage==='night'?1:Math.min(.72,Math.max(0,(s.elapsed/s.time.day-.65)*1.8));
     gl.clearColor(.043,.065,.069,1);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -204,8 +207,8 @@ export async function makeRenderer(canvas) {
       if(!visible(x,y)) continue;
       const z=terrainHeight(t);
       const id=!t.hits&&t.kind==='granite'?6:!t.hits&&t.kind==='iron'?7:material[t.kind];
-      const variation=.79+((x*31+y*71)%17)/67;
-      const tint=t.kind==='grass'?[.84,1.02,.79]:t.kind==='water'?[.56,.84,.88]:t.kind==='cave'?[.67,.79,.90]:WHITE;
+      const seed=(x*31+y*71)%17, variation=.83+seed/103;
+      const tint=t.kind==='grass'?[.73,1.05,.89]:t.kind==='water'?[.48,.87,1.0]:t.kind==='cave'?[.63,.83,1.01]:WHITE;
       const col=tint.map(n=>n*variation);
       const r=tileEdge;
       const a=vertex(x-r,y-r,z), b=vertex(x+r,y-r,z), c=vertex(x+r,y+r,z),d=vertex(x-r,y+r,z);
@@ -219,8 +222,17 @@ export async function makeRenderer(canvas) {
         const prop={forest:[0,1.67,2.48],granite:[1,1.08,.83],iron:[2,1.12,.9]}[t.kind], size=.86+variation*.17;
         sprite('props',prop[0],x,y,z+.012,prop[1]*size,prop[2]*size,WHITE,0,(x+y)%2===0);
       }
+      if(t.kind==='grass'&&!t.hits&&seed<12){
+        const frame=[0,1,7,0,6,7,3,1,0,7,6,3][seed];
+        sprite('undergrowth',frame,x+.18,y-.14,z+.018,.78,.68,WHITE,frame===6?.2:0,seed%2===0);
+      }
+      if((t.kind==='cave'||t.kind==='iron')&&seed<5)
+        sprite('undergrowth',2,x-.31,y-.28,z+.018,.68,.84,[.89,1.07,1.14],.37,seed%2===0);
+      if(t.kind==='ledge'&&seed<7)
+        sprite('undergrowth',3,x,y,z+.018,1.03,.72,[.88,.93,1],0,seed%2===0);
       if(t.kind==='camp') sprite('props',6,x,y,.02,1.03,.95,WHITE,.48);
-      if(t.kind==='nest') sprite('props',7,x,y,.02,1.68,1.56);
+      if(t.kind==='trail'&&x===11&&y===10) sprite('undergrowth',5,x-.25,y-.12,.018,.76,1.12,WHITE,.17);
+      if(t.kind==='nest') sprite('undergrowth',4,x,y,.02,2.5,2.32,WHITE,.14);
       const placed=buildAt(s,x,y);
       if(placed) {
         const prop={wall:[3,1.12,.97],torch:[4,.65,1.34],turret:[5,1.24,1.12]}[placed.id];
@@ -235,12 +247,21 @@ export async function makeRenderer(canvas) {
     for(const [a,id,facing,tint] of entities) {
       if(!visible(a.x,a.y)) continue;
       polygon(a.x,a.y,.009,.29,[.04,.07,.07],.53);
-      sprite(id,Math.floor(a.walk*2)%4,a.x,a.y,.02,...actorSize[id],tint,id==='builder'?.13:.08,facing<0);
+      if(id==='builder'){
+        const angle=Math.atan2((p.fx+p.fy)*slope,Math.abs(facing));
+        const row=Math.max(0,Math.min(4,2-Math.round(angle/(Math.PI/4))));
+        const frame=p.swing>0?20+Math.min(3,Math.floor((.27-p.swing)*15)):row*4+(Math.floor(p.walk*2.8)%4);
+        sprite('miner',frame,p.x,p.y,.025,1.72,1.79,tint,.2,facing<0);
+      } else sprite(id,Math.floor(a.walk*2)%4,a.x,a.y,.02,...actorSize[id],tint,.23,facing<0);
     }
     for(const fx of s.sparks) if(visible(fx.x,fx.y)) {
       sprite('effects',effectId[fx.id]*4+Math.min(3,Math.floor(fx.t/.095)),fx.x,fx.y,.28,1.35,1.25,WHITE,1);
     }
-    for(const bolt of s.bolts) line(vertex(bolt.a.x,bolt.a.y,.79),vertex(bolt.b.x,bolt.b.y,.68),1.45,[1,.73,.34],1-bolt.t/.19);
+    for(const bolt of s.bolts) {
+      const a=vertex(bolt.a.x,bolt.a.y,.79), b=vertex(bolt.b.x,bolt.b.y,.68), energy=1-bolt.t/.19;
+      line(a,b,4.5,[1,.43,.16],energy*.30);
+      line(a,b,1.5,[1,.88,.59],energy);
+    }
     const particles=(x,y,total,fire)=>{
       for(let i=0;i<total;i++){
         const phase=(clock*(.51+i*.08)+i*.27)%1, px=x+Math.sin(i*4.1+phase*3)*phase*.36, py=y+Math.cos(i*7.1)*phase*.3;
@@ -250,6 +271,19 @@ export async function makeRenderer(canvas) {
     };
     if(s.fire>0) particles(camp.x,camp.y,13,true);
     for(const b of s.builds.values()) if(b.id==='torch' && visible(b.x,b.y)) particles(b.x,b.y,6,false);
+    for(let i=0;i<32;i++){
+      const x=Math.floor(p.x)+(i*11%23)-11,y=Math.floor(p.y)+(i*17%19)-9;
+      if(!visible(x,y)) continue;
+      const phase=(clock*.24+i*.37)%1, at=vertex(x+Math.sin(phase*6+i)*.62,y+Math.cos(phase*6+i)*.57,.8+phase*.65);
+      const pulse=.1+Math.sin(phase*Math.PI)**2*.5;
+      line([at[0]-2,at[1],...at.slice(2)],[at[0]+2,at[1],...at.slice(2)],2,[.29,.96,.75],pulse*.24);
+      line([at[0]-.7,at[1],...at.slice(2)],[at[0]+.7,at[1],...at.slice(2)],.9,[.72,1,.87],pulse);
+    }
+    if(s.warning&&visible(s.warning.x,s.warning.y)){
+      const {x,y}=s.warning, blink=.55+.4*Math.sin(clock*12);
+      const a=vertex(x-.46,y,.08),b=vertex(x,y-.46,.08),c=vertex(x+.46,y,.08),d=vertex(x,y+.46,.08);
+      for(const [f,t] of [[a,b],[b,c],[c,d],[d,a]]) line(f,t,2,[1,.28,.16],blink);
+    }
     gl.useProgram(prog);
     gl.uniform2f(loc.viewport,width,height); gl.uniform1f(loc.dusk,dusk);
     const points=lights.slice(0,14);
@@ -263,5 +297,5 @@ export async function makeRenderer(canvas) {
       gl.drawArrays(gl.TRIANGLES,0,verts.length/12);
     }
   }
-  return {render,pick};
+  return {render,pick,project};
 }

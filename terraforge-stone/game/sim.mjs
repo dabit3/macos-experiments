@@ -26,7 +26,7 @@ export function create(blueprint, notify = () => {}, time = {day:DAY, night:NIGH
   return {world,camp,nests,fire:100,player:{x:camp.x-.9,y:camp.y+.1,hp:100,fx:1,fy:0,walk:0,swing:0},
     bag:{timber:2,granite:2,iron:1}, stock:{torch:0,wall:0,turret:0}, builds:new Map(),
     enemies:[], sparks:[], bolts:[], notify, time, elapsed:0, stage:'day', score:0, kills:0, mined:0,
-    spawnAt:2, wave:0, ready:false, cooldown:0, cart:0};
+    spawnAt:2, wave:0, ready:false, cooldown:0, cart:0, impact:0, freeze:0, warning:null};
 }
 export const tileAt = (s,x,y) => s.world[Math.floor(y+.5)]?.[Math.floor(x+.5)];
 export const buildAt = (s,x,y) => s.builds.get(key(x,y));
@@ -52,7 +52,10 @@ export function craft(s,slot) {
   s.notify('sound',r.id);
   say(s,r.title+' crafted. Use it on clear ground.');
 }
-function fx(s,id,p) {s.sparks.push({id,x:p.x,y:p.y,t:0}); s.notify('sound',id);}
+function fx(s,id,p) {
+  s.sparks.push({id,x:p.x,y:p.y,t:0}); s.notify('sound',id);
+  if(id==='mine'){s.impact=.2;s.freeze=.035;}
+}
 function hurt(s,e,n) {
   e.hp-=n;
   e.flash=.22;
@@ -75,9 +78,16 @@ export function use(s,slot,point) {
   if (slot===0) {
     s.cooldown=.27; p.swing=.27;
     const enemy=s.enemies.find(e=>e.hp>0 && distance(e,p)<1.55);
-    if (enemy) {hurt(s,enemy,2); fx(s,'mine',enemy); return;}
+    if (enemy) {
+      const dx=enemy.x-p.x, dy=enemy.y-p.y, d=Math.hypot(dx,dy)||1;
+      p.fx=dx/d; p.fy=dy/d;
+      hurt(s,enemy,2); fx(s,'mine',enemy);
+      move(s,enemy,dx/d*.32,dy/d*.32); enemy.step=null;
+      return;
+    }
     if (!t?.hits || distance(t,p)>2.25) return say(s,'Move closer to a tree or ore deposit.');
-    fx(s,'mine',t);
+    const dx=t.x-p.x, dy=t.y-p.y, d=Math.hypot(dx,dy)||1;
+    p.fx=dx/d; p.fy=dy/d; fx(s,'mine',t);
     if (--t.hits===0) {
       const [resource,n]=supplies[t.kind];
       s.bag[resource]+=n; s.mined++; s.score+=35;
@@ -113,11 +123,12 @@ function routes(s,t) {
 }
 function siege(s,dt) {
   const p=s.player;
+  s.warning=s.wave<17&&s.spawnAt-s.elapsed<1.25?s.nests[s.wave%s.nests.length]:null;
   if (s.elapsed>=s.spawnAt && s.wave<17) {
     const n=s.wave++, nest=s.nests[n%s.nests.length];
     const type=types[n%5===2?2:n%3===0?1:0];
     s.enemies.push({x:nest.x,y:nest.y,type,hp:type.hp,attack:0,walk:0,flash:0});
-    s.spawnAt+=Math.max(1.45,3.6-n*.13);
+    s.spawnAt+=n%4===3?4.4:Math.max(1.35,2.9-n*.12);
   }
   const torches=[...s.builds.values()].filter(b=>b.id==='torch');
   s.cart-=dt;
@@ -143,8 +154,8 @@ function siege(s,dt) {
     if(distance(e,goal)<.88) {
       if(e.attack<=0) {
         e.attack=e.type.attack;
-        if(chase) {p.hp=Math.max(0,p.hp-e.type.harm); s.notify('hurt');}
-        else s.fire=Math.max(0,s.fire-e.type.harm);
+        if(chase) {p.hp=Math.max(0,p.hp-e.type.harm);s.impact=.26;s.notify('hurt');}
+        else {s.fire=Math.max(0,s.fire-e.type.harm);s.notify('ember-hit');}
       }
       continue;
     }
@@ -183,8 +194,10 @@ function siege(s,dt) {
 export function tick(s,dt,motion) {
   if (s.stage!=='day' && s.stage!=='night') return;
   dt=Math.min(dt,.04);
-  s.elapsed+=dt;
+  s.impact=Math.max(0,s.impact-dt);
   s.cooldown=Math.max(0,s.cooldown-dt);
+  if(s.freeze>0){s.freeze-=dt;return;}
+  s.elapsed+=dt;
   const p=s.player;
   p.swing=Math.max(0,p.swing-dt);
   const [x,y]=motion, d=Math.max(1,Math.hypot(x,y));

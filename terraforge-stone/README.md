@@ -12,15 +12,17 @@ To make a single file you can share or double-click without running a server, ru
 | --- | --- | --- | --- |
 | Move | WASD or arrows | Direction buttons | Left stick or D-pad |
 | Select tool | 1–4 or click tool | Tap tool | LB / RB |
-| Craft selected item | C | Craft | X / Square |
+| Craft selected item | C | Forge | X / Square |
 | Mine, strike, or place | E / Space, or click a tile | Use button or tap a tile | A / Cross or right trigger |
-| Call nightfall early | Call nightfall button | Call nightfall button | Start |
+| Call nightfall early | Ring the Bell | Ring the Bell | Start |
 
 The pickaxe mines nearby timber, granite, and iron and can strike enemies at close range. Select a recipe, craft it, then place it on a clear tile. Torches light the ground and slow enemies; walls divert or delay them; bolt turrets automatically shoot nearby enemies. The ridge trail runs east to the iron cavern. Survive until dawn without losing your health or the ember.
 
 ## Regenerate art and audio
 
 `python3 -m pip install Pillow numpy scipy requests` installs pipeline-only dependencies. Set `FAL_KEY` in your environment and run `python3 pipeline/build.py`.
+
+Run `python3 pipeline/repaint.py` to regenerate the key art, logotype, interface sprites, undergrowth, and directional builder animations. Cinzel is bundled under the SIL Open Font License. The life and ember orbs and item slots draw from Diablo IV; the inset map, concentrated teal-and-amber lighting, and ray-backed dawn banner draw from Starglade. The cinematic title layout and restrained world-space hints draw from Dark Souls and God of War respectively.
 
 - `assets/style/style_key.png` is the visual reference; all style-conditioned edits include it. The dense-perception API accepts only one input image, so each normal pass receives the matching style-conditioned painting.
 - The semantic PNG and its legend define both runtime terrain/collision and the two overlapping paint guides. The second guide includes the western chunk's finished border. The renderer blends those paintings and normal maps into the tile material layer.
@@ -30,6 +32,6 @@ The pickaxe mines nearby timber, granite, and iron and can strike enemies at clo
 
 ## Checks
 
-`node --test tests/sim.test.mjs` exercises mining, crafting, placement, collision, frame-delta capping, and siege outcomes.
+`node --test tests/*.test.mjs` exercises mining, crafting, placement, collision, frame-delta capping, siege outcomes, and terrain picking.
 
 For a Chromium input and screenshot check, serve the folder, open it in Chrome with remote debugging enabled, and run `node tests/chrome.mjs http://127.0.0.1:8134/ <output-directory> <debug-port>` using Node 22 or later.

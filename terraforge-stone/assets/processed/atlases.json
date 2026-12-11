@@ -1,4 +1,6 @@
 {
+  "undergrowth": [4, 2, "undergrowth.png", "undergrowth.png"],
+  "miner": [4, 6, "miner.png", "miner.png"],
   "materials": [
     4,
     2,

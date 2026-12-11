@@ -59,6 +59,22 @@ test('night transitions to dawn with a score when the ember survives',()=>{
   assert.equal(s.score,900);
   assert.deepEqual(signals,['message','night','end']);
 });
+test('a mining impact freezes movement briefly, and the first siege spawn is telegraphed',()=>{
+  const s=create(map());
+  use(s,0,{x:3,y:4});
+  const x=s.player.x;
+  tick(s,.02,[1,0]);
+  assert.equal(s.player.x,x);
+  assert.ok(s.impact>0);
+  advance(s,.1,[1,0]);
+  assert.ok(s.player.x>x);
+  s.ready=true;
+  advance(s,.9);
+  assert.equal(s.warning,s.nests[0]);
+  assert.equal(s.enemies.length,0);
+  advance(s,1.3);
+  assert.equal(s.enemies.length,1);
+});
 test('a long unprotected siege loses, and all three enemy types arrive',()=>{
   const s=create(map(),undefined,{day:1,night:90});
   s.ready=true;

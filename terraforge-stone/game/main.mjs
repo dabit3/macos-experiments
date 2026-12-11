@@ -4,13 +4,18 @@ import {asset} from './assets.mjs';
 
 const $=id=>document.getElementById(id);
 const canvas=$('world'), start=$('start'), hotbar=$('hotbar'), hud=$('hud'), outcome=$('outcome');
-const icon=id=>`<svg aria-hidden="true"><use href="#${id}"/></svg>`;
+const icon=id=>`<i class="icon ${id}" aria-hidden="true"></i>`;
 const keys=new Set(), touches=new Map();
 const motionKeys={KeyW:'up',ArrowUp:'up',KeyA:'left',ArrowLeft:'left',KeyS:'down',ArrowDown:'down',KeyD:'right',ArrowRight:'right'};
 const gameKeys=new Set([...Object.keys(motionKeys),'Digit1','Digit2','Digit3','Digit4','KeyC','KeyE','Space','Enter']);
 let blueprint, render, state, ready=false, selection=0, aim=null, last=0, alertUntil=0, best=0;
-let padButtons=[], audio, muted=false;
+let padButtons=[], audio, muted=false, musicAt=0, chordIndex=0;
 const clips=new Map();
+const map=$('minimap'), mapContext=map.getContext('2d');
+const mapGround=document.createElement('canvas'), ground=mapGround.getContext('2d');
+const palette={grass:'#354f42',trail:'#918660',water:'#204a60',ridge:'#85868a',ledge:'#676b7a',cave:'#254356',forest:'#34493a',granite:'#9ca4a5',iron:'#5abbaf',camp:'#ffba62',nest:'#b17b77'};
+const floats=[];
+let origin, lessonStart=0, showedForge=false;
 const saveKey='terraforge:best:1';
 const store={get(key){try{return localStorage.getItem(key);}catch{return null;}},
   set(key,value){try{localStorage.setItem(key,value);}catch{/* best remains available for this tab */}}};
@@ -57,28 +62,54 @@ function sound(id) {
   volume.gain.value=id==='turret'?.25:.36;
   voice.connect(volume).connect(audio.destination); voice.start();
 }
+function tone(frequency,start,duration,level,type='sine'){
+  const wave=audio.createOscillator(), volume=audio.createGain();
+  wave.type=type;wave.frequency.value=frequency;
+  volume.gain.setValueAtTime(.0001,start);
+  volume.gain.exponentialRampToValueAtTime(level,start+Math.min(duration*.12,.42));
+  volume.gain.exponentialRampToValueAtTime(.0001,start+duration);
+  wave.connect(volume).connect(audio.destination);
+  wave.start(start);wave.stop(start+duration+.02);
+}
+function ambience(){
+  if(!state||muted||audio?.state!=='running'||!['day','night'].includes(state.stage)||audio.currentTime<musicAt) return;
+  const dark=state.stage==='night', now=audio.currentTime, chord=chordIndex++%4;
+  const notes=(dark?[[55,82.41,130.81],[49,73.42,116.54],[55,82.41,138.59],[41.2,61.74,103.83]]:[[73.42,110,146.83],[65.41,98,130.81],[87.31,130.81,174.61],[55,82.41,146.83]])[chord];
+  for(const note of notes) tone(note,now,4.7,dark?.024:.016);
+  for(let i=0;i<3;i++) tone(notes[(i+chord)%3]*(dark?2:4),now+.8*i,1.6,dark?.009:.014,'triangle');
+  musicAt=now+3.5;
+}
 function notify(event,data) {
   if(event==='sound') sound(data);
+  if(!muted&&audio?.state==='running'&&['end','night','hurt','ember-hit'].includes(event)){
+    const now=audio.currentTime;
+    if(event==='end') [110,164.81,data.stage==='won'?220:130.81].forEach((note,i)=>tone(note,now+i*.13,1.35,.032,'triangle'));
+    else if(event==='night') {tone(65.41,now,2.4,.06,'triangle');tone(196,now,1.4,.021);}
+    else tone(event==='hurt'?62:96,now,.31,.046,'triangle');
+  }
   if(event==='message') {
-    $('message').textContent=data; $('message').classList.add('active'); alertUntil=performance.now()+2800;
+    if(data.startsWith('+')){
+      const pickup=document.createElement('span');
+      pickup.className='pickup'; pickup.textContent=data.replace(' gathered','');
+      $('pickups').append(pickup);
+      floats.push({pickup,x:state.player.x,y:state.player.y,t:performance.now()});
+    } else {
+      $('message').textContent=data; $('message').classList.add('active'); alertUntil=performance.now()+1700;
+    }
   }
   if(event==='night') {
-    $('phase-icon').setAttribute('href','#moon');
-    $('objective').textContent='Keep the ember alive';
-    $('field-detail').textContent='Hold the camp until sunrise. Strike nearby creatures with your pickaxe or fire from a bolt turret.';
     $('dusk').hidden=true;
   }
   if(event==='end') {
     const won=data.stage==='won';
     best=Math.max(best,data.score); store.set(saveKey,''+best);
-    $('outcome-kicker').textContent=won?'FIELD REPORT · DAWN':'FIELD REPORT · LOST';
-    $('outcome-title').textContent=won?'The ember endures':'The valley fell';
-    $('outcome-text').textContent=won?'Dawn breaks over a valley that still belongs to you.':data.fire<=0?'The siege smothered the campfire before dawn.':'The cave creatures overran your defenses.';
+    outcome.classList.toggle('won',won);
+    $('outcome-title').textContent=won?'Dawn Breaks':'The Valley Fell';
     $('score').textContent=data.score; $('best').textContent=best; $('kills').textContent=data.kills;
     hud.hidden=true; outcome.hidden=false; $('restart').focus({preventScroll:true});
   }
 }
-hotbar.innerHTML=recipes.map((r,i)=>`<button class="slot" data-slot="${i}" aria-label="${r.title}: ${r.desc}" aria-pressed="false">${icon(r.icon)}<strong>${r.title}</strong><small>${r.desc}</small><kbd>${i+1}</kbd></button>`).join('');
+hotbar.innerHTML=recipes.map((r,i)=>`<button class="slot" data-slot="${i}" aria-label="${r.title}: ${r.desc}" title="${r.title} · ${r.desc}" aria-pressed="false">${icon(r.icon)}<small></small><kbd>${i+1}</kbd></button>`).join('');
 const slots=[...hotbar.querySelectorAll('button')];
 function select(i) {
   selection=i;
@@ -89,34 +120,85 @@ function setText(id,value) {
   const node=$(id), str=String(value);
   if(node.textContent!==str) node.textContent=str;
 }
+function mapPosition(x,y){
+  return [104+(x-y-1)*3.85,95+(x+y-24)*3.35];
+}
+function drawMap(){
+  const dot=(x,y,color,r)=>{
+    const [a,b]=mapPosition(x,y);
+    mapContext.fillStyle=color; mapContext.beginPath(); mapContext.arc(a,b,r,0,2*Math.PI); mapContext.fill();
+  };
+  mapContext.clearRect(0,0,map.width,map.height);
+  mapContext.drawImage(mapGround,0,0);
+  dot(state.camp.x,state.camp.y,'#ffae55',4.5);
+  for(const e of state.enemies) dot(e.x,e.y,'#ff765f',2.8);
+  dot(state.player.x,state.player.y,'#fff3c9',4);
+}
 function syncHUD() {
   const {stage,time,elapsed,bag,stock,player,fire}=state;
-  const night=stage==='night', left=Math.max(0,Math.ceil((night?time.night:time.day)-elapsed));
-  setText('timer',Math.floor(left/60)+':'+String(left%60).padStart(2,'0'));
-  setText('phase',night?'NIGHT SIEGE':'DAYLIGHT');
-  setText('phase-caption',night?'UNTIL DAWN':'UNTIL NIGHTFALL');
+  const night=stage==='night', span=night?time.night:time.day, left=Math.max(0,Math.ceil(span-elapsed));
+  setText('phase',night?'Nightfall':'Daylight');
+  setText('phase-icon',night?'':'☀');
+  $('clock').classList.toggle('night',night);
+  $('clock').style.setProperty('--progress',`${100*(left/span)}%`);
+  $('clock').setAttribute('aria-label',`${left} seconds until ${night?'dawn':'nightfall'}`);
   for(const [id,n] of Object.entries(bag)) setText('bag-'+id,n);
-  $('health').value=player.hp; $('fire').value=fire;
-  setText('health-text',Math.ceil(player.hp)); setText('fire-text',Math.ceil(fire));
+  for(const [id,value] of [['health',player.hp],['fire',fire]]){
+    $(id).style.setProperty('--missing',`${100-value}%`);
+    $(id).setAttribute('aria-valuenow',Math.ceil(value));
+    setText(id+'-text',Math.ceil(value));
+  }
   for(let i=1;i<recipes.length;i++){
-    const r=recipes[i], count=stock[r.id], label=count?`${count} READY`:r.desc;
+    const r=recipes[i], count=stock[r.id], label=count||'';
     const text=slots[i].querySelector('small');
-    if(text.textContent!==label) text.textContent=label;
-    slots[i].title=r.title+' · '+r.desc;
+    if(text.textContent!==String(label)) text.textContent=label;
   }
   $('craft').disabled=selection===0;
   $('craft').classList.toggle('affordable',canCraft(state,selection));
-  $('use').lastElementChild.textContent=selection===0?'Mine / strike':'Place';
+  setText('tool-name',recipes[selection].title);
+  $('use').lastElementChild.textContent=selection===0?'Swing':'Place';
+  drawMap();
+}
+function worldCues(now){
+  const p=state.player, age=now-lessonStart, moved=Math.hypot(p.x-origin.x,p.y-origin.y)>.45;
+  const cue=(text)=>{const el=$('lesson');if(el.dataset.cue!==text){el.dataset.cue=text;el.innerHTML=text;}};
+  const place=(el,x,y,z,dy=0)=>{
+    const [a,b]=render.project(x,y,z);
+    el.style.left=Math.max(el.offsetWidth/2+4,Math.min(innerWidth-el.offsetWidth/2-4,a))+'px';
+    el.style.top=Math.max(el.offsetHeight+4,b+dy)+'px';
+  };
+  const touch=matchMedia('(pointer:coarse)').matches;
+  const pad=padButtons.length>0;
+  const key=(k,label)=>`<kbd>${k}</kbd> ${label}`;
+  let point=p;
+  if(state.stage==='night') cue(state.elapsed<5?'Keep the ember alive':'');
+  else if(!moved&&!state.mined&&age<11000) cue(touch?'Use the arrows to move':pad?key('LS','Move'):key('WASD','Move'));
+  else if(!state.mined&&age<21000){
+    point=state.world.flat().reduce((close,t)=>t.hits&&(!close||Math.hypot(t.x-p.x,t.y-p.y)<Math.hypot(close.x-p.x,close.y-p.y))?t:close,null)??p;
+    cue(touch?'Tap the ore or timber':pad?key('A','Mine'):key('Click','Mine'));
+  } else if(state.mined&&!showedForge&&age<34000){
+    if(Object.values(state.stock).some(Boolean)||state.builds.size) showedForge=true;
+    cue(touch?'Select a tool · Forge':pad?key('X','Forge'):key('2','Torch')+' · '+key('C','Forge'));
+  } else if(Object.values(state.stock).some(Boolean)) cue(touch?'Tap clear ground':pad?key('A','Place'):key('Click','Place'));
+  else if(state.builds.size&&age<41000){point=state.camp;cue('Ring the bell when ready');}
+  else cue('');
+  place($('lesson'),point.x,point.y,1.45);
+  place($('message'),p.x,p.y,1.65,-26);
+  for(let i=floats.length-1;i>=0;i--){
+    const {pickup,x,y,t}=floats[i], progress=(now-t)/1600;
+    if(progress>=1){pickup.remove();floats.splice(i,1);continue;}
+    pickup.style.opacity=String(1-progress**2);
+    place(pickup,x,y,1.7,-55*progress);
+  }
 }
 function begin() {
   if(!ready) return;
   enableAudio(); keys.clear(); touches.clear(); select(0);
   state=create(blueprint,notify);
+  origin={x:state.player.x,y:state.player.y}; lessonStart=performance.now(); showedForge=false;
+  $('pickups').replaceChildren(); floats.length=0; $('message').classList.remove('active');
   $('title').hidden=true; outcome.hidden=true; hud.hidden=false;
-  $('phase-icon').setAttribute('href','#sun'); $('dusk').hidden=false;
-  $('objective').textContent='Prepare the valley';
-  $('field-detail').textContent='Quarry granite, fell timber, and head east toward the cavern for iron. Build around the campfire before dark.';
-  notify('message','Mine nearby timber and granite. Defend the campfire before dark.');
+  $('dusk').hidden=false;
   syncHUD(); canvas.focus({preventScroll:true});
 }
 function act(point) {if(state) {enableAudio(); use(state,selection,point);}}
@@ -131,7 +213,7 @@ $('sound-toggle').addEventListener('click',()=>{
   muted=!muted;
   const button=$('sound-toggle'), label=muted?'Unmute sound':'Mute sound';
   button.setAttribute('aria-label',label); button.title=label;
-  button.querySelector('use').setAttribute('href',muted?'#mute':'#sound');
+  button.textContent=muted?'×':'♪';
   if(!muted) enableAudio();
 });
 window.addEventListener('keydown',e=>{
@@ -188,6 +270,7 @@ function frame(now) {
   last=now;
   const [px,py]=controller();
   if(state) {
+    ambience();
     const inputs=new Set([...keys].map(k=>motionKeys[k]).concat([...touches.values()]));
     const sx=px+Number(inputs.has('right'))-Number(inputs.has('left'));
     const sy=py+Number(inputs.has('down'))-Number(inputs.has('up'));
@@ -195,6 +278,7 @@ function frame(now) {
     const steps=Math.max(1,Math.ceil(dt/.04));
     for(let i=0;i<steps;i++) tick(state,dt/steps,motion);
     render.render(state,selection,aim,now/1000,dt);
+    if(!hud.hidden) worldCues(now);
     if(now>hudTime&&!hud.hidden) {hudTime=now+85;syncHUD();}
     if(now>alertUntil) $('message').classList.remove('active');
   }
@@ -202,8 +286,14 @@ function frame(now) {
 }
 Promise.all([loadPlan(),makeRenderer(canvas)]).then(([plan,renderer])=>{
   blueprint=plan;render=renderer;ready=true;start.disabled=false;
-  start.firstElementChild.textContent='Enter the valley';
-  $('title-status').textContent='ENTER TO BEGIN  ·  KEYBOARD / TOUCH / GAMEPAD';
+  mapGround.width=map.width; mapGround.height=map.height;
+  for(let y=0;y<plan.length;y++) for(let x=0;x<plan[y].length;x++){
+    const [a,b]=mapPosition(x,y);
+    ground.fillStyle=palette[plan[y][x][0]];ground.beginPath();ground.moveTo(a,b-3.7);ground.lineTo(a+4.2,b);
+    ground.lineTo(a,b+3.7);ground.lineTo(a-4.2,b);ground.fill();
+  }
+  start.firstElementChild.textContent='Enter the Valley';
+  $('title-status').textContent='Press Enter';
   requestAnimationFrame(frame);
 }).catch(error=>{
   start.firstElementChild.textContent='Valley unavailable';

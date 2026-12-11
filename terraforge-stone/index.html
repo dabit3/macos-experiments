@@ -3,102 +3,61 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101919">
+  <meta name="theme-color" content="#0a1317">
   <title>Terraforge: Realms of Stone</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ecad65' d='M16 1 31 16 16 31 1 16z'/%3E%3Cpath fill='%23101919' d='m16 8 7 8-7 8-7-8z'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="game/style.css">
 </head>
 <body>
-<svg class="symbols" xmlns="http://www.w3.org/2000/svg">
-  <symbol id="pick" viewBox="0 0 24 24"><path d="M13 6 3 19l2 2L15 8M7 4c6-1 11 3 13 10l-4-4-4-3-5-3Z"/></symbol>
-  <symbol id="flame" viewBox="0 0 24 24"><path d="M13 2c1 5-4 5-3 10-2-1-3-3-3-4-5 6-2 14 5 14 8 0 10-8 5-14 0 3-2 4-2 4 1-5-2-10-2-10Z"/><path d="M12 21c-3-3-1-4 0-6 2 2 3 4 0 6Z"/></symbol>
-  <symbol id="wall" viewBox="0 0 24 24"><path d="M3 6h18v13H3zM3 12h18m-9-6v6m4 0v7m-9-7v7"/></symbol>
-  <symbol id="turret" viewBox="0 0 24 24"><path d="M4 5c3 5 13 5 16 0M4 5l4 7h8l4-7M12 5v12m-6 3 3-4h6l3 4M2 20h20"/></symbol>
-  <symbol id="timber" viewBox="0 0 24 24"><path d="m4 13 10-8c2-1 6 2 6 5l-10 8c-2 2-6-1-6-5Zm1 0c3-2 7 3 4 5m-2-3 1 1m6-8 3 2m-5 0 3 2"/></symbol>
-  <symbol id="granite" viewBox="0 0 24 24"><path d="m3 15 4-9 9-2 5 7-3 8-11 1-4-5Zm4-9 5 6 9-1m-9 1-5 8m5-8 6 7"/></symbol>
-  <symbol id="iron" viewBox="0 0 24 24"><path d="m12 2 8 7-3 10-5 3-5-3L4 9l8-7ZM4 9h16m-8-7-3 7 3 13 3-13-3-7Z"/></symbol>
-  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3m0-16-3 3M7 17l-3 3"/></symbol>
-  <symbol id="moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/><path d="M17 4v6m-3-3h6"/></symbol>
-  <symbol id="heart" viewBox="0 0 24 24"><path d="M12 21 3 12C-2 6 6 0 12 7c6-7 14-1 9 5l-9 9Z"/></symbol>
-  <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Zm13 0a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></symbol>
-  <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Zm13 0 6 6m0-6-6 6"/></symbol>
-  <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
-</svg>
 <main id="app">
-  <canvas id="world" tabindex="-1" aria-label="Terraforge isometric world"></canvas>
-  <section id="title" aria-labelledby="game-title">
-    <header class="mast">
-      <div class="brand"><span class="sigil"><svg><use href="#pick"/></svg></span><div>TERRAFORGE <small>FRONTIER ARCHIVES</small></div></div>
-      <span class="edition"><i></i> FIELD EDITION <b> / </b> 01</span>
-    </header>
-    <div class="title-content">
-      <div class="kicker"><span></span> THE EMBER VALLEY</div>
-      <h1 id="game-title">Terraforge</h1>
-      <p class="subtitle">Realms of Stone</p>
-      <p class="intro">The valley is yours by daylight. When the shadows lengthen, only what you build stands between the ember and the dark.</p>
-      <button id="start" class="primary" disabled><span>Loading the valley</span><svg><use href="#arrow"/></svg></button>
-      <p id="title-status" class="launch-hint">INITIALIZING TERRAIN</p>
+  <canvas id="world" tabindex="-1" aria-label="Ember Valley"></canvas>
+  <section id="title" aria-label="Terraforge: Realms of Stone">
+    <div class="menu">
+      <h1 class="logo"><span class="sr-only">Terraforge: Realms of Stone</span></h1>
+      <button id="start" class="plaque" disabled><span>Loading</span></button>
+      <p id="title-status">Uncovering Ember Valley</p>
     </div>
-    <footer class="title-footer">
-      <div><span class="footer-no">01</span><b>GATHER</b><span>Work the land</span></div>
-      <div><span class="footer-no">02</span><b>FORTIFY</b><span>Build a defense</span></div>
-      <div><span class="footer-no">03</span><b>ENDURE</b><span>Keep the ember alive</span></div>
-      <span class="coordinate">EMBER VALLEY <b> / </b> FRONTIER NO. 04</span>
-    </footer>
   </section>
   <section id="hud" hidden aria-label="Game controls">
-    <div class="top-hud">
-      <div class="vitals plate">
-        <div class="mini-brand"><span class="sigil"><svg><use href="#pick"/></svg></span><div>Terraforge <small>EMBER VALLEY</small></div></div>
-        <div class="health"><svg><use href="#heart"/></svg><meter id="health" min="0" max="100" value="100" aria-label="Builder health"></meter><span id="health-text">100</span></div>
-        <div class="health hearth"><svg><use href="#flame"/></svg><meter id="fire" min="0" max="100" value="100" aria-label="Ember health"></meter><span id="fire-text">100</span></div>
-      </div>
-      <div class="clock plate">
-        <svg><use id="phase-icon" href="#sun"/></svg><div><div id="phase">DAYLIGHT</div><small id="phase-caption">UNTIL NIGHTFALL</small></div><time id="timer">1:10</time>
-      </div>
-      <div class="righthud">
-        <div class="resources plate">
-          <span title="Timber"><svg><use href="#timber"/></svg><b id="bag-timber">2</b></span>
-          <span title="Granite"><svg><use href="#granite"/></svg><b id="bag-granite">2</b></span>
-          <span title="Iron"><svg><use href="#iron"/></svg><b id="bag-iron">1</b></span>
-        </div>
-        <button class="icon-button plate" id="sound-toggle" aria-label="Mute sound" title="Mute sound"><svg><use href="#sound"/></svg></button>
-      </div>
+    <div id="clock">
+      <div class="dial"><div id="phase-track"></div><span id="phase-icon" aria-hidden="true">☀</span></div>
+      <span id="phase">Daylight</span>
+      <button id="dusk" class="plaque" aria-label="Call nightfall">Ring the Bell</button>
     </div>
-    <aside id="field" class="plate">
-      <div class="kicker"><span></span> FIELD OBJECTIVE</div>
-      <h2 id="objective">Prepare the valley</h2>
-      <p id="field-detail">Quarry granite, fell timber, and head east toward the cavern for iron. Build around the campfire before dark.</p>
-      <button id="dusk">Call nightfall <svg><use href="#arrow"/></svg></button>
-    </aside>
-    <div id="message" aria-live="polite"></div>
+    <div id="navigation">
+      <div class="map-frame"><canvas id="minimap" width="208" height="192" aria-label="Ember Valley minimap"></canvas></div>
+      <button id="sound-toggle" aria-label="Mute sound" title="Mute sound">♪</button>
+    </div>
+    <div id="world-cues" aria-live="polite">
+      <div id="lesson"></div><div id="message"></div><div id="pickups"></div>
+    </div>
     <div class="touch-move" aria-label="Movement controls">
       <button data-motion="up" aria-label="Move up">▲</button>
       <button data-motion="left" aria-label="Move left">◀</button>
       <button data-motion="down" aria-label="Move down">▼</button>
       <button data-motion="right" aria-label="Move right">▶</button>
     </div>
-    <div class="bottom-hud">
-      <div id="hotbar" class="plate" aria-label="Tools and craftables"></div>
-      <div class="actions">
-        <button id="craft"><kbd>C</kbd><span>Craft</span></button>
-        <button id="use"><kbd>E</kbd><span>Use tool</span></button>
+    <div id="belt">
+      <div class="orb life" id="health" role="meter" aria-label="Builder health" aria-valuemin="0" aria-valuemax="100"><i></i><b id="health-text">100</b></div>
+      <div class="loadout">
+        <div class="resources">
+          <span title="Timber"><i class="icon timber"></i><b id="bag-timber">2</b></span>
+          <span title="Granite"><i class="icon granite"></i><b id="bag-granite">2</b></span>
+          <span title="Iron"><i class="icon iron"></i><b id="bag-iron">1</b></span>
+        </div>
+        <div id="hotbar" aria-label="Tools and craftables"></div>
+        <div id="tool-name"></div>
+        <div class="actions"><button id="craft"><kbd>C</kbd><span>Forge</span></button><button id="use"><kbd>E</kbd><span>Swing</span></button></div>
       </div>
-      <div class="controls">WASD / ↑↓←→ <span>MOVE</span> <b>·</b> 1–4 <span>SELECT</span> <b>·</b> CLICK <span>AIM &amp; USE</span></div>
+      <div class="orb ember" id="fire" role="meter" aria-label="Ember health" aria-valuemin="0" aria-valuemax="100"><i></i><b id="fire-text">100</b></div>
     </div>
   </section>
   <section id="outcome" hidden aria-labelledby="outcome-title">
-    <div class="outcome-card plate">
-      <span class="sigil"><svg><use href="#flame"/></svg></span>
-      <div class="kicker" id="outcome-kicker">FIELD REPORT</div>
+    <div class="ending">
+      <i class="crest" aria-hidden="true"></i>
       <h2 id="outcome-title"></h2>
-      <p id="outcome-text"></p>
-      <div class="stats">
-        <div><small>SCORE</small><b id="score"></b></div>
-        <div><small>BEST</small><b id="best"></b></div>
-        <div><small>REPELLED</small><b id="kills"></b></div>
-      </div>
-      <button id="restart" class="primary"><span>Return to the valley</span><svg><use href="#arrow"/></svg></button>
+      <div class="tally"><span>Score <b id="score"></b></span><span>Best <b id="best"></b></span><span>Slain <b id="kills"></b></span></div>
+      <button id="restart" class="plaque"><span>Return to the Valley</span></button>
     </div>
   </section>
 </main>

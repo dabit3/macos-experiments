@@ -17,7 +17,7 @@ socket.onmessage=e=>{
     commands.delete(msg.id);
     if(msg.error) reject(Error(msg.error.message)); else resolve(msg.result);
   } else if(msg.method==='Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails.text);
-  else if(msg.method==='Log.entryAdded' && msg.params.entry.level==='error') errors.push(msg.params.entry.text);
+  else if(msg.method==='Log.entryAdded' && msg.params.entry.level==='error') errors.push([msg.params.entry.text,msg.params.entry.url].filter(Boolean).join(' — '));
 };
 const send=(method,params={})=>new Promise((resolve,reject)=>{
   const id=++serial;
@@ -66,6 +66,8 @@ try {
   await send('Page.enable');
   await send('Runtime.enable');
   await send('Log.enable');
+  await send('Log.clear');
+  errors.length=0;
   await viewport(1280,720);
   await send('Page.reload',{ignoreCache:true});
   await until('document.getElementById("start")?.disabled === false');
@@ -81,23 +83,26 @@ try {
   await wait(450);
   await key('KeyE','e');
   await until('Number(document.getElementById("bag-granite").textContent) > 2 || Number(document.getElementById("bag-timber").textContent) > 2');
+  await shot('mining');
   await key('Digit2','2');
   await key('KeyC','c');
-  await until('document.querySelectorAll(".slot small")[1].textContent === "1 READY"');
+  await until('document.querySelectorAll(".slot small")[1].textContent === "1"');
+  await shot('crafting');
   await key('KeyE','e');
   await until('document.getElementById("message").textContent === "Torch placed."');
   await shot('day');
   console.log('1280 × 720: keyboard start, movement, mining, crafting and placing verified');
   assert.equal(await js('localStorage.getItem("terraforge:best:1")'),saved,'best must not be written mid-run');
   await click('#dusk');
-  await until('document.getElementById("phase").textContent === "NIGHT SIEGE"');
+  await until('document.getElementById("phase").textContent === "Nightfall"');
   await wait(10400);
   await shot('night');
   await until('!document.getElementById("outcome").hidden',65000);
+  await shot((await text('outcome-title'))==='Dawn Breaks'?'victory':'defeat');
   assert.ok(Number(await text('best'))>=35);
   console.log('Night siege, finished run and saved best score: '+await text('outcome-title'));
   await click('#restart');
-  await until('document.getElementById("phase").textContent === "DAYLIGHT" && document.getElementById("outcome").hidden');
+  await until('document.getElementById("phase").textContent === "Daylight" && document.getElementById("outcome").hidden');
   await viewport(390,844,true);
   await touch('[data-motion="left"]',340);
   await touch('#use');
