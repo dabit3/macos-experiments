@@ -5,7 +5,8 @@ import {asset} from './assets.mjs';
 const $=id=>document.getElementById(id);
 const canvas=$('world'), start=$('start'), hotbar=$('hotbar'), hud=$('hud'), outcome=$('outcome');
 const icon=id=>`<i class="icon ${id}" aria-hidden="true"></i>`;
-const keys=new Set(), touches=new Map();
+const keys=new Set(), stick=$('thumbstick');
+let stickPointer=null, stickX=0, stickY=0, bannerUntil=0;
 const motionKeys={KeyW:'up',ArrowUp:'up',KeyA:'left',ArrowLeft:'left',KeyS:'down',ArrowDown:'down',KeyD:'right',ArrowRight:'right'};
 const gameKeys=new Set([...Object.keys(motionKeys),'Digit1','Digit2','Digit3','Digit4','KeyC','KeyE','Space','Enter']);
 let blueprint, render, state, ready=false, selection=0, aim=null, last=0, alertUntil=0, best=0;
@@ -86,7 +87,14 @@ function notify(event,data) {
   if(!muted&&audio?.state==='running'&&['end','night','hurt','ember-hit'].includes(event)){
     const now=audio.currentTime;
     if(event==='end') [110,164.81,data.stage==='won'?220:130.81].forEach((note,i)=>tone(note,now+i*.13,1.35,.032,'triangle'));
-    else if(event==='night') {tone(65.41,now,2.4,.06,'triangle');tone(196,now,1.4,.021);}
+    else if(event==='night') {
+      for(const [i, note] of [73.42,98,73.42].entries()) {
+        const at=now+i*.28;
+        tone(note,at,1.65,.086,'triangle');
+        tone(note*2.01,at,1.15,.023,'sawtooth');
+        tone(note*.995,at,1.75,.035,'triangle');
+      }
+    }
     else tone(event==='hurt'?62:96,now,.31,.046,'triangle');
   }
   if(event==='message') {
@@ -99,8 +107,18 @@ function notify(event,data) {
       $('message').textContent=data; $('message').classList.add('active'); alertUntil=performance.now()+1700;
     }
   }
+  if(event==='placed') {
+    const pickup=document.createElement('span');
+    pickup.className='pickup placed'; pickup.innerHTML=icon(data.item.icon);
+    pickup.setAttribute('aria-label',data.item.title+' placed');
+    $('pickups').append(pickup);
+    floats.push({pickup,x:data.tile.x,y:data.tile.y,t:performance.now()});
+  }
   if(event==='night') {
     $('dusk').hidden=true;
+    $('nightfall').hidden=false;
+    bannerUntil=performance.now()+3000;
+    $('message').classList.remove('active');
   }
   if(event==='end') {
     const won=data.stage==='won';
@@ -158,6 +176,7 @@ function syncHUD() {
   $('craft').disabled=selection===0;
   $('craft').classList.toggle('affordable',canCraft(state,selection));
   setText('tool-name',recipes[selection].title);
+  $('use').dataset.tool=recipes[selection].icon;
   $('use').lastElementChild.textContent=selection===0?'Swing':'Place';
   drawMap();
 }
@@ -171,21 +190,21 @@ function worldCues(now){
   };
   const touch=matchMedia('(pointer:coarse)').matches;
   const pad=padButtons.length>0;
-  const key=(k,label)=>`<kbd>${k}</kbd> ${label}`;
+  const key=(k,label)=>`<span class="key-prompt"><kbd>${k}</kbd><span>${label}</span></span>`;
   let point=p;
-  if(state.stage==='night') cue(state.elapsed<5?'Keep the ember alive':'');
-  else if(!moved&&!state.mined&&age<11000) cue(touch?'Use the arrows to move':pad?key('LS','Move'):key('WASD','Move'));
+  if(state.stage==='night') cue('');
+  else if(!moved&&!state.mined&&age<11000) cue(key(touch?'◉':pad?'LS':'WASD','Move'));
   else if(!state.mined&&age<21000){
     point=state.world.flat().reduce((close,t)=>t.hits&&(!close||Math.hypot(t.x-p.x,t.y-p.y)<Math.hypot(close.x-p.x,close.y-p.y))?t:close,null)??p;
-    cue(touch?'Tap the ore or timber':pad?key('A','Mine'):key('Click','Mine'));
+    cue(key(touch?'Tap':pad?'A':'Click','Mine'));
   } else if(state.mined&&!showedForge&&age<34000){
     if(Object.values(state.stock).some(Boolean)||state.builds.size) showedForge=true;
-    cue(touch?'Select a tool · Forge':pad?key('X','Forge'):key('2','Torch')+' · '+key('C','Forge'));
-  } else if(Object.values(state.stock).some(Boolean)) cue(touch?'Tap clear ground':pad?key('A','Place'):key('Click','Place'));
-  else if(state.builds.size&&age<41000){point=state.camp;cue('Ring the bell when ready');}
+    cue(touch?key('2','Torch')+key('⚒','Forge'):pad?key('X','Forge'):key('2','Torch')+key('C','Forge'));
+  } else if(Object.values(state.stock).some(Boolean)) cue(key(touch?'Tap':pad?'A':'Click','Place'));
+  else if(state.builds.size&&age<41000){point=state.camp;cue(key('☾','Nightfall'));}
   else cue('');
-  place($('lesson'),point.x,point.y,1.45);
-  place($('message'),p.x,p.y,1.65,-26);
+  place($('lesson'),point.x,point.y,2.5);
+  place($('message'),p.x,p.y,2.7,-26);
   for(let i=floats.length-1;i>=0;i--){
     const {pickup,x,y,t}=floats[i], progress=(now-t)/1600;
     if(progress>=1){pickup.remove();floats.splice(i,1);continue;}
@@ -195,12 +214,13 @@ function worldCues(now){
 }
 function begin() {
   if(!ready) return;
-  enableAudio(); keys.clear(); touches.clear(); select(0);
+  enableAudio(); clearInputs(); select(0);
   state=create(blueprint,notify);
   origin={x:state.player.x,y:state.player.y}; lessonStart=performance.now(); showedForge=false;
   $('pickups').replaceChildren(); floats.length=0; $('message').classList.remove('active');
   $('title').hidden=true; outcome.hidden=true; hud.hidden=false;
   $('dusk').hidden=false;
+  $('nightfall').hidden=true;
   syncHUD(); canvas.focus({preventScroll:true});
 }
 function act(point) {if(state) {enableAudio(); use(state,selection,point);}}
@@ -238,7 +258,11 @@ window.addEventListener('keydown',e=>{
   else if(e.code==='KeyE'||e.code==='Space') act();
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));
-function clearInputs() {keys.clear();touches.clear();aim=null;}
+function clearStick() {
+  stickPointer=null;stickX=0;stickY=0;
+  stick.style.removeProperty('--dx');stick.style.removeProperty('--dy');
+}
+function clearInputs() {keys.clear();clearStick();aim=null;}
 window.addEventListener('blur',clearInputs);
 document.addEventListener('visibilitychange',()=>{clearInputs(); last=0;});
 canvas.addEventListener('pointermove',e=>{if(e.pointerType==='mouse') aim={x:e.clientX,y:e.clientY};});
@@ -248,12 +272,22 @@ canvas.addEventListener('pointerdown',e=>{
   canvas.focus({preventScroll:true});
   if(state) act(render.pick(state.world,e.clientX,e.clientY));
 });
-for(const button of document.querySelectorAll('[data-motion]')){
-  button.addEventListener('pointerdown',e=>{
-    e.preventDefault(); button.setPointerCapture(e.pointerId); touches.set(e.pointerId,button.dataset.motion); aim=null;
-  });
-  for(const type of ['pointerup','lostpointercapture','pointercancel']) button.addEventListener(type,e=>touches.delete(e.pointerId));
+function steer(e) {
+  if(e.pointerId!==stickPointer) return;
+  const rect=stick.getBoundingClientRect(), radius=rect.width*.33;
+  const x=e.clientX-rect.x-rect.width*.5,y=e.clientY-rect.y-rect.height*.5;
+  const length=Math.hypot(x,y), visual=Math.max(1,length/radius);
+  stickX=length>radius*.14?x/(visual*radius):0;
+  stickY=length>radius*.14?y/(visual*radius):0;
+  stick.style.setProperty('--dx',x/visual+'px');stick.style.setProperty('--dy',y/visual+'px');
 }
+stick.addEventListener('pointerdown',e=>{
+  if(stickPointer!==null)return;
+  e.preventDefault();stickPointer=e.pointerId;stick.setPointerCapture(e.pointerId);aim=null;steer(e);
+});
+stick.addEventListener('pointermove',steer);
+for(const type of ['pointerup','lostpointercapture','pointercancel'])
+  stick.addEventListener(type,e=>{if(e.pointerId===stickPointer)clearStick();});
 function controller() {
   const pad=[...navigator.getGamepads?.()??[]].find(Boolean);
   if(!pad) {padButtons=[];return [0,0];}
@@ -278,9 +312,9 @@ function frame(now) {
   const [px,py]=controller();
   if(state) {
     ambience();
-    const inputs=new Set([...keys].map(k=>motionKeys[k]).concat([...touches.values()]));
-    const sx=px+Number(inputs.has('right'))-Number(inputs.has('left'));
-    const sy=py+Number(inputs.has('down'))-Number(inputs.has('up'));
+    const inputs=new Set([...keys].map(k=>motionKeys[k]));
+    const sx=px+stickX+Number(inputs.has('right'))-Number(inputs.has('left'));
+    const sy=py+stickY+Number(inputs.has('down'))-Number(inputs.has('up'));
     const motion=[(sx+sy)*Math.SQRT1_2,(sy-sx)*Math.SQRT1_2];
     const steps=Math.max(1,Math.ceil(dt/.04));
     for(let i=0;i<steps;i++) tick(state,dt/steps,motion);
@@ -288,6 +322,7 @@ function frame(now) {
     if(!hud.hidden) worldCues(now);
     if(now>hudTime&&!hud.hidden) {hudTime=now+85;syncHUD();}
     if(now>alertUntil) $('message').classList.remove('active');
+    if(now>bannerUntil) $('nightfall').hidden=true;
   }
   requestAnimationFrame(frame);
 }

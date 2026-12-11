@@ -38,8 +38,11 @@ test('movement cannot cross a resource tile, and simulation delta is capped',()=
   assert.ok(s.player.x>3.7 && s.player.x<4);
 });
 test('far clicks do not spend a crafted item, but keyboard placement still uses the tile ahead',()=>{
-  const messages=[];
-  const s=create(map(),(event,text)=>{if(event==='message') messages.push(text);});
+  const messages=[], placements=[];
+  const s=create(map(),(event,data)=>{
+    if(event==='message') messages.push(data);
+    if(event==='placed') placements.push([data.item.id,data.tile.x,data.tile.y]);
+  });
   s.player.fx=Math.SQRT1_2;
   s.player.fy=Math.SQRT1_2;
   craft(s,1);
@@ -50,6 +53,7 @@ test('far clicks do not spend a crafted item, but keyboard placement still uses 
   use(s,1);
   assert.equal(buildAt(s,5,5).id,'torch');
   assert.equal(s.stock.torch,0);
+  assert.deepEqual(placements,[['torch',5,5]]);
 });
 test('night transitions to dawn with a score when the ember survives',()=>{
   const signals=[];
@@ -86,4 +90,22 @@ test('a long unprotected siege loses, and all three enemy types arrive',()=>{
   assert.equal(s.stage,'lost');
   assert.deepEqual([...seen].sort(),['golem','skitter','stalker']);
   assert.ok(s.fire===0||s.player.hp===0);
+});
+test('enemies signal their attack pose and retain a defeated pose without attacking again',()=>{
+  const s=create(map(),undefined,{day:1,night:48});
+  for(let i=0;i<350&&!s.enemies[0]?.strike;i++) tick(s,.02,[0,0]);
+  assert.ok(s.enemies[0]?.strike>0);
+  const enemy=s.enemies[0];
+  s.player.x=enemy.x+.6;
+  s.player.y=enemy.y;
+  use(s,0);
+  advance(s,.35);
+  use(s,0);
+  advance(s,.1);
+  assert.equal(s.kills,1);
+  assert.equal(s.fallen[0].type.id,enemy.type.id);
+  assert.ok(s.fallen[0].death>0);
+  assert.ok(!s.enemies.includes(enemy));
+  advance(s,1.4);
+  assert.equal(s.fallen.length,0);
 });

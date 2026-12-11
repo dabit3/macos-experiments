@@ -131,12 +131,13 @@ def build():
         futures = [pool.submit(job) for job in (world, materials, actors, props)]
         for future in futures:
             future.result()
-    manifest = {"materials": [4, 2, "materials.webp", "materials.png"],
-                "props": [4, 2, "props.png", "props.png"],
+    manifest = {"props": [4, 2, "props.png", "props.png"],
                 "effects": [4, 4, "effects.png", "effects.png"],
                 "undergrowth": [4, 2, "undergrowth.png", "undergrowth.png"],
-                "miner": [4, 6, "miner.png", "miner.png"]}
-    manifest.update({name: [2, 2, f"{name}.png", f"{name}.png"] for name in NAMES})
+                "miner": [4, 6, "miner.png", "miner.png"],
+                "strata": [1, 1, "strata.webp", "strata.png"],
+                "wildwood": [4, 2, "wildwood.png", "wildwood.png"]}
+    manifest.update({f"wilds-{name}": [4, 3, f"wilds-{name}.png", f"wilds-{name}.png"] for name in NAMES[1:]})
     (ART / "atlases.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 

@@ -1,12 +1,8 @@
 {
+  "strata": [1, 1, "strata.webp", "strata.png"],
+  "wildwood": [4, 2, "wildwood.png", "wildwood.png"],
   "undergrowth": [4, 2, "undergrowth.png", "undergrowth.png"],
   "miner": [4, 6, "miner.png", "miner.png"],
-  "materials": [
-    4,
-    2,
-    "materials.webp",
-    "materials.png"
-  ],
   "props": [
     4,
     2,
@@ -19,28 +15,7 @@
     "effects.png",
     "effects.png"
   ],
-  "builder": [
-    2,
-    2,
-    "builder.png",
-    "builder.png"
-  ],
-  "skitter": [
-    2,
-    2,
-    "skitter.png",
-    "skitter.png"
-  ],
-  "stalker": [
-    2,
-    2,
-    "stalker.png",
-    "stalker.png"
-  ],
-  "golem": [
-    2,
-    2,
-    "golem.png",
-    "golem.png"
-  ]
+  "wilds-skitter": [4, 3, "wilds-skitter.png", "wilds-skitter.png"],
+  "wilds-stalker": [4, 3, "wilds-stalker.png", "wilds-stalker.png"],
+  "wilds-golem": [4, 3, "wilds-golem.png", "wilds-golem.png"]
 }

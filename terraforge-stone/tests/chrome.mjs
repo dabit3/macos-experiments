@@ -7,9 +7,10 @@ const pages=await fetch('http://127.0.0.1:'+port+'/json/list').then(r=>r.json())
 const page=pages.find(t=>t.type==='page' && t.url===url);
 assert.ok(page,'Open '+url+' in the Chrome instance before running this check');
 const socket=new WebSocket(page.webSocketDebuggerUrl);
+const offline=url.startsWith('file:');
 await new Promise((ok,no)=>{socket.onopen=ok;socket.onerror=no;});
 let serial=0;
-const commands=new Map(), errors=[];
+const commands=new Map(), errors=[], requests=[];
 socket.onmessage=e=>{
   const msg=JSON.parse(e.data);
   if(msg.id) {
@@ -18,6 +19,7 @@ socket.onmessage=e=>{
     if(msg.error) reject(Error(msg.error.message)); else resolve(msg.result);
   } else if(msg.method==='Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails.text);
   else if(msg.method==='Log.entryAdded' && msg.params.entry.level==='error') errors.push([msg.params.entry.text,msg.params.entry.url].filter(Boolean).join(' — '));
+  else if(msg.method==='Network.requestWillBeSent' && /^https?:/.test(msg.params.request.url)) requests.push(msg.params.request.url);
 };
 const send=(method,params={})=>new Promise((resolve,reject)=>{
   const id=++serial;
@@ -34,7 +36,7 @@ async function until(expr, time=10000) {
     if(await js(expr)) return;
     await wait(100);
   }
-  throw Error('Timed out: '+expr+'; '+await js(`[document.querySelector('#title-status').textContent,document.querySelector('#message').textContent].join(' / ')`));
+  throw Error('Timed out: '+expr+'; '+await js(`[document.querySelector('#title-status')?.textContent,document.querySelector('#message')?.textContent].join(' / ')`)+'; page errors: '+errors.join(', '));
 }
 const text=id=>js(`document.getElementById('${id}').textContent`);
 const keyDown=(code,key)=>send('Input.dispatchKeyEvent',{type:'keyDown',code,key});
@@ -48,13 +50,14 @@ const shot=async name=>{
 };
 const pos=selector=>js(`(()=>{const p=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return {x:p.x+p.width/2,y:p.y+p.height/2}})()`);
 async function click(selector){
-  const point=await pos(selector);
+  const point=typeof selector==='string'?await pos(selector):selector;
   await send('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',clickCount:1});
   await send('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',clickCount:1});
 }
-async function touch(selector,hold=30){
+async function touch(selector,hold=30,dx=0){
   const point=await pos(selector);
   await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+  if(dx) await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:point.x+dx,y:point.y}]});
   await wait(hold);
   await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
 }
@@ -62,19 +65,49 @@ async function viewport(width,height,mobile=false){
   await send('Emulation.setDeviceMetricsOverride',{width,height,mobile,deviceScaleFactor:1});
   await send('Emulation.setTouchEmulationEnabled',{enabled:mobile});
 }
+const player=()=>js(`(()=>{
+  const m=document.querySelector('#minimap'), d=m.getContext('2d').getImageData(0,0,m.width,m.height).data;
+  let a=0,b=0,n=0;
+  for(let i=0;i<d.length;i+=4)if(d[i]===255&&d[i+1]===243&&d[i+2]===201){a+=(i/4)%m.width+.5;b+=Math.floor(i/4/m.width)+.5;n++;}
+  const u=(a/n-104)/3.85+1,v=(b/n-95)/3.35+24;
+  return {x:(u+v)/2,y:(v-u)/2};
+})()`);
+async function moveTo(x,y){
+  for(let i=0;i<20;i++){
+    const p=await player(), a=x-p.x,b=y-p.y;
+    if(Math.hypot(a,b)<.55){await wait(450);return;}
+    const horizontal=Math.abs(a)>Math.abs(b), amount=horizontal?a:b;
+    const chord=horizontal?(a>0?[['KeyD','d'],['KeyS','s']]:[['KeyA','a'],['KeyW','w']])
+      :(b>0?[['KeyA','a'],['KeyS','s']]:[['KeyD','d'],['KeyW','w']]);
+    for(const [code,name] of chord) await keyDown(code,name);
+    await wait(Math.max(62,Math.min(340,Math.abs(amount)/3.6*700)));
+    for(const [code,name] of chord) await keyUp(code,name);
+    await wait(120);
+  }
+  throw Error(`Cannot move to ${x},${y} from ${JSON.stringify(await player())}`);
+}
+async function tile(x,y){
+  const p=await player(), unit=1280/24;
+  await click({x:640+(x-y-p.x+p.y-.5)*unit,y:720*.48+(x+y-p.x-p.y)*unit*.52});
+}
 try {
   await send('Page.enable');
+  await send('Page.bringToFront');
   await send('Runtime.enable');
   await send('Log.enable');
   await send('Log.clear');
+  await send('Network.enable');
   errors.length=0;
   await viewport(1280,720);
   await send('Page.reload',{ignoreCache:true});
-  await until('document.getElementById("start")?.disabled === false');
+  await until('document.getElementById("start")?.disabled === false',25000);
+  if(offline) await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
   const saved=await js('localStorage.getItem("terraforge:best:1")');
   await shot('title');
   await key('Enter','Enter');
   await until('!document.getElementById("hud").hidden');
+  const dayStarted=Date.now();
+  await shot('day');
   const fps=await js(`new Promise(resolve=>{let start,frames=0; function sample(t){start??=t;frames++; if(t-start<1500) requestAnimationFrame(sample); else resolve(Math.round((frames-1)*1000/(t-start)));}requestAnimationFrame(sample);})`);
   assert.ok(fps>0);
   console.log('Chrome gameplay sample: '+fps+' fps');
@@ -89,22 +122,58 @@ try {
   await until('document.querySelectorAll(".slot small")[1].textContent === "1"');
   await shot('crafting');
   await key('KeyE','e');
-  await until('document.getElementById("message").textContent === "Torch placed."');
-  await shot('day');
+  await until('document.querySelector(".pickup.placed .icon.flame")');
+  await shot('placement');
   console.log('1280 × 720: keyboard start, movement, mining, crafting and placing verified');
   assert.equal(await js('localStorage.getItem("terraforge:best:1")'),saved,'best must not be written mid-run');
-  await click('#dusk');
-  await until('document.getElementById("phase").textContent === "Nightfall"');
+  await key('Digit1','1');
+  await moveTo(11,11);
+  await moveTo(13,11);
+  await moveTo(15.55,11.15);
+  for(let i=0;i<3;i++){await tile(17,11);await wait(430);}
+  await until('Number(document.getElementById("bag-iron").textContent) >= 2');
+  if(await text('bag-timber')==='0') {
+    await moveTo(15,12);
+    for(let i=0;i<2;i++){await tile(15,13);await wait(430);}
+  }
+  await until('Number(document.getElementById("bag-timber").textContent) >= 2');
+  await key('Digit4','4');
+  await key('KeyC','c');
+  await until('document.querySelectorAll(".slot small")[3].textContent === "1"');
+  await moveTo(14.55,11.15);
+  await tile(13,11);
+  await until('document.querySelector(".pickup.placed .icon.turret")');
+  await key('Digit1','1');
+  await moveTo(13.1,12.15);
+  await moveTo(11,12.15);
+  await moveTo(8.9,12);
+  await moveTo(7,12);
+  await shot('shoreline');
+  await until('document.getElementById("phase").textContent === "Nightfall"',160000);
+  const nightStarted=Date.now();
+  assert.ok(nightStarted-dayStarted>=69000,'the full day must elapse without using the bell');
+  await wait(730);
+  await shot('nightfall');
   await wait(10400);
   await shot('night');
-  await until('!document.getElementById("outcome").hidden',65000);
-  await shot((await text('outcome-title'))==='Dawn Breaks'?'victory':'defeat');
+  await until('!document.getElementById("outcome").hidden',110000);
+  assert.equal(await text('outcome-title'),'Dawn Breaks');
+  assert.ok(Date.now()-nightStarted>=47000,'the full night must elapse before a win');
+  await shot('victory');
   assert.ok(Number(await text('best'))>=35);
-  console.log('Night siege, finished run and saved best score: '+await text('outcome-title'));
+  console.log('Dawn Breaks: full 70-second day and 48-second siege, '+await text('kills')+' slain');
+  await click('#restart');
+  await click('#dusk');
+  await until('document.getElementById("outcome-title").textContent==="The Valley Fell" && !document.getElementById("outcome").hidden',110000);
+  await shot('defeat');
   await click('#restart');
   await until('document.getElementById("phase").textContent === "Daylight" && document.getElementById("outcome").hidden');
   await viewport(390,844,true);
-  await touch('[data-motion="left"]',340);
+  const before=await player();
+  await touch('#thumbstick',340,-32);
+  await wait(160);
+  const after=await player();
+  assert.ok(Math.hypot(after.x-before.x,after.y-before.y)>.35);
   await touch('#use');
   await wait(450);
   await touch('#use');
@@ -115,10 +184,15 @@ try {
   console.log('390 × 844: touch movement and action verified after restart');
   assert.deepEqual(errors,[]);
   console.log('No page exceptions or console errors');
+  if(offline) {
+    assert.deepEqual(requests,[]);
+    console.log('Standalone: no HTTP requests with network disabled');
+  }
 } catch(error) {
   await shot('failure');
   throw error;
 } finally {
+  if(offline) await send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
   await send('Emulation.clearDeviceMetricsOverride');
   await send('Emulation.setTouchEmulationEnabled',{enabled:false});
   socket.close();

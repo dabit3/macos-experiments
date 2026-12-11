@@ -25,7 +25,7 @@ export function create(blueprint, notify = () => {}, time = {day:DAY, night:NIGH
   const nests = world.flat().filter(t=>t.kind==='nest');
   return {world,camp,nests,fire:100,player:{x:camp.x-.9,y:camp.y+.1,hp:100,fx:1,fy:0,walk:0,swing:0},
     bag:{timber:2,granite:2,iron:1}, stock:{torch:0,wall:0,turret:0}, builds:new Map(),
-    enemies:[], sparks:[], bolts:[], notify, time, elapsed:0, stage:'day', score:0, kills:0, mined:0,
+    enemies:[], fallen:[], sparks:[], bolts:[], notify, time, elapsed:0, stage:'day', score:0, kills:0, mined:0,
     spawnAt:2, wave:0, ready:false, cooldown:0, cart:0, impact:0, freeze:0, warning:null};
 }
 export const tileAt = (s,x,y) => s.world[Math.floor(y+.5)]?.[Math.floor(x+.5)];
@@ -59,7 +59,10 @@ function fx(s,id,p) {
 function hurt(s,e,n) {
   e.hp-=n;
   e.flash=.22;
-  if(e.hp<=0) { s.score+=e.type.score; s.kills++; }
+  if(e.hp<=0) {
+    s.score+=e.type.score; s.kills++;
+    s.fallen.push({x:e.x,y:e.y,type:e.type,facing:e.facing,death:0});
+  }
 }
 export function target(s,slot,point) {
   const p=s.player;
@@ -103,7 +106,7 @@ export function use(s,slot,point) {
   }
   s.stock[r.id]--; s.cooldown=.24;
   s.builds.set(key(t.x,t.y),{...t,id:r.id,hp:r.id==='wall'?75:r.id==='turret'?48:24,shot:0});
-  s.score+=15; fx(s,r.id,t); say(s,r.title+' placed.');
+  s.score+=15; fx(s,r.id,t); s.notify('placed',{item:r,tile:t});
 }
 
 function routes(s,t) {
@@ -127,7 +130,7 @@ function siege(s,dt) {
   if (s.elapsed>=s.spawnAt && s.wave<17) {
     const n=s.wave++, nest=s.nests[n%s.nests.length];
     const type=types[n%5===2?2:n%3===0?1:0];
-    s.enemies.push({x:nest.x,y:nest.y,type,hp:type.hp,attack:0,walk:0,flash:0});
+    s.enemies.push({x:nest.x,y:nest.y,type,hp:type.hp,attack:0,strike:0,walk:0,flash:0});
     s.spawnAt+=n%4===3?4.4:Math.max(1.35,2.9-n*.12);
   }
   const torches=[...s.builds.values()].filter(b=>b.id==='torch');
@@ -149,11 +152,14 @@ function siege(s,dt) {
   for (const e of s.enemies) {
     if (e.hp<=0) continue;
     e.attack-=dt; e.flash=Math.max(0,e.flash-dt);
+    e.strike=Math.max(0,e.strike-dt);
     const chase=distance(e,p)<3.2;
     const goal=chase?p:s.camp;
     if(distance(e,goal)<.88) {
       if(e.attack<=0) {
         e.attack=e.type.attack;
+        e.strike=.38;
+        e.facing=(goal.x-e.x)-(goal.y-e.y);
         if(chase) {p.hp=Math.max(0,p.hp-e.type.harm);s.impact=.26;s.notify('hurt');}
         else {s.fire=Math.max(0,s.fire-e.type.harm);s.notify('ember-hit');}
       }
@@ -172,6 +178,7 @@ function siege(s,dt) {
     if ((obstacle || e.step.hits) && distance(e,e.step)<1.02) {
       if(e.attack<=0) {
         e.attack=e.type.attack;
+        e.strike=.38;
         if(obstacle) {
           obstacle.hp-=e.type.harm;
           if(obstacle.hp<=0) s.builds.delete(key(obstacle.x,obstacle.y));
@@ -220,6 +227,8 @@ export function tick(s,dt,motion) {
     }
   }
   for(const e of [...s.sparks,...s.bolts]) e.t+=dt;
+  for(const e of s.fallen) e.death+=dt;
+  s.fallen=s.fallen.filter(e=>e.death<1.35);
   s.sparks=s.sparks.filter(e=>e.t<.38);
   s.bolts=s.bolts.filter(e=>e.t<.19);
 }

@@ -22,21 +22,45 @@ precision highp float;
 in vec2 vUV;
 in vec3 vWorld,vTint;
 flat in float vFace,vGlow;
-uniform sampler2D albedo, normals, terrain0, terrain1, terrainN0, terrainN1;
-uniform float dusk;
+uniform sampler2D albedo, normals, terrain0, terrain1, terrainN0, terrainN1, shore;
+uniform float dusk, clock;
+uniform vec2 focus;
 uniform int count;
 uniform vec4 lights[14];
 out vec4 color;
 void main(){
-  vec4 tex=texture(albedo,vUV);
+  if(vFace==4.0){
+    float fade=1.0-smoothstep(0.09,0.49,length(vUV-0.5));
+    if(fade<0.015) discard;
+    color=vec4(vTint,fade*-vGlow);return;
+  }
+  if(vGlow<0.0) {color=vec4(vTint,-vGlow);return;}
+  vec2 ground=(vWorld.xy+0.5)/vec2(26.0,24.0);
+  vec2 uv=vUV;
+  if(vFace==1.0||vFace==2.0) uv=vec2(fract((vWorld.x+vWorld.y)*0.054+vWorld.z*0.03),0.93-vWorld.z*0.53);
+  vec4 tex=texture(albedo,uv);
   if(tex.a<0.31) discard;
-  vec3 tangent=texture(normals,vUV).rgb*2.0-1.0;
+  vec3 tangent=texture(normals,uv).rgb*2.0-1.0;
+  float water=0.0, foam=0.0;
   if(vFace==0.0 && vGlow==0.0){
-    vec2 coords=vec2((vWorld.x+0.5-(vWorld.x<13.0?0.0:12.0))/14.0,(vWorld.y+0.5)/24.0);
-    vec3 map=vWorld.x<13.0?texture(terrain0,coords).rgb:texture(terrain1,coords).rgb;
-    vec3 mapN=vWorld.x<13.0?texture(terrainN0,coords).rgb:texture(terrainN1,coords).rgb;
-    tex.rgb=mix(tex.rgb,map,0.52);
-    tangent=mix(tangent,mapN*2.0-1.0,0.30);
+    vec2 a=vec2(ground.x*26.0/15.0,ground.y);
+    vec2 b=a-vec2(11.0/15.0,0.0);
+    float f=smoothstep(11.1,14.9,ground.x*26.0+0.2*sin(ground.y*67.0));
+    if(f<0.001){tex.rgb=texture(terrain0,a).rgb;tangent=texture(terrainN0,a).rgb*2.0-1.0;}
+    else if(f>0.999){tex.rgb=texture(terrain1,b).rgb;tangent=texture(terrainN1,b).rgb*2.0-1.0;}
+    else{
+      tex.rgb=mix(texture(terrain0,a).rgb,texture(terrain1,b).rgb,f);
+      tangent=mix(texture(terrainN0,a).rgb,texture(terrainN1,b).rgb,f)*2.0-1.0;
+    }
+    float s=texture(shore,ground).r+0.023*sin(vWorld.y*4.2+vWorld.x*3.3);
+    water=smoothstep(0.47,0.63,s);
+    foam=(1.0-smoothstep(0.008,0.045,abs(s-0.53-0.014*sin(clock*2.1+vWorld.y*2.8))))*
+      (0.52+0.48*pow(0.5+0.5*sin(vWorld.y*5.3+vWorld.x*3.4+clock*1.1),2.0));
+    vec2 ripple=vec2(cos(vWorld.y*9.6+vWorld.x*3.4-clock*2.4)+0.4*sin(vWorld.x*17.0+clock*1.1),
+      sin(vWorld.y*15.5-vWorld.x*7.4+clock*1.6)+0.35*cos(vWorld.x*4.8+vWorld.y*4.4-clock*2.0));
+    tangent=mix(tangent,vec3(ripple*0.33,0.9),water);
+    float reflections=0.5+0.5*sin(vWorld.y*6.5-vWorld.x*4.2+clock*1.1+ripple.y*0.9);
+    tex.rgb=mix(tex.rgb,vec3(0.024,0.112,0.14)+tex.rgb*0.37+vec3(0.055,0.11,0.12)*reflections,water);
   }
   tangent=normalize(vec3(tangent.xy*0.65,max(tangent.z,0.42)));
   vec3 n=tangent;
@@ -44,19 +68,27 @@ void main(){
   if(vFace==2.0) n=vec3(tangent.x,tangent.z,tangent.y);
   if(vFace==3.0) n=normalize(vec3(0.42*tangent.z+tangent.x*0.55,0.42*tangent.z-tangent.x*0.55,0.62+tangent.y));
   float sun=max(dot(n,normalize(vec3(-0.53,0.22,1.0))),0.0);
-  vec3 sky=mix(vec3(0.58,0.71,0.72)+sun*vec3(0.52,0.45,0.32),vec3(0.20,0.37,0.48)+sun*vec3(0.14,0.20,0.22),dusk);
+  vec3 sky=mix(vec3(0.69,0.79,0.78)+sun*vec3(0.57,0.48,0.36),vec3(0.085,0.17,0.25)+sun*vec3(0.10,0.29,0.34),dusk);
   vec3 fire=vec3(0.0);
+  float bloom=0.0;
   for(int i=0;i<14;i++){
     if(i>=count) break;
     vec3 ray=lights[i].xyz-vWorld;
     float range=length(ray);
     float power=lights[i].w*max(0.0,1.0-range/5.3);
     fire+=vec3(1.0,0.47,0.14)*power*power*(0.42+0.8*max(0.0,dot(n,normalize(ray))));
+    bloom+=lights[i].w*exp(-range*range*0.68)*0.038;
   }
-  if(vGlow<0.0) {color=vec4(vTint,tex.a*-vGlow);return;}
   float ember=smoothstep(0.18,0.64,tex.r-tex.b);
   float emissive=vGlow<0.6?vGlow*max(0.21,ember):vGlow;
-  color=vec4(tex.rgb*vTint*mix(sky+min(fire,1.8),vec3(1.52,1.25,0.9),clamp(emissive,0.0,1.0)),tex.a);
+  vec3 lit=tex.rgb*vTint*mix(sky+min(fire,2.3),vec3(1.52,1.25,0.9),clamp(emissive,0.0,1.0));
+  float fog=smoothstep(3.0,13.0,length(vWorld.xy-focus))*dusk;
+  fog*=0.34+0.16*sin(vWorld.x*0.84+vWorld.y*0.51+clock*0.25);
+  float gleam=smoothstep(0.27,0.8,max(tex.g,tex.r)-min(tex.g,tex.b))*smoothstep(0.55,0.82,max(tex.r,tex.g));
+  if(vFace==3.0 && vGlow>0.24 && vGlow<0.5) lit+=tex.rgb*(0.25*sun+gleam*0.45)*dusk;
+  lit=mix(lit,vec3(0.052,0.115,0.145),fog);
+  lit+=vec3(1.0,0.45,0.14)*bloom+vec3(0.35,0.62,0.57)*foam*(1.0-dusk*0.56);
+  color=vec4(lit,tex.a);
 }`;
 
 function shader(gl,kind,source) {
@@ -86,13 +118,12 @@ function flat(gl,r,g,b) {
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
   return tex;
 }
-const material={grass:0,trail:1,water:2,ridge:3,cave:4,forest:5,granite:0,iron:4,camp:1,nest:4,ledge:3};
-const actorSize={builder:[1.51,1.58],skitter:[1.42,.84],stalker:[1.46,1.60],golem:[1.72,1.9]};
+const actorSize={skitter:[2.13,1.35],stalker:[2.28,2.47],golem:[2.7,2.92]};
 const effectId={mine:0,torch:1,wall:2,turret:3};
 const WHITE=[1,1,1];
 const slope=.52, tileEdge=.501;
 const cliffHeight=tile=>(tile?.z??0)*.68;
-const terrainHeight=tile=>cliffHeight(tile)+(tile.kind==='water'?-.24:0);
+const terrainHeight=cliffHeight;
 
 export function pickTerrain(world,groundX,groundY) {
   let hit=null, depth=-Infinity;
@@ -128,7 +159,7 @@ export async function makeRenderer(canvas) {
   if(!gl.getProgramParameter(prog,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(prog));
   const canvasRect=()=>canvas.getBoundingClientRect();
   const loc={};
-  for(const k of ['viewport','albedo','normals','terrain0','terrain1','terrainN0','terrainN1','dusk','count','lights[0]']) loc[k]=gl.getUniformLocation(prog,k);
+  for(const k of ['viewport','albedo','normals','terrain0','terrain1','terrainN0','terrainN1','shore','dusk','clock','focus','count','lights[0]']) loc[k]=gl.getUniformLocation(prog,k);
   const buffer=gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   [2,3,2,3,1,1].reduce((offset,n,i)=>{
@@ -140,10 +171,11 @@ export async function makeRenderer(canvas) {
   const [sets,maps] = await Promise.all([
     Promise.all(Object.entries(atlasSpec).map(async ([name,[cols,rows,art,normal]])=>
       [name,[cols,rows,...await Promise.all([texture(gl,'processed/'+art),texture(gl,'normals/'+normal)])]])),
-    Promise.all(['processed/chunk0.webp','processed/chunk1.webp','normals/chunk0.png','normals/chunk1.png'].map(p=>texture(gl,p))),
+    Promise.all(['processed/wilds0.webp','processed/wilds1.webp','normals/wilds0.png','normals/wilds1.png','processed/shore.png'].map(p=>texture(gl,p))),
   ]);
   const texs=Object.fromEntries(sets);
   texs.flat=[1,1,flat(gl,255,255,255),flat(gl,128,128,255)];
+  texs.shadow=texs.flat;
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
   gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   let width=1,height=1,unit=36,cx=11,cy=11,kickX=0,kickY=0;
@@ -163,13 +195,14 @@ export async function makeRenderer(canvas) {
     for(const i of [0,1,2,0,2,3]) dst.push(...verts[i],...coords[i],...tint,face,glow);
   }
   const vertex=(x,y,z)=>[...project(x,y,z),x,y,z];
-  function sprite(atlas,frame,x,y,z,w,h,tint=WHITE,glow=0,flip=false) {
+  function sprite(atlas,frame,x,y,z,w,h,tint=WHITE,glow=0,flip=false,sway=0) {
     const [sx,sy]=project(x,y,z), r=w*unit/2, tall=h*unit;
-    quad(atlas,frame,[[sx-r,sy-tall,x-.19,y-.19,z+h],[sx+r,sy-tall,x+.19,y+.19,z+h],
+    quad(atlas,frame,[[sx-r+sway,sy-tall,x-.19,y-.19,z+h],[sx+r+sway,sy-tall,x+.19,y+.19,z+h],
       [sx+r,sy,x+.19,y+.19,z],[sx-r,sy,x-.19,y-.19,z]],tint,3,glow,flip);
   }
-  function polygon(x,y,z,r,tint,alpha) {
-    quad('flat',0,[vertex(x-r,y-r,z),vertex(x+r,y-r,z),vertex(x+r,y+r,z),vertex(x-r,y+r,z)],tint,0,-alpha);
+  function shadow(x,y,z,r){
+    const w=r*1.35,h=r*.96;
+    quad('shadow',0,[vertex(x-w,y-h,z),vertex(x+w,y-h,z),vertex(x+w,y+h,z),vertex(x-w,y+h,z)],[.02,.039,.041],4,-.48);
   }
   function line(a,b,w,tint,alpha) {
     const dx=b[0]-a[0], dy=b[1]-a[1], l=Math.hypot(dx,dy)||1, x=-dy/l*w,y=dx/l*w;
@@ -196,42 +229,48 @@ export async function makeRenderer(canvas) {
     const dusk=s.stage==='won'?.33:s.stage==='lost'||s.stage==='night'?1:Math.min(.72,Math.max(0,(s.elapsed/s.time.day-.65)*1.8));
     gl.clearColor(.043,.065,.069,1);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    batches={};
-    const camp=s.camp, lights=[[camp.x,camp.y,.83,(.92+Math.sin(clock*15)*.11)*(s.fire/100+.12)]];
-    if(s.stage==='night') lights.push([p.x,p.y,.9,.67]);
+    batches={flat:[],strata:[],shadow:[]};
+    const camp=s.camp, lights=[[camp.x,camp.y,.83,(1.52+Math.sin(clock*15)*.15)*(s.fire/100+.12)]];
     const visible=(x,y)=>{const [px,py]=project(x,y); return px>-unit*3&&px<width+unit*3&&py>-unit*2&&py<height+unit*3;};
-    for(const b of s.builds.values()) if(b.id==='torch' && visible(b.x,b.y)) lights.push([b.x,b.y,1.1,.96+Math.sin(clock*17+b.x)*.12]);
+    for(const b of s.builds.values()) if(b.id==='torch' && visible(b.x,b.y)) lights.push([b.x,b.y,1.1,1.43+Math.sin(clock*17+b.x)*.12]);
     for(const e of s.bolts) lights.push([e.b.x,e.b.y,.7,.9]);
     for(const row of s.world) for(const t of row) {
       const {x,y}=t;
       if(!visible(x,y)) continue;
       const z=terrainHeight(t);
-      const id=!t.hits&&t.kind==='granite'?6:!t.hits&&t.kind==='iron'?7:material[t.kind];
-      const seed=(x*31+y*71)%17, variation=.83+seed/103;
-      const tint=t.kind==='grass'?[.73,1.05,.89]:t.kind==='water'?[.48,.87,1.0]:t.kind==='cave'?[.63,.83,1.01]:WHITE;
-      const col=tint.map(n=>n*variation);
+      const hash=(Math.imul(x+915,374761393)^Math.imul(y+919,668265263))>>>0;
+      const seed=((hash^(hash>>>13))>>>0)%53, variation=.79+seed/92;
       const r=tileEdge;
       const a=vertex(x-r,y-r,z), b=vertex(x+r,y-r,z), c=vertex(x+r,y+r,z),d=vertex(x-r,y+r,z);
-      quad('materials',id,[a,b,c,d],col);
+      quad('flat',0,[a,b,c,d]);
       if(z>0) {
         const east=cliffHeight(row[x+1]), south=cliffHeight(s.world[y+1]?.[x]);
-        if(east<z) quad('materials',3,[b,c,vertex(x+r,y+r,east),vertex(x+r,y-r,east)],[.68,.70,.72],1);
-        if(south<z) quad('materials',3,[d,c,vertex(x+r,y+r,south),vertex(x-r,y+r,south)],[.70,.72,.74],2);
+        if(east<z) quad('strata',0,[b,c,vertex(x+r,y+r,east),vertex(x+r,y-r,east)],[.64,.74,.74],1);
+        if(south<z) quad('strata',0,[d,c,vertex(x+r,y+r,south),vertex(x-r,y+r,south)],[.69,.75,.74],2);
       }
-      if(t.hits) {
-        const prop={forest:[0,1.67,2.48],granite:[1,1.08,.83],iron:[2,1.12,.9]}[t.kind], size=.86+variation*.17;
-        sprite('props',prop[0],x,y,z+.012,prop[1]*size,prop[2]*size,WHITE,0,(x+y)%2===0);
+      if(t.hits && t.kind==='forest'){
+        const frame=seed%4, size=.71+seed*.013, ox=(seed%7-3)*.065, oy=(seed%9-4)*.044;
+        const tint=[.83+seed/235,.92+seed/330,.91+(seed%19)/170];
+        shadow(x+ox-.13,y+oy+.08,z+.01,.6*size);
+        sprite('wildwood',frame,x+ox,y+oy,z+.024,2.18*size,3.42*size,tint,0,seed%2===0,reducedMotion?0:Math.sin(clock*1.7+x*.27+y*.43)*unit*.11);
+        if(seed<16) sprite('wildwood',7,x-.32,y+.28,z+.02,.85,.86,tint);
+      } else if(t.hits) {
+        const iron=t.kind==='iron';
+        sprite(iron?'undergrowth':'props',iron?2:1,x,y,z+.012,1.1*variation,.98*variation,WHITE,iron?.48:0,seed%2===0);
       }
-      if(t.kind==='grass'&&!t.hits&&seed<12){
+      if(t.kind==='grass'&&!t.hits&&seed<12&&Math.sin(x*.6+y*.81)>.04){
         const frame=[0,1,7,0,6,7,3,1,0,7,6,3][seed];
         sprite('undergrowth',frame,x+.18,y-.14,z+.018,.78,.68,WHITE,frame===6?.2:0,seed%2===0);
       }
-      if((t.kind==='cave'||t.kind==='iron')&&seed<5)
+      if(t.kind==='cave'&&seed<11)
         sprite('undergrowth',2,x-.31,y-.28,z+.018,.68,.84,[.89,1.07,1.14],.37,seed%2===0);
       if(t.kind==='ledge'&&seed<7)
         sprite('undergrowth',3,x,y,z+.018,1.03,.72,[.88,.93,1],0,seed%2===0);
       if(t.kind==='camp') sprite('props',6,x,y,.02,1.03,.95,WHITE,.48);
       if(t.kind==='trail'&&x===11&&y===10) sprite('undergrowth',5,x-.25,y-.12,.018,.76,1.12,WHITE,.17);
+      if((x===9&&y===8)||(x===14&&y===14)||(x===18&&y===5)) sprite('wildwood',4,x,y,z+.02,1.85,1.34);
+      if(x===18&&y===12) sprite('wildwood',5,x,y,z+.02,1.9,1.52,WHITE,.15);
+      if((x===13&&y===6)||(x===9&&y===17)) sprite('wildwood',6,x,y,z+.02,2.2,1.79);
       if(t.kind==='nest') sprite('undergrowth',4,x,y,.02,2.5,2.32,WHITE,.14);
       const placed=buildAt(s,x,y);
       if(placed) {
@@ -241,18 +280,21 @@ export async function makeRenderer(canvas) {
     }
     const aimPoint=aim?pick(s.world,aim.x,aim.y):undefined;
     const tile=target(s,slot,aimPoint);
-    if(tile && distance(p,tile)<2.25) marker(tile,slot===0?tile.hits>0:!tile.hits&&!tile.z&&!buildAt(s,tile.x,tile.y)&&!['water','nest','camp'].includes(tile.kind));
+    if(tile && distance(p,tile)<2.25 && (aim||slot>0||tile.hits)) marker(tile,slot===0?tile.hits>0:!tile.hits&&!tile.z&&!buildAt(s,tile.x,tile.y)&&!['water','nest','camp'].includes(tile.kind));
     const entities=[[p,'builder',p.fx-p.fy,p.swing>0?[1.27,1.18,.91]:WHITE]];
-    for(const e of s.enemies) entities.push([e,e.type.id,e.facing??1,e.flash>0?[1.65,1.35,1.08]:WHITE]);
+    for(const e of [...s.fallen,...s.enemies]) entities.push([e,e.type.id,e.facing??1,e.flash>0?[1.65,1.35,1.08]:WHITE]);
     for(const [a,id,facing,tint] of entities) {
       if(!visible(a.x,a.y)) continue;
-      polygon(a.x,a.y,.009,.29,[.04,.07,.07],.53);
+      shadow(a.x,a.y,.023,id==='golem'?.58:.37);
       if(id==='builder'){
         const angle=Math.atan2((p.fx+p.fy)*slope,Math.abs(facing));
         const row=Math.max(0,Math.min(4,2-Math.round(angle/(Math.PI/4))));
         const frame=p.swing>0?20+Math.min(3,Math.floor((.27-p.swing)*15)):row*4+(Math.floor(p.walk*2.8)%4);
-        sprite('miner',frame,p.x,p.y,.025,1.72,1.79,tint,.2,facing<0);
-      } else sprite(id,Math.floor(a.walk*2)%4,a.x,a.y,.02,...actorSize[id],tint,.23,facing<0);
+        sprite('miner',frame,p.x,p.y,.025,2.65,2.75,tint,.30,facing<0);
+      } else {
+        const frame=a.death!==undefined?8+Math.min(3,Math.floor(a.death/.12)):a.strike>0?4+Math.min(3,Math.floor((.38-a.strike)/.095)):Math.floor(a.walk*2)%4;
+        sprite('wilds-'+id,frame,a.x,a.y,.026,...actorSize[id],tint,.34,facing<0);
+      }
     }
     for(const fx of s.sparks) if(visible(fx.x,fx.y)) {
       sprite('effects',effectId[fx.id]*4+Math.min(3,Math.floor(fx.t/.095)),fx.x,fx.y,.28,1.35,1.25,WHITE,1);
@@ -269,7 +311,7 @@ export async function makeRenderer(canvas) {
         line([at[0]-r,at[1],...at.slice(2)],[at[0]+r,at[1]-r,...at.slice(2)],r*.7,[1,fire?.66:.76,.22],(1-phase)*.78);
       }
     };
-    if(s.fire>0) particles(camp.x,camp.y,13,true);
+    if(s.fire>0) particles(camp.x,camp.y,23,true);
     for(const b of s.builds.values()) if(b.id==='torch' && visible(b.x,b.y)) particles(b.x,b.y,6,false);
     for(let i=0;i<32;i++){
       const x=Math.floor(p.x)+(i*11%23)-11,y=Math.floor(p.y)+(i*17%19)-9;
@@ -286,16 +328,19 @@ export async function makeRenderer(canvas) {
     }
     gl.useProgram(prog);
     gl.uniform2f(loc.viewport,width,height); gl.uniform1f(loc.dusk,dusk);
+    gl.uniform1f(loc.clock,clock); gl.uniform2f(loc.focus,p.x,p.y);
     const points=lights.slice(0,14);
     gl.uniform1i(loc.count,points.length); gl.uniform4fv(loc['lights[0]'],points.flat());
     maps.forEach((tex,i)=>{gl.activeTexture(gl.TEXTURE2+i);gl.bindTexture(gl.TEXTURE_2D,tex);});
-    ['albedo','normals','terrain0','terrain1','terrainN0','terrainN1'].forEach((uniform,i)=>gl.uniform1i(loc[uniform],i));
+    ['albedo','normals','terrain0','terrain1','terrainN0','terrainN1','shore'].forEach((uniform,i)=>gl.uniform1i(loc[uniform],i));
     for(const [atlas,verts] of Object.entries(batches)) {
+      gl.depthMask(atlas!=='shadow');
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,texs[atlas][2]);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,texs[atlas][3]);
       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.DYNAMIC_DRAW);
       gl.drawArrays(gl.TRIANGLES,0,verts.length/12);
     }
+    gl.depthMask(true);
   }
   return {render,pick,project};
 }
