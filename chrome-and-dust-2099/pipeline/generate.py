@@ -269,17 +269,21 @@ def effects():
         synthesize(spectral, duration, ASSETS / f"audio/{name}.wav")
 
 
-if __name__ == "__main__":
-    import sys
-    for directory in (RAW, OUT, NORMALS, ASSETS / "audio"):
-        directory.mkdir(parents=True, exist_ok=True)
-    jobs = dict(arena=arena, surfaces=surfaces, characters=characters, effects=effects,
-                key_art=key_art, belt_surfaces=belt_surfaces, belt_loadout=belt_loadout,
-                belt_opponents=belt_opponents, belt_landmarks=belt_landmarks)
-    selected = sys.argv[1:] or list(jobs)
+def generate(groups):
+    jobs = dict(arena=arena, effects=effects, key_art=key_art, belt_surfaces=belt_surfaces,
+                belt_loadout=belt_loadout, belt_opponents=belt_opponents, belt_landmarks=belt_landmarks)
+    selected = list(groups or jobs)
+    jobs.update(surfaces=surfaces, characters=characters)
     if "key_art" in selected:
         key_art()
         selected.remove("key_art")
     with ThreadPoolExecutor(max_workers=4) as pool:
         for result in pool.map(lambda name: jobs[name](), selected):
             pass
+
+
+if __name__ == "__main__":
+    import sys
+    for directory in (RAW, OUT, NORMALS, ASSETS / "audio"):
+        directory.mkdir(parents=True, exist_ok=True)
+    generate(sys.argv[1:])
