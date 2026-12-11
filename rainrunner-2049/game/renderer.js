@@ -314,8 +314,6 @@
         ctx.globalAlpha = .76 + .17 * Math.sin(time * 2 + x);
         ctx.fillStyle = "#0a242cf0";
         ctx.strokeStyle = color;
-        ctx.shadowBlur = 13;
-        ctx.shadowColor = color;
         ctx.fillRect(-3, -26 * z, frame, 32 * z);
         ctx.strokeRect(-3, -26 * z, frame, 32 * z);
         ctx.fillStyle = color;
@@ -337,8 +335,7 @@
         ctx.save();
         ctx.translate(x, sy);
         ctx.rotate(Math.PI / 4);
-        ctx.shadowColor = ctx.fillStyle = "#ffd37e";
-        ctx.shadowBlur = 10;
+        ctx.fillStyle = "#ffd37e";
         ctx.fillRect(-3, -3, 6, 6);
         ctx.restore();
         if (distance(player, clue) < 16) {
@@ -369,15 +366,15 @@
         const lift = bolt.friendly ? 31 : 21;
         const [x, y] = this.screen(bolt.x, bolt.y, lift);
         const [tx, ty] = this.screen(bolt.x - bolt.vx * .036, bolt.y - bolt.vy * .036, lift);
-        ctx.save();
-        ctx.shadowBlur = 14;
-        ctx.strokeStyle = ctx.shadowColor = bolt.color;
-        ctx.lineWidth = bolt.friendly ? 3.2 : 2.5;
         ctx.beginPath();
         ctx.moveTo(tx, ty);
         ctx.lineTo(x, y);
+        ctx.strokeStyle = bolt.color + "4d";
+        ctx.lineWidth = bolt.friendly ? 6 : 4;
         ctx.stroke();
-        ctx.restore();
+        ctx.strokeStyle = bolt.color;
+        ctx.lineWidth = bolt.friendly ? 3 : 2;
+        ctx.stroke();
       }
       for (const e of m.effects) {
         if (e.id === "splash" || e.id === "death") continue;
