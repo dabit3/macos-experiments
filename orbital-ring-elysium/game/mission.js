@@ -222,9 +222,10 @@ export class Mission {
     enemy.cooldown = enemy.interval;
     const color = enemy.control ? [.62, .35, 1] : [1, .25, .3];
     const angle = direction(enemy, target);
+    const muzzle = Math.min(enemy.radius + 8, distance(enemy, target));
     for (const spread of enemy.type === 'warden' ? [-.11, 0, .11] : [0]) {
-      const a = angle + spread, radius = enemy.radius + 8;
-      this.shots.push({x: enemy.x + Math.cos(a) * radius, y: enemy.y + Math.sin(a) * radius,
+      const a = angle + spread;
+      this.shots.push({x: enemy.x + Math.cos(a) * muzzle, y: enemy.y + Math.sin(a) * muzzle,
         angle: a, speed: enemy.control ? 410 : 280, ttl: 1.9, friendly: !!enemy.control,
         damage: enemy.control ? 36 : enemy.damage, color});
     }

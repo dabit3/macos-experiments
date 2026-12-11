@@ -42,6 +42,7 @@ def desktop(browser, url, save, errors):
     assert page.evaluate("localStorage.getItem('orbital-ring-elysium.best')") is None
     save(page, "start")
     quick_click(page)
+    point_blank(page)
 
     def aim(unit, view):
         bounds = page.viewport_size
@@ -155,6 +156,20 @@ def quick_click(page):
     }""")
     assert cooldown > 0, f"Quick click did not fire the Rail Rifle: cooldown={cooldown}"
     page.wait_for_function("breachTrace().hero.cooldown[1] === 0", timeout=5000)
+
+
+def point_blank(page):
+    hp = page.evaluate("""async () => {
+      const { Mission } = await import('./mission.js');
+      const edge = ['wall', 'wall', 'wall', 'wall'];
+      const test = new Mission({tile: 64, tiles: [edge, ['wall', 'turret', 'start', 'wall'], edge]});
+      const turret = test.enemies[0];
+      test.hero.x = turret.x + 5;
+      turret.cooldown = 0;
+      test.step(.025, {x: 0, y: 0, aim: null, actions: []});
+      return test.hero.hp;
+    }""")
+    assert hp == 86, f"Expected a point-blank turret hit: integrity={hp}"
 
 
 def touch(browser, url, save, errors):
