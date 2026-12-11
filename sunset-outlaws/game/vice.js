@@ -23,6 +23,56 @@
     const showcase=new THREE.PerspectiveCamera(39,1,.1,100);
     const look=V(0,0,0), wanted=V(0,0,0);
     let width=0,height=0,seed=90473,camLane=0;
+    const target=software?null:new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:true});
+    if(target)target.samples=Math.min(2,gl.getParameter(gl.MAX_SAMPLES));
+    const overlay=new THREE.Scene(), ortho=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+    const post=new THREE.ShaderMaterial({
+      uniforms:{source:{value:target?.texture},pixel:{value:new THREE.Vector2(1,1)},sun:{value:new THREE.Vector2()},
+        energy:{value:0},time:{value:0},day:{value:0}},
+      vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+      fragmentShader:`
+        uniform sampler2D source;
+        uniform vec2 pixel,sun;
+        uniform float energy,time,day;
+        varying vec2 v;
+        vec3 bloom(vec2 at) {
+          vec3 rgb=texture2D(source,at).rgb;
+          return max(rgb-vec3(.72),0.);
+        }
+        void main(){
+          vec2 uv=v;
+          float asphalt=smoothstep(.32,.52,v.y)*(1.-smoothstep(.55,.7,v.y))*day;
+          uv.x+=sin(v.y*219.+time*5.)*sin(v.x*34.-time*4.)*.00105*asphalt;
+          vec2 motion=(v-vec2(.5,.53))*dot(v-.5,v-.5)*energy*.09;
+          vec3 base=texture2D(source,uv).rgb*.74;
+          base+=(texture2D(source,uv-motion).rgb+texture2D(source,uv+motion).rgb)*.13;
+          vec2 a=pixel*4.5,b=pixel*12.;
+          vec3 halos=bloom(uv)*.19;
+          halos+=(bloom(uv+a)+bloom(uv-a)+bloom(uv+vec2(a.x,-a.y))+bloom(uv+vec2(-a.x,a.y)))*.049;
+          halos+=(bloom(uv+b)+bloom(uv-b)+bloom(uv+vec2(b.x,-b.y))+bloom(uv+vec2(-b.x,b.y)))*.029;
+          vec2 d=v-sun;d.x*=pixel.y/pixel.x;
+          float dist=length(d);
+          float visibility=day*(1.-smoothstep(.5,.85,length(sun-.5)));
+          float light=.20*exp(-dist*3.6)+.075*exp(-abs(d.y)*25.-abs(d.x)*3.);
+          float ray=pow(max(0.,cos(atan(d.y,d.x)*7.+.6)),8.)*.027*exp(-dist*2.8);
+          vec3 rgb=base+(halos+vec3(1.,.52,.27)*(light+ray)*visibility);
+          float vignette=dot(v-.5,v-.5);
+          rgb=mix(rgb*vec3(.94,1.01,1.10),rgb*vec3(1.08,1.015,.96),smoothstep(.13,1.22,dot(base,vec3(.2126,.7152,.0722))));
+          gl_FragColor=vec4(rgb*(1.-vignette*.35),1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      depthWrite:false,depthTest:false
+    });
+    if(target){const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),post);quad.frustumCulled=false;overlay.add(quad);}
+    function render(world, view, t, energy=0, day=0) {
+      if(!target){renderer.render(world,view);return;}
+      post.uniforms.energy.value=energy;post.uniforms.time.value=t;post.uniforms.day.value=day;
+      const sun=V(-340,162,375).project(view);
+      post.uniforms.sun.value.set(sun.z>1?-2:.5+.5*sun.x,.5+.5*sun.y);
+      renderer.setRenderTarget(target);renderer.render(world,view);renderer.setRenderTarget(null);
+      renderer.render(overlay,ortho);
+    }
     function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
     function lighting(target,intensity) {
       target.add(new THREE.HemisphereLight(0xffeee0,0x657bad,2.45));
@@ -75,7 +125,7 @@
     const material=(i,color,scale)=>standard(color,{map:tex("materials-"+i,false,true),
       normalMap:tex("materials-n"+i,true,true),normalScale:new THREE.Vector2(scale,scale),roughness:i===3?.42:.94});
     const asphalt=material(0,0xa4a0aa,.21), pavement=material(1,0xffdbca,.24), sand=material(2,0xffdfa6,.19);
-    const water=basic(0x62d5db,{map:tex("materials-3",false,true)});
+    const water=software?basic(0x62d5db,{map:tex("materials-3",false,true)}):material(3,0x59c7d4,.24);
     ground(water,-45,-1.55,110,1200,950);
     ground(sand,-91,-.43,104,215,292);
     ground(pavement,-102,-.31,109,145,258);
@@ -343,6 +393,10 @@
       width=w;height=h;
       renderer.setPixelRatio(Math.min(devicePixelRatio,1.22,Math.sqrt((software?305000:950000)/Math.max(w*h,1))));
       renderer.setSize(w,h,false);camera.aspect=showcase.aspect=w/Math.max(h,1);
+      if(target){
+        const pw=gl.drawingBufferWidth,ph=gl.drawingBufferHeight;
+        target.setSize(pw,ph);post.uniforms.pixel.value.set(1/pw,1/ph);
+      }
     }
     function kartFrame(k,c,t){
       const p=R.sample(c.s,c.lane), up=R.sample(c.s+1,c.lane);
@@ -364,7 +418,7 @@
         showcase.fov=width<height?53:39;
         showcase.position.set(width<height?3.4:4.9,2.8,width<height?8:6.7);
         showcase.lookAt(width<height?0:-1.62,width<height?-.38:.8,0);showcase.updateProjectionMatrix();
-        renderer.render(preview,showcase);return;
+        render(preview,showcase,t);return;
       }
       if(mode==="title")return;
       const c=race.player;
@@ -422,7 +476,7 @@
       camera.fov=(portrait?72:59)+(c.boost>0?6:0)+c.speed*.048;
       camera.lookAt(look);camera.rotateZ(c.steer*.02);camera.updateProjectionMatrix();
       sky.material.uniforms.heading.value=p.heading;
-      renderer.render(scene,camera);
+      render(scene,camera,t,c.boost>0?1:c.speed/95,1);
     }
     return {draw,ready:Promise.all(loads)};
   }
