@@ -65,17 +65,22 @@ window.addEventListener('keyup', (event) => held.delete(event.code));
 window.addEventListener('blur', clearInput);
 
 canvas.addEventListener('pointerdown', (event) => {
-  if (event.pointerType !== 'mouse' || engine?.mode !== 'playing' || paused) return;
+  if (event.pointerType !== 'mouse') event.preventDefault();
+});
+canvas.addEventListener('mousedown', (event) => {
+  if (engine?.mode !== 'playing' || paused) return;
   if (event.button === 0) {
     mouseDown = true;
     pressed.add('clickFire');
     aim = { x: event.clientX, y: event.clientY };
   } else if (event.button === 2) pressed.add('katana');
 });
-canvas.addEventListener('pointermove', (event) => {
+canvas.addEventListener('mousemove', (event) => {
   if (mouseDown) aim = { x: event.clientX, y: event.clientY };
 });
-window.addEventListener('pointerup', () => { mouseDown = false; });
+window.addEventListener('mouseup', (event) => {
+  if (event.button === 0) mouseDown = false;
+});
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
 for (const button of document.querySelectorAll('[data-touch]')) {
