@@ -190,12 +190,19 @@ def quick_click(page):
 def point_blank(page):
     hp = page.evaluate("""async () => {
       const { Mission } = await import('./mission.js');
-      const edge = ['wall', 'wall', 'wall', 'wall'];
-      const test = new Mission({tile: 64, tiles: [edge, ['wall', 'turret', 'start', 'wall'], edge]});
+      const edge = Array(5).fill('wall');
+      const test = new Mission({tile: 64, tiles: [edge, ['wall', 'turret', 'wall', 'start', 'wall'], edge]});
       const turret = test.enemies[0];
-      test.hero.x = turret.x + 5;
+      const idle = {x: 0, y: 0, aim: null, actions: []};
       turret.cooldown = 0;
-      test.step(.025, {x: 0, y: 0, aim: null, actions: []});
+      test.step(.025, idle);
+      if (turret.warning || test.shots.length) throw new Error('Turret aimed through cover');
+      test.hero.x = turret.x + 5;
+      for (let i = 0; i < 18; i++) {
+        test.step(.025, idle);
+        if (!turret.warning || test.hero.hp !== 100) throw new Error('Turret skipped its windup after cover');
+      }
+      test.step(.025, idle);
       return test.hero.hp;
     }""")
     assert hp == 86, f"Expected a point-blank turret hit: integrity={hp}"

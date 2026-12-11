@@ -205,6 +205,7 @@ export class Mission {
   enemyTurn(enemy, dt) {
     const hero = this.hero;
     const target = enemy.control ? this.nearest(enemy, (e, d) => !e.control && e !== enemy && d < 530) : hero;
+    const previousTarget = enemy.warning?.target;
     enemy.hit = Math.max(0, enemy.hit - dt);
     enemy.attack = Math.max(0, (enemy.attack ?? 0) - dt);
     enemy.warning = null;
@@ -218,6 +219,7 @@ export class Mission {
     enemy.facing = direction(enemy, target);
     const windup = enemy.type === 'warden' ? .58 : enemy.type === 'turret' ? .45 : .23;
     const charging = visible && d <= enemy.range && enemy.cooldown <= windup;
+    if (charging && enemy.type === 'turret' && previousTarget !== target) enemy.cooldown = windup;
     if (enemy.speed && !enemy.knock && !charging && (!visible || d > (enemy.type === 'warden' ? 95 : 185))) {
       if (!visible) {
         enemy.pathTime = (enemy.pathTime ?? 0) - dt;
@@ -233,7 +235,7 @@ export class Mission {
       enemy.phase += dt * 7;
       enemy.moving = true;
     }
-    if (charging && enemy.cooldown > 0) enemy.warning = {x: target.x, y: target.y, charge: 1 - enemy.cooldown / windup};
+    if (charging && enemy.cooldown > 0) enemy.warning = {target, x: target.x, y: target.y, charge: 1 - enemy.cooldown / windup};
     if (!visible || d > enemy.range || enemy.cooldown > 0) return;
     enemy.cooldown = enemy.interval;
     enemy.attack = .23;
