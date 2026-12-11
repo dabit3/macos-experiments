@@ -16,7 +16,7 @@ def embed(path):
 
 
 def package(target):
-    files = {str(path.relative_to(ASSETS)): embed(path)
+    files = {path.relative_to(ASSETS).as_posix(): embed(path)
              for folder in ("plan", "processed", "normals", "audio")
              for path in sorted((ASSETS / folder).iterdir())
              if path.is_file() and not path.name.endswith("_spectrogram.png")
