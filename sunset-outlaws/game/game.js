@@ -159,6 +159,8 @@
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     const key=binding[e.code];
     if(!key)return;
+    if(key==="drift"&&screen!=="drive"&&
+       (screen!=="title"||document.activeElement instanceof HTMLButtonElement))return;
     e.preventDefault();
     if(screen==="guide"||screen==="fatal")return;
     if(screen==="shop"&&!["action","restart"].includes(key))return;
