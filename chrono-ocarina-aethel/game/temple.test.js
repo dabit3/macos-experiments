@@ -94,3 +94,13 @@ test('a successful sword hit freezes movement before applying knockback',()=>{
   step(s,.04,neutral);
   assert.ok(e.x>x);
 });
+
+test('the Warden targeted slam hits only inside its flattened rune',()=>{
+  for(const [dx,dy,health] of [[0,41,4],[0,44,5],[66,0,4],[69,0,5]]) {
+    const s=makeRun(), boss=s.enemies[2];
+    Object.assign(boss,{hp:2,mode:'windup',timer:.01,target:{x:1120,y:475},attackReach:68});
+    Object.assign(s.hero,{x:1120+dx,y:475+dy});
+    step(s,.02,neutral);
+    assert.equal(s.hero.hp,health);
+  }
+});

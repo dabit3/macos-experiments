@@ -1,4 +1,4 @@
-import {WIDTH, HEIGHT, distance, TABLETS, areaName, nearbyTablet, wardenPhase} from './temple.js';
+import {WIDTH, HEIGHT, GROUND_ASPECT, distance, TABLETS, areaName, nearbyTablet, wardenPhase} from './temple.js';
 
 const art = ['temple','hero','hero_combat','sentry','wisp','guardian','sentry_combat','wisp_combat',
   'guardian_combat','sword','bow','hook','ocarina','era','props'];
@@ -291,7 +291,7 @@ export async function makePainter(canvas, overlay) {
 }
 
 function ring(x,y,r,color,width,ink) {
-  ink.beginPath();ink.ellipse(x,y,r,r*.63,0,0,7);ink.strokeStyle=color;ink.lineWidth=width;ink.stroke();
+  ink.beginPath();ink.ellipse(x,y,r,r*GROUND_ASPECT,0,0,7);ink.strokeStyle=color;ink.lineWidth=width;ink.stroke();
 }
 function beacon(p,icon,color,time,ink) {
   ring(p.x,p.y,23+4*Math.sin(time*3),color,2,ink);

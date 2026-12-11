@@ -1,6 +1,7 @@
 import {GRID, TILE} from './map.js';
 
 export const WIDTH = GRID[0].length * TILE, HEIGHT = GRID.length * TILE;
+export const GROUND_ASPECT = .63;
 export const SONG = [0, 2, 1, 0];
 export const GLYPHS = ['◇', '○', '△'];
 export const TABLETS = [
@@ -165,7 +166,9 @@ export function act(s,action) {
 
 function attackHero(s,e,reach=e.reach,origin=e) {
   const p=s.hero;
-  if(p.inv>0 || s.rope || distance(p,origin)>reach+14) return;
+  const targeted=origin!==e;
+  const impact=targeted?Math.hypot(p.x-origin.x,(p.y-origin.y)/GROUND_ASPECT):distance(p,origin);
+  if(p.inv>0 || s.rope || impact>(targeted?reach:reach+14)) return;
   if(p.guard) {
     effect(s,'sword',p.x,p.y-24,.28);
     s.sounds.push(['sword',.67]); s.flags.shield=true;
