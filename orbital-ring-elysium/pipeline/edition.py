@@ -124,7 +124,7 @@ def pose(path, actions):
 def motion(reference):
     def character(item):
         index, (name, desc) = item
-        design = render("edit", RAW / f"{name}_design.png", f"""
+        design = render("edit", RAW / f"edition_{name}_design.png", f"""
 Production identity turnaround, {desc}. Four equal columns, front, back, left and right.
 High-three-quarter commercial action game painterly style. Pure uniform magenta, no text or dividers.
 """, (reference,), "4:1")
@@ -138,7 +138,7 @@ High-three-quarter commercial action game painterly style. Pure uniform magenta,
                 if actions else
                 "Four columns: facing right (east), toward the camera (south), facing left (west), showing the back (north). Four rows: right foot forward, passing, left foot forward, passing. Exact four strong, clear alternating locomotion poses in every direction; hovering scouts tilt and hover-bob instead; fixed turrets turn on their bases."
             )
-            sheet = render("edit", RAW / f"edition_{name}_{label}.png", f"""
+            sheet = render("edit", RAW / f"{design.stem}_{label}.png", f"""
 Paint this EXACT spritesheet grid centered on the exact positions in image three. Every cell holds the same whole isolated {desc}.
 {structure} Match the identity and colors in image two. Image one is the painterly style. Camera fixed high above at top-down three-quarter orthographic.
 Pure uniform #FF00FF chroma-key background in every cell, no added text, shadows on the background, no dividers, no panels, no mixed identities. Separate sprites with broad clear gutters.
