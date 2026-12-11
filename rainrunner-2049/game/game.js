@@ -199,7 +199,7 @@
   window.addEventListener("keydown", e => {
     if (!mission) return;
     if (e.code === "Escape" && !e.repeat) togglePause();
-    if (paused || e.target.closest?.("button") && ["Enter", "Space"].includes(e.code)) return;
+    if (!ui.dialog.hidden) return;
     if (e.code in keyboard || e.code.startsWith("Arrow") || /^Key[WASD]$/.test(e.code)) {
       e.preventDefault();
       keys.add(e.code);
