@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#171712">
+  <title>Chrome &amp; Dust: Frontier 2099</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="game/ui.css">
+</head>
+<body>
+  <main id="shell" data-phase="title">
+    <div id="viewport" aria-label="First-person game view"></div>
+    <div id="thermal"></div><div id="damage"></div><div id="scanlines"></div>
+    <div id="hud" hidden>
+      <header class="hud-top"><div class="badge">C<span>+</span>D <small>FRONTIER / 2099</small></div>
+        <div class="bearing"><span id="bearing">N · 000°</span><b id="target">◇ CONTACT</b></div>
+        <button id="pause" type="button" aria-label="Pause"><span aria-hidden="true">Ⅱ</span></button>
+      </header>
+      <div class="mission"><small>LIVE CONTRACT / 07</small><strong>RETIRE THE ROGUE SYNTH</strong>
+        <span id="hostiles"></span></div>
+      <div id="reticle" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+      <p id="feed" role="status"></p>
+      <div class="hud-bottom">
+        <div class="vitals"><small>SUIT INTEGRITY</small><strong id="health">100</strong>
+          <div class="meter"><i id="healthbar"></i></div><span id="visor-state">VISOR / STANDBY</span></div>
+        <div class="loadout"><small id="weapon">01 / HEAVY REVOLVER</small>
+          <strong id="ammo">06 <span>/ ∞</span></strong><div id="equipment">[1] REVOLVER [2] SCATTERGUN [G] PLASMA [Q] VISOR</div></div>
+      </div>
+      <div id="touch" aria-label="Touch controls">
+        <div id="stick" aria-label="Move"><i></i></div><div id="look" aria-label="Drag to look"></div>
+        <div class="touch-actions">
+          <button data-act="visor" type="button">THERMAL</button><button data-act="grenade" type="button">PLASMA</button>
+          <button data-act="swap" type="button">SWAP</button><button data-act="reload" type="button">RELOAD</button>
+          <button data-act="fire" type="button">FIRE</button>
+        </div>
+      </div>
+    </div>
+    <section id="title" class="overlay" aria-labelledby="game-title">
+      <div class="title-top"><span class="wordmark"><b>✳</b> FRONTIER<br><i>BOUNTY NETWORK</i></span><span class="station">SECTOR 07 <i></i> LIVE FEED</span></div>
+      <div class="title-copy">
+        <div class="eyebrow"><b></b> WASTELAND FIELD OPERATIONS <span>/ 2099</span></div>
+        <h1 id="game-title">CHROME<span>&amp;</span><br>DUST<span class="period">.</span></h1>
+        <div class="contract">F R O N T I E R &nbsp; // &nbsp; 2 0 9 9</div>
+        <p>A rogue synth has gone dark in the ruins. Follow the heat signature. Bring the contract to a close.</p>
+        <button id="start" class="primary" type="button" disabled>LINKING TO SECTOR… <span>↗</span></button>
+        <p class="controls desktop"><b>WASD</b> Move · <b>Mouse</b> Aim / Fire · <b>Shift</b> Sprint<br><b>1 / 2</b> Swap · <b>R</b> Reload · <b>G</b> Plasma · <b>Q</b> Thermal</p>
+        <p class="controls mobile">Left thumb to move · Drag right to aim · Tap FIRE</p>
+        <p id="error" role="alert" hidden></p>
+      </div>
+      <div class="title-bottom"><span>35° 04′ N &nbsp; / &nbsp; THE DUST BELT</span><span>INTERNAL USE · DO NOT DISTRIBUTE</span></div>
+    </section>
+    <section id="outcome" class="overlay" hidden aria-labelledby="result-title">
+      <div class="result"><div class="eyebrow"><b></b> FIELD OPERATIONS / 07</div>
+        <h2 id="result-title"></h2><p id="result-copy"></p>
+        <div id="results"></div>
+        <button id="again" class="primary" type="button">REDEPLOY <span>↗</span></button>
+        <button id="home" class="secondary" type="button">RETURN TO TERMINAL</button>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="game/main.mjs"></script>
+</body>
+</html>

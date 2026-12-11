@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+import {createArena, WEAPONS} from './arena.mjs';
+
+const plan = JSON.parse(readFileSync(new URL('../assets/plan/arena.json',import.meta.url)));
+const pass = (game, seconds, input) => {
+  for (let i=0;i<Math.ceil(seconds/.025);i++) game.update(.025,input);
+};
+function range(blocked = false, kind = 'bounty') {
+  const walls = Array.from({length:9},(_,z)=>Array.from({length:9},(_,x)=>
+    Number(x===0||x===8||z===0||z===8||blocked&&x===4&&z===4)));
+  const game=createArena({seed:2099,cellSize:4,walls,spawns:[
+    {kind:'player',x:4,z:6},{kind,x:4,z:2}
+  ]});
+  game.state.player.yaw=0;
+  return game;
+}
+
+test('every authored encounter can be reached from the insertion cell',()=>{
+  const spawn=plan.spawns.find(e=>e.kind==='player');
+  const seen=new Set([spawn.z*100+spawn.x]);
+  const queue=[[spawn.x,spawn.z]];
+  for (let i=0;i<queue.length;i++){
+    const [x,z]=queue[i];
+    for (const [a,b] of [[x,z+1],[x+1,z],[x,z-1],[x-1,z]]) {
+      if(plan.walls[b]?.[a]!==0||seen.has(b*100+a))continue;
+      seen.add(b*100+a);queue.push([a,b]);
+    }
+  }
+  for (const e of plan.spawns) assert(seen.has(e.z*100+e.x),e.kind);
+});
+
+test('semantic wall stops both walking and a direct revolver shot',()=>{
+  const game=range(true,'scout');
+  const e=game.state.enemies[0];
+  const hp=e.hp;
+  game.action('fire');
+  assert.equal(e.hp,hp);
+  pass(game,.94,{forward:1,sprint:true});
+  assert(game.state.player.z>=20.54);
+  assert(game.state.player.z<21.1);
+});
+
+test('bounty can be retired by firing and cycles stop on the result',()=>{
+  const game=range();
+  pass(game,2.1,{fire:true});
+  assert.equal(game.state.phase,'win');
+  assert.equal(game.state.kills,1);
+  assert.equal(game.state.hits,5);
+  const time=game.state.time;
+  pass(game,1,{forward:1});
+  assert.equal(game.state.time,time);
+});
+
+test('untreated enemy fire produces a loss and a new arena resets health and reserves',()=>{
+  const game=range();
+  pass(game,22);
+  assert.equal(game.state.phase,'loss');
+  assert.equal(game.state.player.hp,0);
+  const next=range().state.player;
+  assert.equal(next.hp,100);
+  assert.equal(next.plasma,3);
+});
+
+test('scattergun reload, plasma fuse and visor depletion are observable game actions',()=>{
+  const game=range(true);
+  const {player,events}=game.state;
+  game.action('scattergun');
+  pass(game,.2);
+  game.action('fire');
+  assert.equal(player.ammo[1],WEAPONS[1].size-1);
+  game.action('reload');
+  pass(game,1.4);
+  assert.equal(player.ammo[1],WEAPONS[1].size);
+  game.action('grenade');
+  assert.equal(player.plasma,2);
+  pass(game,.9);
+  assert(events.some(e=>e.type==='blast'));
+  game.action('visor');
+  assert(player.thermal);
+  pass(game,7.8);
+  assert(!player.thermal);
+  assert(player.lockout);
+});

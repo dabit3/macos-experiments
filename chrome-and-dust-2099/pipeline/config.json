@@ -1,0 +1,10 @@
+{
+  "generate": "google/nano-banana-3",
+  "edit": "google/nano-banana-3/edit",
+  "normals": "google/nano-banana-3/dense-perception",
+  "resolution": "2K",
+  "key_rgb": [255, 0, 255],
+  "frequency_hz": [80, 14000],
+  "cell_size": 5,
+  "seed": 2099
+}

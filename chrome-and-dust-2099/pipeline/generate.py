@@ -1,0 +1,158 @@
+import json
+from concurrent.futures import ThreadPoolExecutor
+
+from PIL import Image, ImageOps
+
+from chunk_stitcher import guide
+from fal_client import ASSETS, paint
+from pose_guides import render
+from postprocess import grid, key
+from spectrogram_to_audio import synthesize
+
+RAW = ASSETS / "raw"
+OUT = ASSETS / "processed"
+NORMALS = ASSETS / "normals"
+KEY = "#FF00FF"
+WEAPONS = ("revolver", "scattergun", "plasma", "visor")
+ENEMIES = ("needle scout synth", "rust-cloaked raider", "broad teal armored ward synth",
+           "rogue masked synth with white coat and amber circular core")
+
+
+def normal(src):
+    return paint(RAW / f"{src.stem}_normal.png", references=(src,), mode="normals")
+
+
+def design(name, prompt):
+    reference = ASSETS / "style" / f"{name}_design.webp"
+    if reference.exists():
+        return reference
+    raw = paint(RAW / f"{name}_design.png", prompt, aspect="16:9")
+    sheet = Image.open(raw).convert("RGB")
+    sheet.thumbnail((1536, 1536))
+    sheet.save(reference, quality=90)
+    return reference
+
+
+def arena():
+    plan = Image.open(ASSETS / "plan/map_plan.png").convert("RGB")
+    prior = None
+    for i, x in enumerate((0, 11)):
+        prompt_guide = RAW / f"district_{i}_guide.png"
+        guide(plan, x, 11, prompt_guide, prior)
+        prior = paint(RAW / f"district_{i}.png", "Top-down orthographic environmental paintover "
+                      "of the semantic floor-plan reference, exactly edge-to-edge with no frames. "
+                      "Match all cell boundaries: dark squares are dark ruined rooftops, warm "
+                      "terracotta and the colored spawn spots are all dusty roads. Remove all bright "
+                      "guide colors. Match the reference painting's copper-black palette and "
+                      "tactile distressed concrete. Keep prepainted left edge if present.",
+                      (prompt_guide,))
+        for src, dest in ((prior, OUT), (normal(prior), NORMALS)):
+            Image.open(src).convert("RGB").resize((512, 512), Image.Resampling.LANCZOS).save(
+                dest / f"{src.stem}.webp", quality=86)
+
+
+def surfaces():
+    source = paint(RAW / "surfaces.png", "A 2x2 game material atlas, four perfectly equal "
+                   "seamless flat orthographic close-up terrain swatches, absolutely no margins, "
+                   "no lines separating cells, no perspective and no text. Top left dark weathered "
+                   "brutalist concrete facade with shallow vertical grooves and small corroded panel "
+                   "seams; top right copper concrete with subtle geometric vents; bottom left "
+                   "rusted deeply dark gridded steel facade with narrow cyan windows; bottom right "
+                   "amber desert ground with crumbled dust and asphalt, subtle mid-value contrast. "
+                   "Apply the style reference's very gritty painted weathering.")
+    for src, dest in ((source, OUT), (normal(source), NORMALS)):
+        atlas = grid(Image.open(src), 2, 2, 256, 256)
+        for index, name in enumerate(("wall", "copper", "steel", "dust")):
+            i, j = index % 2 * 256, index // 2 * 256
+            suffix = "_normal" if dest == NORMALS else ""
+            atlas.crop((i, j, i + 256, j + 256)).convert("RGB").save(
+                dest / f"{name}{suffix}.webp", quality=86)
+
+
+def characters():
+    hero = design("hunter", "Turnaround design sheet for a sci-fi "
+                 "bounty hunter wearing weathered brown armored gloves and a narrow glowing "
+                 "teal visor. Four views in four columns: front, three-quarter, side, back. "
+                 "No lettering. Full body in each panel. Flat solid #FF00FF background.")
+    sheets = []
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for character in ENEMIES:
+            slug = character.split()[0]
+            sheets.append(pool.submit(design, slug,
+                f"Single character design sheet: {character}. Four full-body standing views "
+                "in 4 equal columns: front, three-quarter, side, back. No text. Original "
+                f"weathered futuristic armor, isolated on perfectly flat {KEY} background."))
+    guide_file = RAW / "enemy_pose_guide.png"
+    render(guide_file)
+    strip = paint(RAW / "opponents.png", "16 separate isolated full body enemy painted sprites "
+                  "on EXACT 4x4 equally spaced grid and a uniform #FF00FF chroma background, "
+                  "no shadows outside shapes, no text or boundaries. Each row is one identity "
+                  "drawn from the corresponding character sheet after the pose guide. Row 1 needle "
+                  "scout synth, row 2 rust-cloaked raider, row 3 armored teal ward synth, row 4 "
+                  "white-coat amber-core rogue. Every row depicted facing camera. Each row follows "
+                  "exact silhouettes in the pose grid: column 1 idle, column 2 stride left, "
+                  "column 3 stride right, column 4 attacking. No cell overlap. Strongly lit silhouettes.",
+                  (guide_file, *(job.result() for job in sheets)))
+    grid(Image.open(strip), 4, 4, 256, 256, key).save(OUT / "opponents.webp", quality=87)
+    grid(Image.open(normal(strip)), 4, 4, 256, 256).convert("RGB").save(
+        NORMALS / "opponents_normal.webp", quality=88)
+    guns = paint(RAW / "loadout.png", "Strict 2x2 grid #FF00FF background, paint four "
+                 "FIRST PERSON VIEWMODEL separate posed objects seen from eyes looking "
+                 "down pointing FORWARD into scene with near part on low right of each grid cell. "
+                 "All assets isolated, with silhouette touching bottom but never touching top. "
+                 "Top left dark sci-fi metal heavy revolver held by gloved right arm; top right "
+                 "wide double-barrel futuristic scattergun held by both gloved arms; bottom left "
+                 "cyan glowing spherical plasma capsule held in open gloved hand; bottom right "
+                 "teal glowing compact scanner held in gloved hand. No text, no borders.", (hero,))
+    grid(Image.open(guns), 2, 2, 512, 384, key).save(OUT / "loadout.webp", quality=88)
+    grid(Image.open(normal(guns)), 2, 2, 512, 384).convert("RGB").save(
+        NORMALS / "loadout_normal.webp", quality=88)
+
+
+def effects():
+    base = paint(RAW / "plasma_static.png", "One small cyan glowing plasma explosion core "
+                 "centered with generous padding, crackled charged bright center and ragged cool "
+                 "cyan edges, high contrast, #FF00FF solid chroma background, no text, no shadows.")
+    tiles = Image.new("RGB", (1024, 1024), KEY)
+    square = ImageOps.contain(Image.open(base).convert("RGB"), (256, 256))
+    for y in range(4):
+        for x in range(4):
+            tiles.paste(square, (x * 256, y * 256))
+    guide_file = RAW / "vfx_copy_grid.png"
+    tiles.save(guide_file)
+    strip = paint(RAW / "vfx.png", "Exact edge-to-edge 4 by 4 equally spaced frame atlas. "
+                  "Only backgrounds of every cell in top 75 percent pure #FF00FF; no text/borders. "
+                  "Gritty stylized sci-fi energy effects. 1 pale tiny muzzle spark, 2 golden large "
+                  "muzzle starburst, 3 fading revolver flare, 4 small ember trail; 5 starting pale "
+                  "scatter flash, 6 broad orange scatter blast, 7 smoky glowing scatter blast, "
+                  "8 a few fading sparks; 9 tight cyan plasma charge, 10 large round cyan plasma "
+                  "explosion, 11 expanding blue arc ring, 12 faint dissipating energy ring. Bottom "
+                  "quarter pure black with four separate painted log-frequency spectrograms from "
+                  "left to right matching revolver, scattergun, plasma, thermal visor. Each x axis "
+                  "time advancing right; y log freq ascending from 80 to 14000 Hz. Revolver thin "
+                  "bright white transient and fast low frequency decay. Scattergun dense amber "
+                  "vertical transient and a short low tail. Plasma rises then booms with a long "
+                  "low frequency tail. Visor delicate cyan rising bands from 0.3 to 2 kHz and "
+                  "two small sharp beeps. Never draw coordinates, labels or text.", (guide_file,))
+    atlas = grid(Image.open(strip), 4, 4, 256, 256, key)
+    atlas.save(OUT / "vfx.webp", quality=86)
+    grid(Image.open(normal(strip)), 4, 4, 256, 256).convert("RGB").save(
+        NORMALS / "vfx_normal.webp", quality=86)
+    audio = Image.open(strip)
+    for n, (name, duration) in enumerate(zip(WEAPONS, (.35, .46, .76, .54))):
+        box = (round(audio.width * n / 4), round(audio.height * .75),
+               round(audio.width * (n + 1) / 4), audio.height)
+        spectral = audio.crop(box)
+        spectral.save(ASSETS / f"audio/{name}_spectrogram.png")
+        synthesize(spectral, duration, ASSETS / f"audio/{name}.wav")
+
+
+if __name__ == "__main__":
+    import sys
+    for directory in (RAW, OUT, NORMALS, ASSETS / "audio"):
+        directory.mkdir(parents=True, exist_ok=True)
+    jobs = dict(arena=arena, surfaces=surfaces, characters=characters, effects=effects)
+    selected = sys.argv[1:] or list(jobs)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for result in pool.map(lambda name: jobs[name](), selected):
+            pass
