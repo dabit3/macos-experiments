@@ -115,7 +115,7 @@ def pose_guide(count=8):
     return guide
 
 
-def solid_atlas(source, cols, rows, size, output):
+def solid_atlas(source, cols, rows, size, output=None):
     atlas = Image.new("RGBA", (cols*size, rows*size))
     for i, part in enumerate(studio.cells(source, cols, rows)):
         r, g, b = np.asarray(part.convert("RGB"), dtype=np.float32).transpose(2,0,1)
@@ -124,13 +124,14 @@ def solid_atlas(source, cols, rows, size, output):
         coverage = np.bincount(labels.ravel())
         coverage[0] = 0
         if not coverage.any():
-            raise ValueError(f"Cannot find foreground in {output.name} cell {i}")
+            raise ValueError(f"Cannot find foreground in atlas cell {i}")
         art = part.convert("RGBA")
         art.putalpha(Image.fromarray(np.uint8(labels == coverage.argmax()) * 255))
         art = art.crop(art.getbbox())
         art.thumbnail((size-10,size-10), Image.Resampling.LANCZOS)
         atlas.paste(art, (i%cols*size+(size-art.width)//2, i//cols*size+(size-art.height)//2))
-    atlas.save(output, "WEBP", lossless=True)
+    if output:
+        atlas.save(output, "WEBP", lossless=True)
     return atlas
 
 
@@ -191,14 +192,15 @@ body geometry and wheelbase in all sixteen cells. Each centered vehicle uses at 
 is completely separate, empty pure #FF00FF background, no shadows, numbers, grid or text.
 One mechanically expressive pose throughout this sheet: {motions[pose]}""",
              raw, "1:1", 480+4*car+pose, [lineup, guide], "2K")
-        path = PROCESSED / f"ocean-kart-{car}-{pose}.webp"
-        art = solid_atlas(Image.open(raw), 4, 4, 128, path)
-        path.unlink()
+        art = solid_atlas(Image.open(raw), 4, 4, 128)
         return car, pose, art
 
     with ThreadPoolExecutor(max_workers=5) as pool:
+        atlases = [Image.new("RGBA", (1024,1024)) for _ in PALETTES]
         for car, pose, art in pool.map(paint, ((car,pose) for car in range(5) for pose in range(4))):
-            art.save(PROCESSED / f"ocean-kart-{car}-{pose}.webp", "WEBP", lossless=True)
+            atlases[car].paste(art, (512*(pose%2),512*(pose//2)))
+        for car, art in enumerate(atlases):
+            art.save(PROCESSED / f"ocean-kart-{car}.webp", "WEBP", lossless=True)
 
 
 def pickups():
@@ -310,7 +312,9 @@ weathering, luxurious illustration, detailed material transitions without clutte
                       "num_images": 1, "output_format": "png"}, STYLE)
     world.build_plan()
     with ThreadPoolExecutor(max_workers=6) as pool:
-        jobs = [pool.submit(job) for job in (landscape, racers, pickups, title, driver_cast, street_props, hotels)]
+        if not (RAW / "sunset-lineup.png").exists():
+            racers()
+        jobs = [pool.submit(job) for job in (oblique_circuit, articulated_karts, pickups, title, driver_cast)]
         for job in jobs:
             job.result()
         vfx()

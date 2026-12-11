@@ -102,7 +102,7 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
             table.write(f"[CHAPTER]\nTIMEBASE=1/1000\nSTART={round(start*1000)}\nEND={round(end*1000)-1}\ntitle={title}\n")
         out.write("Dialogue: 0,0:00:00.30,0:00:02.92,Card,,0,0,0,,{\\fad(250,200)}OCEAN DRIVE GRAND PRIX\n")
         for i,(key,start) in enumerate(featured.items()):
-            end=min(start+3.8,chapters[i+2][0] if i+2<len(chapters) else len(trace)/FPS)
+            end=min(start+2.45,chapters[i+2][0] if i+2<len(chapters) else len(trace)/FPS)
             out.write(f"Dialogue: 0,{stamp(start)},{stamp(end)},Vice,,0,0,0,,{{\\fad(160,220)}}{labels[key][1]}\n")
     subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(silent),"-i",str(wav),
       "-f","ffmetadata","-i",str(meta),"-map","0:v","-map","1:a","-map_chapters","2","-map_metadata","2",

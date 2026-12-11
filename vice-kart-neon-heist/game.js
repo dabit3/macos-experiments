@@ -242,12 +242,6 @@
     $("result").textContent=race.position===1 ? "Clean getaway" : race.position<=3 ? "On the podium" : "Finish";
     $("record").textContent=`${race.position}${suffix(race.position)} place • ${timeLabel(race.finishTime)}`+
       (improved ? " • Personal best" : "");
-    $("podium").replaceChildren(...race.standings.slice(0,3).map(row=>{
-      const tile=document.createElement("div"), n=document.createElement("b"), driver=document.createElement("span");
-      tile.className="pole"; tile.style.setProperty("--driver",row.color);
-      driver.className="driver"; driver.style.backgroundPosition=`${row.skin%2*100}% ${row.skin>=2 ? 100 : 0}%`;
-      n.textContent=row.position; tile.append(n,row.name,driver); return tile;
-    }));
     $("standings").replaceChildren(...race.standings.map((row,i)=>{
       const li=document.createElement("li"), rank=document.createElement("strong"), time=document.createElement("time"),
         portrait=document.createElement("span"), name=document.createElement("b");
@@ -289,7 +283,11 @@
     requestAnimationFrame(frame);
     const dt=previous ? Math.min(.1,(now-previous)/1000) : 0;
     previous=now;
-    if (mode!=="race") { soundFrame(false); return; }
+    if (mode!=="race") {
+      if (mode==="results") renderer.render(race,dt,true);
+      soundFrame(false);
+      return;
+    }
     const input=getInput();
     if (mode!=="race") return;
     elapsed+=dt;
@@ -324,7 +322,7 @@
             item:race.item>=0});
           present(dt,true);
           events=capturedEvents;
-        }
+        } else if (mode==="results") renderer.render(race,dt,true);
         for (const animation of document.getAnimations()) {
           if (!origins.has(animation)) { animation.pause(); origins.set(animation,tick); }
           animation.currentTime=(tick-origins.get(animation))*1000*dt;

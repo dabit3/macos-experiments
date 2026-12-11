@@ -25,6 +25,19 @@ MONITOR = """Object.defineProperty(globalThis, "Vice", {
 window.seenEvents = new Set();
 window.frameStamps = [];
 window.trustedKeys = new Set();
+window.podiumFrames = 0;
+Object.defineProperty(globalThis, "ViceRenderer", {
+  configurable: true,
+  set(renderer) {
+    Object.defineProperty(globalThis, "ViceRenderer", {value:renderer, configurable:true});
+    const awards = renderer.prototype.awards;
+    renderer.prototype.awards = function(...args) {
+      const stage = awards.apply(this,args);
+      if (this.awardKarts.length===3) window.podiumFrames++;
+      return stage;
+    };
+  }
+});
 addEventListener("keydown", e => { if (e.isTrusted) trustedKeys.add(e.code); });
 requestAnimationFrame(function sample(t) {
   frameStamps.push(t);
@@ -141,7 +154,7 @@ def desktop(browser):
     assert page.locator("#standings li").count() == 8
     assert page.locator("#standings li time").count() == 8
     assert all(":" in result for result in page.locator("#standings time").all_text_contents())
-    assert page.locator("#podium .pole").count() == 3
+    page.wait_for_function("window.podiumFrames > 1")
     assert "Personal best" in page.locator("#record").text_content()
     assert int(page.locator("#standings .you strong").inner_text()) == state["position"]
     assert page.evaluate("Number(localStorage.getItem('vice-kart-v2-best'))") == state["t"]
@@ -179,7 +192,7 @@ def portrait(browser):
       const points = [...route, [0,0], [width,0], [0,height], [width,height]];
       return [[390,844],[1280,720],[320,960],[2560,560]].every(([w,h]) =>
         points.every(([x,y]) => Array.from({length:16},(_,i) => i*Math.PI/8).every(angle => {
-          const v = ViceRenderer.camera(w,h,{x,y,angle});
+          const v = ViceRenderer.camera(w,h,{x,y,angle,speed:513},angle,70);
           return [-.5,.5].every(i => [-.5,.5].every(j => {
             const x = v.x+i*v.rx*v.width+j*v.dx*v.height;
             const y = v.y+i*v.ry*v.width+j*v.dy*v.height;
