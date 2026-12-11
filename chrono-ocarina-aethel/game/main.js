@@ -78,6 +78,7 @@ function trigger(action) {
 window.addEventListener('keydown',e=>{
   const action=code[e.code];
   if(!action || e.altKey||e.metaKey||e.ctrlKey) return;
+  if(e.target===byId('mute') && (e.code==='Enter'||e.code==='Space')) return;
   e.preventDefault();
   const fresh=!keys.has(e.code);
   keys.add(e.code);

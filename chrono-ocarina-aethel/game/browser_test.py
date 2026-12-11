@@ -66,7 +66,16 @@ def run(browser, url, evidence):
     page.screenshot(path=evidence / "courtyard-1280x720.png")
     page.locator("#mute").focus()
     page.keyboard.press("Space")
+    expect(page.locator("#mute")).to_have_text("×")
+    page.locator("#mute").focus()
+    page.keyboard.press("Enter")
     expect(page.locator("#mute")).to_have_text("♪")
+    shield_button = page.locator('[data-action="shield"]')
+    shield_button.evaluate("button => { window.shieldClicks = 0; button.addEventListener('click', () => window.shieldClicks++); }")
+    shield_button.focus()
+    page.keyboard.press("Space")
+    page.keyboard.press("Enter")
+    assert page.evaluate("window.shieldClicks") == 0
     key("d", 670)
     page.keyboard.down("k")
     pause(1250)
@@ -130,7 +139,7 @@ def run(browser, url, evidence):
     assert page.evaluate("Number(localStorage.getItem('aethel.best.v1'))") == best
     page.screenshot(path=evidence / "defeat-1280x720.png")
     assert not errors, errors
-    print("Chrome 1280×720: title, keyboard start, focused HUD key suppression, sword, shield block, bow, wrong/correct notes, twilight grapple, Warden victory, retry, loss, and best score")
+    print("Chrome 1280×720: title, early audio decode, keyboard start, focused mute and HUD key suppression, sword, shield block, bow, wrong/correct notes, twilight grapple, Warden victory, retry, loss, and newer best score preserved")
     page.close()
 
     mobile = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
