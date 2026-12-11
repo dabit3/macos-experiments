@@ -1,5 +1,6 @@
 export const QUOTA = 100;
 export const LIMIT = 125;
+export const WORM_LANE = { halfLength: 11, halfWidth: 4.4 };
 export const ABILITIES = [
   { id: "blade", name: "Slow blade", seconds: .62 },
   { id: "bash", name: "Shield bash", seconds: 4.2 },
@@ -380,7 +381,11 @@ export class Game {
     if (w.breached && w.age < 3.04) {
       const progress = (w.age - 2.05) * 22 - 10;
       const strike = plus(w, w.dir, progress);
-      const caught = (entity) => crossDistance(entity, w, w.dir) < 4.4 && distance(strike, entity) < 6.6;
+      const caught = (entity) => {
+        const along = (entity.x - w.x) * w.dir.x + (entity.y - w.y) * w.dir.y;
+        return Math.abs(along) <= WORM_LANE.halfLength &&
+          crossDistance(entity, w, w.dir) <= WORM_LANE.halfWidth && distance(strike, entity) < 6.6;
+      };
       for (const enemy of this.enemies) if (caught(enemy)) enemy.hp = 0;
       if (caught(this.player)) this.damage(130, "Shai-Hulud took the basin.", true);
     }

@@ -1,4 +1,4 @@
-import { distance } from "./game.js";
+import { distance, WORM_LANE } from "./game.js";
 import { loadImage, loadJSON, SIZE } from "./world.js";
 
 const KINDS = ["hero", "trooper_melee", "trooper_ranged", "trooper_heavy",
@@ -356,9 +356,18 @@ export class Renderer {
         const r = 2 + ((t * 2.9 + i * 1.9) % 5.8);
         this.disk(worm, r, red, worm.breached ? .33 : .71, .23);
       }
-      const a = { x: worm.x - worm.dir.x * 11, y: worm.y - worm.dir.y * 11 };
-      const b = { x: worm.x + worm.dir.x * 11, y: worm.y + worm.dir.y * 11 };
-      this.line(this.project(a), this.project(b), worm.breached ? 7 : 3, red, .62);
+      const corner = (length, width) => this.project({
+        x: worm.x + worm.dir.x * length - worm.dir.y * width,
+        y: worm.y + worm.dir.y * length + worm.dir.x * width,
+      });
+      const { halfLength: length, halfWidth: width } = WORM_LANE;
+      const corners = [corner(-length, -width), corner(length, -width),
+        corner(length, width), corner(-length, width)];
+      const [a, b, c, d] = corners;
+      const alpha = worm.breached ? .28 : .14;
+      this.triangle(a, b, c, red, alpha);
+      this.triangle(a, c, d, red, alpha);
+      corners.forEach((start, i) => this.line(start, corners[(i + 1) % 4], 2, red, .72));
     }
   }
 

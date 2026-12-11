@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Game, LIMIT, QUOTA, distance } from "../src/game.js";
+import { Game, LIMIT, QUOTA, WORM_LANE, distance } from "../src/game.js";
 import { decodePlan } from "../src/world.js";
 
 function fixture(options = {}) {
@@ -102,6 +102,26 @@ test("Wormsign grows on deep sand; a nearby pad lures the worm through enemies",
   assert.equal(game.diversions, 1);
   assert.equal(game.kills, 1);
   assert.equal(game.player.hp, 100);
+});
+
+test("the worm only kills inside the rendered warning lane", () => {
+  const { halfLength, halfWidth } = WORM_LANE;
+  for (const [dx, dy, expected] of [
+    [halfLength - .1, halfWidth - .1, "defeat"],
+    [halfLength + .1, 0, "playing"],
+    [-halfLength - .1, 0, "playing"],
+    [18.1, 0, "playing"],
+    [0, halfWidth + .1, "playing"],
+  ]) {
+    const { game } = fixture();
+    game.enemies.length = 0;
+    game.player.dir = { x: 1, y: 0 };
+    game.wakeWorm();
+    game.player.x += dx;
+    game.player.y += dy;
+    step(game, 3.5);
+    assert.equal(game.phase, expected, `player offset ${dx},${dy}`);
+  }
 });
 
 test("auto harvest wins; time and an undiverted worm can end the siege", () => {
