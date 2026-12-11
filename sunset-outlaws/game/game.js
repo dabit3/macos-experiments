@@ -134,6 +134,7 @@
     const focused=document.activeElement===el;
     if(buy(state,Number(el.dataset.upgrade))){
       shop();
+      dash();
       if(focused&&el.disabled)focusShop(1,el);
     }
   }));
