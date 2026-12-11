@@ -2,6 +2,7 @@ import argparse
 import json
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from functools import partial
+from hashlib import sha256
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -78,13 +79,17 @@ def frame_directions(descriptions):
     return " ".join(f"Frame {i}: {pose.strip()}." for i, pose in enumerate(descriptions.split(";"), 1))
 
 
-def cached_image(client, name, generate):
+def cached_image(client, name, generate, fingerprint=None):
     path = client.raw_dir / f"{name}.png"
-    if path.is_file():
-        with Image.open(path) as image:
-            image.verify()
-    else:
+    key = path.with_suffix(".sha256")
+    matches = fingerprint is None or (key.is_file() and key.read_text().strip() == fingerprint)
+    regenerate = not (path.is_file() and matches)
+    if regenerate:
         path = generate()[0]
+    with Image.open(path) as image:
+        image.verify()
+    if regenerate and fingerprint is not None:
+        key.write_text(fingerprint + "\n")
     return path
 
 
@@ -173,12 +178,13 @@ def make_normals(client, name, atlas):
     offset = (size[1] - atlas.height) // 2
     opaque = Image.new("RGB", size, "#303030")
     opaque.paste(atlas.convert("RGB"), (0, offset), atlas.getchannel("A"))
+    source = image_uri(opaque)
     raw = cached_image(client, f"{name}-normal", lambda: client.dense_perception(
-        f"{name}-normal", image_uri(opaque), aspect_ratio="1:1" if humanoid else "4:1",
+        f"{name}-normal", source, aspect_ratio="1:1" if humanoid else "4:1",
         resolution="1K", prompt="Pixel-aligned camera-space surface normals for every sprite "
         "in this sheet. Preserve the exact positions and outlines. Ignore painted colors and "
         "shadows; treat the empty dark-gray matte as flat positive camera Z.",
-    ))
+    ), fingerprint=sha256(source.encode("ascii")).hexdigest())
     normal = open_rgb(raw).resize(size, Image.Resampling.BILINEAR)
     normal = normal.crop((0, offset, atlas.width, offset + atlas.height))
     normal.putalpha(atlas.getchannel("A"))
