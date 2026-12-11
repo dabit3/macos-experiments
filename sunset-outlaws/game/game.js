@@ -60,6 +60,8 @@
     screen=next;
     for(const name of ["title","guide","shop","result","fatal"])toggle(name,next===name);
     toggle("hud",next==="drive"||next==="shop");
+    by("hud").inert=next==="shop";
+    by("world").inert=next==="shop";
     if(focus)by(focus).focus({preventScroll:true});
   }
   function release() {
