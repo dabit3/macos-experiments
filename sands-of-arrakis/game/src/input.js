@@ -51,17 +51,14 @@ export function bindInput(game, renderer, canvas, audio) {
     release(event.code);
   });
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
-  canvas.addEventListener("pointerdown", (event) => {
-    if (game.phase !== "playing" || event.pointerType === "touch" || ![0, 2].includes(event.button)) return;
+  canvas.addEventListener("mousedown", (event) => {
+    if (game.phase !== "playing" || event.sourceCapabilities?.firesTouchEvents || ![0, 2].includes(event.button)) return;
     event.preventDefault();
     audio.unlock();
-    canvas.setPointerCapture(event.pointerId);
-    press(`pointer-${event.pointerId}`, event.button === 0 ? "blade" : "bash",
+    press(`mouse-${event.button}`, event.button === 0 ? "blade" : "bash",
       renderer.screenToWorld(event.clientX, event.clientY));
   });
-  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
-    canvas.addEventListener(type, (event) => release(`pointer-${event.pointerId}`, type !== "pointerup"));
-  }
+  window.addEventListener("mouseup", (event) => release(`mouse-${event.button}`));
   for (const button of document.querySelectorAll("[data-move], [data-ability]")) {
     button.addEventListener("pointerdown", (event) => {
       if (game.phase !== "playing") return;
