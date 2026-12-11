@@ -263,10 +263,20 @@ export function createArena(plan) {
     }
     for (let i=bolts.length-1;i>=0;i--) {
       const b=bolts[i];
-      b.t+=dt;
-      if (b.t<b.duration) continue;
-      bolts.splice(i,1);
-      if (Math.hypot(p.x-b.tx,p.z-b.tz)>b.radius || !visible(b,p)) continue;
+      const start=b.t/b.duration;
+      const flight=Math.min(dt,b.duration-b.t);
+      b.t=Math.min(b.t+dt,b.duration);
+      const end=b.t/b.duration, moveFraction=dt>0?flight/dt:0;
+      const bx=b.tx-b.x,bz=b.tz-b.z;
+      const rx=b.x+bx*start-ox,rz=b.z+bz*start-oz;
+      const dx=bx*(end-start)-(p.x-ox)*moveFraction;
+      const dz=bz*(end-start)-(p.z-oz)*moveFraction;
+      const length=dx*dx+dz*dz;
+      const nearest=length?clamp(-(rx*dx+rz*dz)/length,0,1):0;
+      const collided=Math.hypot(rx+dx*nearest,rz+dz*nearest)<=b.radius &&
+        visible(b,{x:ox+(p.x-ox)*moveFraction*nearest,z:oz+(p.z-oz)*moveFraction*nearest});
+      if (collided || b.t===b.duration) bolts.splice(i,1);
+      if (!collided) continue;
       p.hp=Math.max(0,p.hp-b.damage);
       emit('damage');
       if (p.hp<=0) {finish('loss'); return;}

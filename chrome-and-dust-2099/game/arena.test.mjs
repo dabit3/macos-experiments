@@ -63,6 +63,21 @@ test('untreated enemy fire produces a loss and a new arena resets health and res
   assert.equal(next.plasma,3);
 });
 
+test('walking into an in-flight enemy bolt takes damage before its original endpoint',()=>{
+  const game=range();
+  const {player,bolts}=game.state;
+  player.x+=1.35;
+  const bolt={x:player.x-1.35,z:player.z-2.4,tx:player.x-1.35,tz:player.z+8,
+    t:.17,duration:1,damage:14,radius:1.15};
+  bolts.push(bolt);
+  game.update(.04);
+  assert.equal(player.hp,100);
+  game.update(.04,{strafe:-1});
+  assert.equal(player.hp,86);
+  assert(bolt.t<bolt.duration);
+  assert.equal(bolts.length,0);
+});
+
 test('scattergun reload, plasma fuse and visor depletion are observable game actions',()=>{
   const game=range(true);
   const {player,events}=game.state;
