@@ -59,6 +59,35 @@ def assert_fresh_run(page):
     assert page.evaluate("localStorage.getItem('vice-kart-best')") is None
 
 
+def hud_layout(browser):
+    for touch in (False, True):
+        page = browser.new_page(has_touch=touch)
+        page.goto(BASE)
+        overlaps = page.evaluate("""async () => {
+          const frame = document.createElement("iframe");
+          frame.style.cssText = "position:absolute;inset:0;border:0;height:720px";
+          frame.src = location.href;
+          const loaded = new Promise(resolve => frame.onload = resolve);
+          document.body.append(frame);
+          await loaded;
+          const doc = frame.contentDocument;
+          doc.body.dataset.mode = "race";
+          const actions = doc.querySelector("#race-actions"), gear = doc.querySelector(".gear");
+          const failures = [];
+          for (let width = 320; width <= 1920; width++) {
+            frame.style.width = width + "px";
+            const a = actions.getBoundingClientRect(), b = gear.getBoundingClientRect();
+            if (Math.min(a.right, b.right) > Math.max(a.left, b.left) &&
+                Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)) failures.push(width);
+          }
+          return failures;
+        }""")
+        assert not overlaps, {"touch": touch, "overlaps": overlaps}
+        page.close()
+    print("HUD: Recover/Restart do not overlap gear at any width from 320px to 1920px, with mouse or touch.",
+          flush=True)
+
+
 def desktop(browser):
     page = browser.new_page(viewport={"width": 1280, "height": 720})
     errors = []
@@ -210,6 +239,9 @@ def portrait(browser):
     page.wait_for_function("observedRace.jam > 0")
     screenshot(page, "portrait")
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    actions = page.locator("#race-actions").bounding_box()
+    gear = page.locator(".gear").bounding_box()
+    assert actions["y"] + actions["height"] <= gear["y"]
     print("Portrait 390×844: simultaneous touch steering and throttle, touch power-up, no overflow.", flush=True)
     print("Camera: whole viewport remains inside the map at every route sample and map corner, across four aspect ratios.",
           flush=True)
@@ -226,5 +258,6 @@ if __name__ == "__main__":
             args=["--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
         )
         print("Chrome", browser.version, flush=True)
+        hud_layout(browser)
         desktop(browser)
         portrait(browser)
