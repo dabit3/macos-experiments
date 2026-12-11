@@ -37,6 +37,20 @@ test('movement cannot cross a resource tile, and simulation delta is capped',()=
   advance(s,2,[-1,0]);
   assert.ok(s.player.x>3.7 && s.player.x<4);
 });
+test('far clicks do not spend a crafted item, but keyboard placement still uses the tile ahead',()=>{
+  const messages=[];
+  const s=create(map(),(event,text)=>{if(event==='message') messages.push(text);});
+  s.player.fx=Math.SQRT1_2;
+  s.player.fy=Math.SQRT1_2;
+  craft(s,1);
+  use(s,1,{x:8,y:4});
+  assert.equal(messages.at(-1),'Too far away to place here.');
+  assert.equal(s.stock.torch,1);
+  assert.equal(s.builds.size,0);
+  use(s,1);
+  assert.equal(buildAt(s,5,5).id,'torch');
+  assert.equal(s.stock.torch,0);
+});
 test('night transitions to dawn with a score when the ember survives',()=>{
   const signals=[];
   const s=create(map(),(type)=>signals.push(type),{day:1,night:3});

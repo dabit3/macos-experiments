@@ -60,6 +60,7 @@ function hurt(s,e,n) {
 }
 export function target(s,slot,point) {
   const p=s.player;
+  if (slot!==0 && point!==undefined) return point ? tileAt(s,point.x,point.y) : undefined;
   if (point && distance(p,point)<2.25) return tileAt(s,point.x,point.y);
   if (slot===0) {
     const inReach = s.world.flat().filter(t=>t.hits && distance(p,t)<1.95);
@@ -84,6 +85,7 @@ export function use(s,slot,point) {
     }
     return;
   }
+  if (point!==undefined && (!t || distance(t,p)>2.25)) return say(s,'Too far away to place here.');
   if (!s.stock[r.id]) return say(s,'Craft a '+r.title.toLowerCase()+' first.');
   if (!t || distance(t,p)>2.25 || distance(t,p)<.78 || !open(s,t.x,t.y) ||
       ['camp','nest'].includes(t.kind) || buildAt(s,t.x,t.y) || s.enemies.some(e=>distance(e,t)<.7)) {
