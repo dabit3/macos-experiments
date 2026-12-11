@@ -97,6 +97,31 @@ test("a heavy lance hits only in its locked forward warning cone", () => {
   }
 });
 
+test("solid terrain blocks melee strikes, including lance sweeps", () => {
+  const surfaces = ["walkable_sand", "deep_open_sand", "rock_outcrop", "monolith_wall",
+    "spice_vein", "thumper_pad", "player_spawn", "enemy_spawn"];
+  const legend = Object.fromEntries(surfaces.map((type, id) => [type, [id, id + 20, id + 100]]));
+  const size = 200;
+  for (const barrier of ["walkable_sand", "rock_outcrop", "monolith_wall"]) {
+    const pixels = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const type = y === 0 && x < 4 ? surfaces[x + 4] : x === 63 ? barrier : "walkable_sand";
+        pixels.set([...legend[type], 255], (y * size + x) * 4);
+      }
+    }
+    const { passable } = decodePlan(pixels, size, size, legend);
+    for (const kind of ["trooper_melee", "trooper_heavy"]) {
+      const { game } = fixture({ passable });
+      const enemy = game.enemies.find((trooper) => trooper.kind === kind);
+      game.enemies = [enemy];
+      Object.assign(enemy, { x: 33, y: 30, dir: { x: -1, y: 0 }, windup: .01 });
+      step(game, .05);
+      assert.equal(game.player.hp < 100, barrier === "walkable_sand", `${kind} through ${barrier}`);
+    }
+  }
+});
+
 test("Wormsign grows on deep sand; a nearby pad lures the worm through enemies", () => {
   const { game, sounds } = fixture({ surface: () => "deep_open_sand", pads: [{ x: 33, y: 30 }] });
   game.setMove(1, 0);

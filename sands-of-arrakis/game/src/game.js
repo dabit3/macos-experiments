@@ -267,6 +267,16 @@ export class Game {
     this.slide(enemy, selected, amount);
   }
 
+  clearMeleePath(enemy, target, dist) {
+    const steps = Math.ceil(dist / .05);
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      if (!this.world.passable(enemy.x + (target.x - enemy.x) * t,
+        enemy.y + (target.y - enemy.y) * t, 0)) return false;
+    }
+    return true;
+  }
+
   updateEnemies(dt) {
     const p = this.player;
     for (const enemy of this.enemies) {
@@ -286,10 +296,10 @@ export class Game {
         enemy.recovery = stats.recovery;
         if (ranged) {
           this.darts.push({ ...plus(enemy, enemy.dir, 1.2), dir: enemy.dir, life: 1.25, friendly: false });
-        } else if (heavy
+        } else if ((heavy
           ? dist <= LANCE.reach && (p.x - enemy.x) * enemy.dir.x + (p.y - enemy.y) * enemy.dir.y >=
             dist * Math.cos(LANCE.halfAngle)
-          : dist < stats.range + .65) {
+          : dist < stats.range + .65) && this.clearMeleePath(enemy, p, dist)) {
           this.damage(heavy ? 33 : 17, heavy ? "A lance sweep broke your guard." : "A trooper got through your guard.");
         }
         continue;
