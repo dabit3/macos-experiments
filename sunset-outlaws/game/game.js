@@ -8,7 +8,7 @@
   el.wordmark.src=art.wordmark;el.chip.src=art["items-5"];
   document.body.style.setProperty("--poster","url("+art.key+")");
   document.documentElement.style.setProperty("--selection",R.CREW[0].color);
-  let mode="title",race=R.create(),pick=0,track,modeTime=0,previous=null,callTime=0,announce="",ready=false;
+  let mode="title",race=R.create(),pick=0,track,modeTime=0,previous=null,callTime=0,announce="",ready=false,finishAt=Infinity;
   const storageKey="sunset.oceandrive.best.v2";
   let storageBest=readBest(),padButtons=[],touchSeen=false,virtual=new Map(),keys=new Set(),lastInput="keyboard",itemPressed=false;
   const keymap={ArrowUp:"go",KeyW:"go",ArrowDown:"brake",KeyS:"brake",ArrowLeft:"left",KeyA:"left",ArrowRight:"right",KeyD:"right",Space:"drift",ShiftLeft:"drift",ShiftRight:"drift",KeyX:"use",KeyE:"use"};
@@ -24,7 +24,7 @@
     return true;
   }
   const sound=(()=>{
-    let ctx,bus,engine,engineGain,filter,music,musicBuffer,muted=false;
+    let ctx,bus,engine,engineGain,filter,squeal,squealFilter,music,musicBuffer,muted=false;
     const samples=new Map();
     function unlock(){
       if(!ctx){
@@ -35,6 +35,11 @@
         engine=ctx.createOscillator();engine.type="triangle";
         filter=ctx.createBiquadFilter();filter.type="lowpass";filter.frequency.value=350;filter.Q.value=.7;
         engineGain=ctx.createGain();engineGain.gain.value=0;engine.connect(filter).connect(engineGain).connect(bus);engine.start();
+        const texture=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate),noise=texture.getChannelData(0);
+        for(let i=0;i<noise.length;i++)noise[i]=Math.random()*2-1;
+        const skid=ctx.createBufferSource();skid.buffer=texture;skid.loop=true;
+        squealFilter=ctx.createBiquadFilter();squealFilter.type="bandpass";squealFilter.Q.value=6;
+        squeal=ctx.createGain();squeal.gain.value=0;skid.connect(squealFilter).connect(squeal).connect(bus);skid.start();
         for(const [name,data] of Object.entries(RACE_AUDIO)){
           const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
           ctx.decodeAudioData(bytes.buffer).then(buf=>{samples.set(name,buf);if(name==="music")musicBuffer=buf;}).catch(()=>{});
@@ -59,6 +64,8 @@
       engine.frequency.setTargetAtTime(36+c.speed*2.7+(c.boost?30:0),t,.08);
       filter.frequency.setTargetAtTime(110+c.speed*11,t,.13);
       engineGain.gain.setTargetAtTime(active?.06+c.speed*.0014:0,t,.1);
+      squealFilter.frequency.setTargetAtTime(620+c.speed*19+Math.abs(c.steer)*260,t,.07);
+      squeal.gain.setTargetAtTime(active&&c.drift&&!c.air?.11+c.speed*.003:0,t,.095);
       if(active && musicBuffer && !music){
         music=ctx.createBufferSource();music.buffer=musicBuffer;music.loop=true;
         const g=ctx.createGain();g.gain.value=.13;music.connect(g).connect(bus);music.start();
@@ -73,7 +80,7 @@
   })();
   const SVG="http://www.w3.org/2000/svg";
   function svg(tag,attrs){const node=document.createElementNS(SVG,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);return node;}
-  function project(p){return [155+p.x*.77,162-p.z*.6];}
+  function project(p){return [153+p.x*.72,162-p.z*.59];}
   const loop=Array.from({length:140},(_,i)=>project(R.sample(i*R.LENGTH/140)));
   const path="M"+loop.map(p=>p.map(n=>n.toFixed(1)).join(",")).join("L")+"Z";
   el.map.append(svg("path",{d:path,class:"outline"}),svg("path",{d:path,class:"route"}));
@@ -109,7 +116,7 @@
   function begin(){
     if(!ready)return;
     sound.unlock();sound.tone(830);
-    race=R.create(pick);virtual.clear();itemPressed=false;callTime=0;announce="";display("intro");
+    race=R.create(pick);virtual.clear();itemPressed=false;finishAt=Infinity;callTime=0;announce="";display("intro");
   }
   function enterRace(){
     if(mode!=="intro")return;
@@ -133,8 +140,9 @@
     el.leaderboard.replaceChildren(...race.cars.slice().sort((a,b)=>a.place-b.place).map(car=>{
       const row=document.createElement("li"),position=document.createElement("b"),name=document.createElement("span"),time=document.createElement("time");
       row.style.setProperty("--kart",R.CREW[car.skin].color);row.classList.toggle("you",car.id===0);
-      position.textContent=String(car.place).padStart(2,"0");name.textContent=R.CREW[car.skin].name;time.textContent=car.finish===null?"—":stamp(car.finish);
-      row.append(position,name,time);return row;
+      position.textContent=String(car.place).padStart(2,"0");name.textContent=R.CREW[car.skin].name;time.textContent=stamp(car.finish);
+      const chip=document.createElement("i");chip.setAttribute("aria-hidden","true");
+      row.append(position,chip,name,time);return row;
     }));
     sound.play("go");display("results");
   }
@@ -147,13 +155,14 @@
       if(e.type==="count"){sound.tone(325+Math.max(0,2-e.value)*72);continue;}
       if(e.type==="go"){sound.tone(655,.32);sound.play("go",.36);continue;}
       if(e.type==="spark"){sound.tone(410+e.value*168,.08);continue;}
-      if(e.type==="finish"){announce="FINISH!";callTime=.85;sound.tone(830,.4);continue;}
+      if(e.type==="finish"){finishAt=modeTime;announce="FINISH!";callTime=1.35;sound.tone(830,.4);continue;}
       const message=e.type==="turbo"?["","MINI-TURBO","SUPER MINI-TURBO","ULTRA MINI-TURBO"][e.value]:
         e.type==="lap"?(e.value===R.LAPS?"FINAL LAP!":"LAP "+e.value):e.type==="use"?R.ITEMS[e.value].label:eventCalls[e.type];
       if(message){announce=message;callTime=e.type==="lap"?1.65:.95;}
       if(e.type==="coin")sound.play("coin",.32);
       if(e.type==="item")sound.play("item",.48);
-      if(e.type==="turbo"||e.type==="use")sound.play("boost",.53);
+      if(e.type==="turbo"||e.type==="use"&&e.value===2)sound.play("boost",.53);
+      else if(e.type==="use")sound.play("item",.62);
       if(e.type==="hit")sound.play("hit",.64);
       if(e.type==="hop"||e.type==="trick")sound.play("drift",.13);
     }
@@ -251,7 +260,11 @@
     if(mode==="intro"&&modeTime>=3.2)enterRace();
     if(mode==="race"){
       R.step(race,read(pad),dt);events();callTime=Math.max(0,callTime-dt);hud();
-      if(race.phase==="finish"&&race.clock-race.player.finish>1.18)finish();
+      if(race.player.finish!==null&&modeTime-finishAt>1.35){
+        for(let i=0;i<8&&race.phase!=="complete";i++)R.step(race,{},1/45);
+        if(race.phase==="complete")finish();
+        else {announce="FINAL TIMES";callTime=.3;}
+      }
     }
     sound.tick(race.player,mode==="race");
     track?.draw(race,mode,dt,now/1000,Math.min(1,modeTime/3.2),pick);

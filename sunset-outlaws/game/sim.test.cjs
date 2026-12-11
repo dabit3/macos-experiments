@@ -97,11 +97,47 @@ test("three ordered lap splits finish the race and preserve eight unique positio
   const s=R.create();
   go(s,3.01);
   assert.ok(s.cars.some(c=>c.id!==0&&c.s>s.player.s));
-  for(let i=0;i<7000&&s.phase!=="finish";i++) R.step(s,{go:true},.02);
-  assert.equal(s.phase,"finish");
+  for(let i=0;i<7000&&s.player.finish===null;i++) R.step(s,{go:true},.02);
+  assert.ok(s.player.finish!==null);
   assert.equal(s.player.lap,3);
   assert.equal(s.player.lapTimes.length,3);
   assert.ok(Math.abs(s.player.finish-s.player.lapTimes.reduce((a,b)=>a+b,0))<.001);
   assert.deepEqual(s.cars.map(c=>c.place).sort((a,b)=>a-b),[1,2,3,4,5,6,7,8]);
   assert.equal(R.create().player.finish,null);
+});
+
+test("results wait for every racer to physically cross the finish line", () => {
+  const s=R.create(4);
+  go(s,3.01);
+  s.player.s=R.LAPS*R.LENGTH-.1;
+  s.player.speed=28;
+  s.player.lap=R.LAPS;
+  R.step(s,{go:true},.02);
+  assert.equal(s.phase,"finish");
+  assert.ok(s.cars.slice(1).every(c=>c.finish===null));
+  for(let i=0;i<5000&&s.phase!=="complete";i++)R.step(s,{},.02);
+  assert.equal(s.phase,"complete");
+  const ordered=s.cars.slice().sort((a,b)=>a.place-b.place);
+  assert.ok(ordered.every((c,i)=>Number.isFinite(c.finish)&&c.s>=R.LAPS*R.LENGTH&&(!i||c.finish>ordered[i-1].finish)));
+  assert.ok(ordered.every(c=>Math.abs(c.finish-c.lapTimes.reduce((total,split)=>total+split,0))<.001));
+});
+
+test("a Star hits a lapped rival at the physically overlapping course position", () => {
+  const s=R.create();
+  s.phase="race";
+  const [player,rival]=s.cars;
+  player.s=R.LENGTH+65; rival.s=65; player.lane=rival.lane=0; player.shield=3;
+  R.step(s,{go:true},.02);
+  assert.ok(rival.spin>0);
+});
+
+test("tapping drift again mid-hop does not restart airtime", () => {
+  const s=R.create(),p=s.player;
+  s.phase="race";p.speed=22;
+  R.step(s,{go:true,drift:true},.02);
+  R.step(s,{go:true},.02);
+  const remaining=p.air;
+  R.step(s,{go:true,drift:true},.02);
+  assert.ok(p.air<remaining);
+  assert.ok(!s.events.some(e=>e.id===0&&e.type==="hop"));
 });

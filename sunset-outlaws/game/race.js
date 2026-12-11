@@ -4,8 +4,8 @@
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const mod = (x, n) => ((x % n) + n) % n;
   const mix = (a, b, t) => a + (b - a) * t;
-  const anchors = [[0,0],[0,85],[0,165],[-14,214],[-62,241],[-114,240],
-    [-155,217],[-168,166],[-157,113],[-163,71],[-142,27],[-94,3],[-40,-9]];
+  const anchors = [[0,0],[4,71],[-8,125],[14,177],[-10,226],[-62,251],[-114,240],
+    [-155,217],[-180,165],[-154,115],[-174,67],[-142,27],[-94,3],[-40,-9]];
   const points = [];
   for (let i = 0; i < anchors.length; i++) {
     const at = k => anchors[mod(i+k, anchors.length)];
@@ -74,7 +74,7 @@
   function emit(s, type, car, value=0) { s.events.push({type,id:car.id,value}); }
   function rank(s) {
     const done = s.finishers;
-    s.cars.slice().sort((a,b) => a.finish !== null && b.finish !== null ? done.indexOf(a.id)-done.indexOf(b.id) :
+    s.cars.slice().sort((a,b) => a.finish !== null && b.finish !== null ? a.finish-b.finish || done.indexOf(a.id)-done.indexOf(b.id) :
       a.finish !== null ? -1 : b.finish !== null ? 1 : b.s-a.s || a.id-b.id).forEach((c,i) => { c.place=i+1; });
   }
   function turbo(c, seconds, level) {
@@ -164,8 +164,10 @@
     if (!drive) return;
     const lap=Math.min(LAPS,Math.floor(Math.max(0,c.s)/LENGTH)+1);
     if (lap>c.lap || c.s>=LAPS*LENGTH) {
-      c.lapTimes.push(s.clock-c.lapTimes.reduce((a,b)=>a+b,0));
-      if (c.s>=LAPS*LENGTH) { c.finish=s.clock; s.finishers.push(c.id); emit(s,"finish",c); return; }
+      const line=LENGTH*(c.s>=LAPS*LENGTH?LAPS:lap-1);
+      const crossed=s.clock-dt*(1-clamp((line-prev)/(c.s-prev||1),0,1));
+      c.lapTimes.push(crossed-c.lapTimes.reduce((a,b)=>a+b,0));
+      if (c.s>=LAPS*LENGTH) { c.finish=crossed; s.finishers.push(c.id); emit(s,"finish",c); return; }
       c.lap=lap; emit(s,"lap",c,lap);
     }
     PADS.forEach((p,i)=>{
@@ -198,7 +200,7 @@
   function ai(s,c) {
     const lane = Math.sin(c.s*.031+c.id*1.7)*2.8 + Math.sin(c.id*2.4)*2.7;
     const curve = Math.sin(sample(c.s+13).heading-sample(c.s).heading);
-    const delta=s.player.s-c.s;
+    const delta=Math.min(s.player.s,LAPS*LENGTH)-c.s;
     return {go:true,steer:clamp((lane-c.lane)*.66+curve*.85,-1,1),
       drift:false,pace:29.2+c.id*.43+clamp(delta*.037,-5,5)-Math.abs(curve)*3,
       use:c.roll===0 && c.item!==null && s.clock%4 < .12};
@@ -206,6 +208,7 @@
   function step(s,input={},elapsed=1/60) {
     const dt=clamp(elapsed,0,.05);
     s.events.length=0;
+    if(s.phase==="complete")return;
     s.time+=dt;
     if (s.phase==="countdown") {
       const now=Math.max(0,Math.ceil(COUNTDOWN-s.time));
@@ -230,7 +233,7 @@
     }
     shots(s,dt);
     rank(s);
-    if (s.player.finish!==null) s.phase="finish";
+    if (s.player.finish!==null) s.phase=s.finishers.length===s.cars.length?"complete":"finish";
   }
   const api={TAU,WIDTH,LAPS,COUNTDOWN,LENGTH,CREW,ITEMS,BOXES,COINS,PADS,RAMPS,sample,create,step,tier,mod,clamp};
   if (typeof module==="object" && module.exports) module.exports=api;
