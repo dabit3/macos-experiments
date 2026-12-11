@@ -9,7 +9,13 @@ TRACE = """
 globalThis.breachTrace = () => {
   const m = mission;
   const hero = m.hero;
-  const target = m.nearest(hero, (e, d) => !e.control && d < 535 && m.clearLine(hero, e));
+  const target = m.nearest(hero, (e, d) => {
+    if (e.control || d >= 535 || !m.clearLine(hero, e)) return false;
+    for (let reach = 8; reach < d; reach += 6) {
+      if (m.blocked(hero.x + (e.x - hero.x) * reach / d, hero.y + (e.y - hero.y) * reach / d)) return false;
+    }
+    return true;
+  });
   const closer = m.nearest(hero, e => !e.control);
   const goal = m.stage === 1 ? {x: 1080, y: 480} : m.stage === 3 ? m.medbay : closer;
   const next = goal && (m.clearLine(hero, goal) ? goal : m.nextCorner(hero, goal));
