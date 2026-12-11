@@ -17,6 +17,7 @@ def data_url(path):
 def build():
     html = (GAME / "index.html").read_text()
     css = (GAME / "ui.css").read_text()
+    font_license = (ROOT / "assets" / "fonts" / "OFL.txt").read_text()
     styles = set(re.findall(r'url\("([^"]+)"\)', css))
     for path in sorted(styles):
         css = css.replace(path, data_url(GAME / path))
@@ -33,7 +34,7 @@ def build():
         source = (GAME / f"{name}.js").read_text()
         scripts.append(re.sub(r"^import .*?;\n|^export ", "", source, flags=re.M))
     content = "<script>globalThis.ELY_FILES=" + json.dumps(urls, separators=(",", ":")) + ";\n" + "\n".join(scripts) + "</script>"
-    return html.replace('<link rel="stylesheet" href="ui.css">', f"<style>{css}</style>").replace(
+    return html.replace('<link rel="stylesheet" href="ui.css">', f"<!--\n{font_license}\n-->\n<style>{css}</style>").replace(
         '<script type="module" src="main.js"></script>', content
     )
 
