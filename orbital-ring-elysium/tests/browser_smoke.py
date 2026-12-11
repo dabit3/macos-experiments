@@ -75,6 +75,7 @@ def desktop(browser, url, save, errors):
     print(f"WebGL renderer: {tier}", flush=True)
     quick_click(page)
     point_blank(page)
+    locomotion(page)
 
     def aim(unit, view):
         bounds = page.viewport_size
@@ -172,6 +173,7 @@ def desktop(browser, url, save, errors):
     page.wait_for_function("breachTrace().hero.x > 421", timeout=8000)
     page.keyboard.up("d")
     page.wait_for_function("breachTrace().outcome === 'lost'", timeout=45000)
+    page.locator("#result-title").wait_for(state="visible")
     assert page.locator("#result-title").inner_text() == "SIGNAL LOST"
     assert page.evaluate("Number(localStorage.getItem('orbital-ring-elysium.best'))") == best
     save(page, "loss")
@@ -212,6 +214,28 @@ def point_blank(page):
       return test.hero.hp;
     }""")
     assert hp == 86, f"Expected a point-blank turret hit: integrity={hp}"
+
+
+def locomotion(page):
+    page.evaluate("""async () => {
+      const { Mission } = await import('./mission.js');
+      const edge = Array(5).fill('wall');
+      const test = new Mission({tile: 64, tiles: [edge, ['wall', 'start', 'floor', 'floor', 'wall'], edge]});
+      test.stage = 4;
+      const h = test.hero;
+      const step = (x, y) => test.step(.02, {x, y, aim: null, actions: []});
+      const start = h.x;
+      step(1, 0);
+      if (h.x <= start || h.x >= start + 252 * .02) throw new Error('Movement snaps to full speed');
+      for (let i = 0; i < 80; i++) step(1, 0);
+      if (Math.abs(h.phase * 20 - (h.x - start)) > .01) throw new Error('Gait did not track ground travel');
+      const blockedPhase = h.phase;
+      step(1, 0);
+      if (h.phase !== blockedPhase || h.moving) throw new Error('Gait advanced against a wall');
+      const oldHeading = h.poseFacing;
+      step(-1, 0);
+      if (h.poseFacing === oldHeading || h.poseFacing === h.facing) throw new Error('Turn was not eased');
+    }""")
 
 
 def focused_shortcuts(page):

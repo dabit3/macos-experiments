@@ -100,6 +100,7 @@ try { best = Math.max(0, Number(localStorage.getItem(bestKey)) || 0); } catch {}
 const audio = new AudioBank();
 let mission, view, geometry, mapBase, assetsReady = false;
 let prev = performance.now(), freeze = 0, inkDrawn = false;
+const defeatHold = .44;
 let mapTime = -1;
 const pending = new Set();
 
@@ -143,6 +144,7 @@ function updateMap(m) {
 
 function start() {
   if (!assetsReady || !bindings.hidden || (mission && !mission.outcome)) return;
+  if (mission?.outcome === 'lost' && result.hidden) return;
   audio.unlock();
   controls.reset();
   pending.clear();
@@ -250,7 +252,14 @@ function loop(now) {
   const dt = Math.min(.075, frameTime);
   prev = now;
   const input = controls.poll(view?.view, mission?.hero);
-  if (!mission || mission.outcome) {
+  if (mission?.outcome === 'lost' && result.hidden) {
+    mission.hero.death += dt;
+    mission.elapsed += dt;
+    mission.shake = Math.max(0, mission.shake - dt);
+    view.frame(mission, false, frameTime);
+    view.draw(mission);
+    if (mission.hero.death >= defeatHold) end();
+  } else if (!mission || mission.outcome) {
     if (input.padStart) start();
   } else if (document.visibilityState === 'visible') {
     for (const action of input.actions) pending.add(action);
@@ -272,7 +281,7 @@ function loop(now) {
     view.draw(mission, input.aim);
     drawInk(mission);
     updateHud();
-    if (mission.outcome) end();
+    if (mission.outcome === 'won') end();
   }
   requestAnimationFrame(loop);
 }

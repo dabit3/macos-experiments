@@ -14,6 +14,7 @@ const unit = {
 export const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export const direction = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
+const turn = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 export class Mission {
   constructor(geometry, sound = () => {}) {
@@ -53,6 +54,22 @@ export class Mission {
   move(entity, dx, dy) {
     if (this.free(entity.x + dx, entity.y, entity.radius)) entity.x += dx;
     if (this.free(entity.x, entity.y + dy, entity.radius)) entity.y += dy;
+  }
+
+  locomote(entity, vx, vy, dt, frameDistance) {
+    const grip = 1 - Math.exp(-(vx || vy ? 22 : 34) * dt);
+    entity.vx = (entity.vx ?? 0) * (1 - grip) + vx * grip;
+    entity.vy = (entity.vy ?? 0) * (1 - grip) + vy * grip;
+    const {x, y} = entity;
+    this.move(entity, entity.vx * dt, entity.vy * dt);
+    const traveled = Math.hypot(entity.x - x, entity.y - y);
+    entity.moving = traveled > 12 * dt;
+    if (entity.moving) entity.phase += traveled / frameDistance;
+  }
+
+  turnPose(entity, dt, heading = entity.facing) {
+    const from = entity.poseFacing ?? entity.facing;
+    entity.poseFacing = from + turn(from, heading) * (1 - Math.exp(-24 * dt));
   }
 
   clearLine(a, b) {
@@ -128,7 +145,10 @@ export class Mission {
     this.hero.hit = .18;
     this.heat = .42;
     this.shake = Math.max(this.shake, .18);
-    if (this.hero.hp <= 0) this.outcome = 'lost';
+    if (this.hero.hp <= 0) {
+      this.hero.death = 0;
+      this.outcome = 'lost';
+    }
   }
 
   cast(index, assisted) {
@@ -142,7 +162,8 @@ export class Mission {
     const ability = abilities[index];
     let x = hero.x, y = hero.y, size = 145, ttl = .42, end;
     hero.cooldown[index] = ability.cooldown;
-    hero.attack = index === 1 ? .19 : .28;
+    hero.attack = hero.attackDuration = index === 1 ? .19 : .28;
+    hero.attackKind = index;
     if (index === 0) {
       x += dx * 30;
       y += dy * 30;
@@ -212,6 +233,7 @@ export class Mission {
     enemy.control = Math.max(0, enemy.control - dt);
     enemy.cooldown -= dt;
     enemy.moving = false;
+    let vx = 0, vy = 0;
     if (!target) return;
     const d = distance(enemy, target);
     if (d > 640) return;
@@ -229,16 +251,17 @@ export class Mission {
         }
       }
       const goal = visible ? target : enemy.corner;
-      const angle = direction(enemy, goal), speed = enemy.speed * dt;
-      this.move(enemy, Math.cos(angle) * speed, Math.sin(angle) * speed);
+      const angle = direction(enemy, goal);
+      vx = Math.cos(angle) * enemy.speed;
+      vy = Math.sin(angle) * enemy.speed;
       enemy.facing = angle;
-      enemy.phase += dt * 7;
-      enemy.moving = true;
     }
+    this.locomote(enemy, vx, vy, dt, enemy.type === 'warden' ? 12 : 15);
+    this.turnPose(enemy, dt);
     if (charging && enemy.cooldown > 0) enemy.warning = {target, x: target.x, y: target.y, charge: 1 - enemy.cooldown / windup};
     if (!visible || d > enemy.range || enemy.cooldown > 0) return;
     enemy.cooldown = enemy.interval;
-    enemy.attack = .23;
+    enemy.attack = enemy.attackDuration = .23;
     const color = enemy.control ? [.62, .35, 1] : [1, .25, .3];
     const angle = direction(enemy, target);
     const muzzle = Math.min(enemy.radius + 8, distance(enemy, target));
@@ -260,16 +283,17 @@ export class Mission {
     this.noticeTime = Math.max(0, this.noticeTime - dt);
     const hero = this.hero;
     const axis = Math.max(1, Math.hypot(controls.x, controls.y));
-    hero.moving = Math.hypot(controls.x, controls.y) > .1;
-    hero.phase += dt * (hero.moving ? 10 : 2);
-    this.move(hero, controls.x / axis * 252 * dt, controls.y / axis * 252 * dt);
+    this.locomote(hero, controls.x / axis * 252, controls.y / axis * 252, dt, 20);
     if (controls.aim) hero.facing = direction(hero, controls.aim);
-    else if (hero.moving) hero.facing = Math.atan2(controls.y, controls.x);
+    else if (Math.hypot(controls.x, controls.y) > .1) hero.facing = Math.atan2(controls.y, controls.x);
     hero.shield = Math.max(0, hero.shield - dt);
     hero.attack = Math.max(0, (hero.attack ?? 0) - dt);
     hero.hit = Math.max(0, (hero.hit ?? 0) - dt);
     hero.cooldown = hero.cooldown.map(c => Math.max(0, c - dt));
     for (const index of controls.actions) this.cast(index, !controls.aim);
+    const movingHeading = axis > 1 || Math.hypot(controls.x, controls.y) > .1 ?
+      Math.atan2(controls.y, controls.x) : Math.atan2(hero.vy, hero.vx);
+    this.turnPose(hero, dt, hero.moving && !hero.attack && !hero.hit ? movingHeading : hero.facing);
     for (const enemy of this.active()) this.enemyTurn(enemy, dt);
     for (const enemy of this.enemies) {
       if (enemy.knock) {

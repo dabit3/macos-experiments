@@ -97,7 +97,7 @@ The FIRST image is palette/material reference only. The SECOND is the structural
 
 
 def pose(path, actions):
-    cols, rows = (8, 4) if actions else (4, 4)
+    cols, rows = 8, 4
     cell = 128
     image = Image.new("RGB", (cols * cell, rows * cell), "#ff00ff")
     d = ImageDraw.Draw(image)
@@ -105,14 +105,16 @@ def pose(path, actions):
         for col in range(cols):
             direction = col // 2 if actions else col
             phase = col % 2 if actions else row
-            offset = ((21, 0), (0, 12), (-21, 0), (0, -12))[direction]
+            offset = (((21, 0), (0, 12), (-21, 0), (0, -12)) if actions else
+                      ((21, 0), (15, 9), (0, 12), (-15, 9), (-21, 0), (-15, -9), (0, -12), (15, -9)))[direction]
             x, y = col * cell + 64, row * cell + 59
-            stride = (11, 0, -11, 0)[phase] if not actions else 3 - phase * 5
+            stride = (20, 4, -20, -4)[phase] if not actions else 3 - phase * 5
             fallen = actions and row == 3
             fire = actions and row == 1 and phase == 1
             y += 25 * fallen
-            d.line((x - 8, y + 13, x - 13 + stride + 22 * fallen, y + 36 - 22 * fallen), "#4d5253", width=9)
-            d.line((x + 8, y + 13, x + 13 - stride + 17 * fallen, y + 36 - 22 * fallen), "#737f82", width=9)
+            step_x, step_y = (stride, 0) if actions else (offset[0] * stride / 21, offset[1] * stride / 15)
+            d.line((x - 8, y + 13, x - 13 + step_x + 22 * fallen, y + 36 + step_y - 22 * fallen), "#4d5253", width=9)
+            d.line((x + 8, y + 13, x + 13 - step_x + 17 * fallen, y + 36 - step_y - 22 * fallen), "#737f82", width=9)
             d.ellipse((x - 19, y - 12, x + 19, y + 20), fill="#788688")
             nx, ny = x + offset[0] * .35 - 18 * fallen, y - 15 + offset[1] * .35 + 14 * fallen
             d.ellipse((nx - 8, ny - 10, nx + 8, ny + 10), fill="#b1bfc1")
@@ -130,20 +132,20 @@ High-three-quarter commercial action game painterly style. Pure uniform magenta,
 """, (reference,), "4:1")
         sheets = []
         for actions in (False, True):
-            label = "actions" if actions else "run"
+            label = "actions" if actions else "stride8"
             guide = RAW / f"edition_{name}_{label}_pose.png"
             pose(guide, actions)
             structure = (
                 "Eight columns: east twice, south twice, west twice, north twice. Four rows: idle breathing; attack ready and fully extended; hit/stagger and recover; collapsing and fallen flat. Exactly two poses per direction per action."
                 if actions else
-                "Four columns: facing right (east), toward the camera (south), facing left (west), showing the back (north). Four rows: right foot forward, passing, left foot forward, passing. Exact four strong, clear alternating locomotion poses in every direction; hovering scouts tilt and hover-bob instead; fixed turrets turn on their bases."
+                "Eight columns, clockwise: east, southeast, south, southwest, west, northwest, north, northeast. Four rows: right heel contacts far ahead with left toe pushing back; right leg plants while the left swings through; left heel contacts far ahead with right toe pushing back; left leg plants while the right swings through. Exaggerate the silhouette changes in knee and arm articulation. Hovering scouts bank with thruster articulation instead; fixed turrets traverse with the base immobile."
             )
             sheet = render("edit", RAW / f"{design.stem}_{label}.png", f"""
 Paint this EXACT spritesheet grid centered on the exact positions in image three. Every cell holds the same whole isolated {desc}.
 {structure} Match the identity and colors in image two. Image one is the painterly style. Camera fixed high above at top-down three-quarter orthographic.
 Pure uniform #FF00FF chroma-key background in every cell, no added text, shadows on the background, no dividers, no panels, no mixed identities. Separate sprites with broad clear gutters.
-""", (reference, design, guide), "16:9" if actions else "1:1")
-            sheets.append((sheet, normal(sheet, "16:9" if actions else "1:1"), 8 if actions else 4))
+""", (reference, design, guide), "16:9")
+            sheets.append((sheet, normal(sheet, "16:9"), 8))
         return index, sheets
 
     size = 128

@@ -286,17 +286,37 @@ export class ArenaView {
         this.quad(e.x + side * width * .13, e.y + width * .07, width * .88, width * .29, [.012, .018, .03, .52], 3, side * .34);
       }
       if (e.hp) this.quad(e.x, e.y, width * .49, width * .39, [...color, .53], 2);
-      const facing = (Math.round(e.facing / (tau / 4)) + 4) % 4;
+      const heading = e.poseFacing ?? e.facing;
+      const gait = e.moving && !e.hit && !e.attack && !e.warning && e.hp;
+      const directions = gait ? 8 : 4, arc = tau / directions;
+      const sector = Math.round(heading / arc);
+      const facing = (sector % directions + directions) % directions;
       let animation = row * 8, frame = facing;
+      let lean = (heading - sector * arc) * .25;
+      let lift = 0, kick = 0;
       if (!e.hp) {
+        const fall = clamp(e.death / .42, 0, 1);
         animation += 7;
-        frame = facing * 2 + Number(e.death > .18);
+        frame = facing * 2 + Number(fall > .46);
+        lift = -4 * Math.sin(fall * Math.PI);
+        lean *= 1 - fall;
       } else if (e.hit || e.attack || e.warning || !e.moving) {
         animation += e.hit ? 6 : e.attack || e.warning ? 5 : 4;
-        frame = facing * 2 + (e.hit ? Number(e.hit < .09) : e.warning ? 0 : e.attack ? 1 : Math.floor(t * 2) % 2);
-      } else animation += Math.floor(e.phase) % 4;
-      this.sprite('actors', animation, frame, e.x, e.y - width * .22,
-        width, 0, e.hit ? [1.45, .9, .8, 1] : player ? [1.25, 1.19, 1.12, 1] : white);
+        const strike = e.attack ? 1 - e.attack / e.attackDuration : 0;
+        const punch = player && e.attackKind === 0;
+        frame = facing * 2 + (e.hit ? Number(e.hit < .09) : e.warning ? 0 :
+          e.attack ? Number(strike < .55 && (!punch || strike > .14)) : Math.floor(t * 2) % 2);
+        kick = e.hit ? -4 * e.hit / .18 : e.attack ?
+          (punch ? 9 * Math.sin(strike * Math.PI) : -7 * Math.pow(1 - strike, 3)) : 0;
+        if (e.warning) kick = -e.warning.charge * 3;
+      } else {
+        animation += Math.floor(e.phase) % 4;
+        lift = Math.sin(e.phase * Math.PI) * (e.type === 'scout' ? 2.8 : 1.2);
+      }
+      if (e.type === 'scout' && e.hp) lift += 4 + Math.sin(t * 8 + row) * 2.5;
+      this.sprite('actors', animation, frame, e.x + Math.cos(heading) * kick,
+        e.y - width * .22 - lift + Math.sin(heading) * kick * .55,
+        width, lean, e.hit ? [1.45, .9, .8, 1] : player ? [1.25, 1.19, 1.12, 1] : white);
       if (!player && e.hp) {
         const health = e.hp / e.maxHp;
         this.quad(e.x, e.y - width * .59, 31, 4, [.06, .04, .08, .83], 4);
