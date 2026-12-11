@@ -126,6 +126,12 @@ def desktop(browser, url, save, errors):
     save(page, "win")
     page.get_by_role("button", name="REDEPLOY").click()
     assert state()["hero"]["hp"] == 100
+    page.keyboard.down("w")
+    page.wait_for_function("breachTrace().hero.y < 367", timeout=8000)
+    page.keyboard.up("w")
+    page.keyboard.down("d")
+    page.wait_for_function("breachTrace().hero.x > 421", timeout=8000)
+    page.keyboard.up("d")
     page.wait_for_function("breachTrace().outcome === 'lost'", timeout=45000)
     assert page.locator("#result-title").inner_text() == "SIGNAL LOST."
     assert page.evaluate("Number(localStorage.getItem('orbital-ring-elysium.best'))") == best
