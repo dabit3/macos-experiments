@@ -110,7 +110,7 @@ p{color:#ead2c9;line-height:1.48;margin:0 0 23px}
   .radar canvas{width:105px;height:63px}
   #abilities{right:8px;gap:3px}
   .ability{min-width:0;display:block;padding:5px 5px 0;font-size:9px}
-  .ability span{display:none}.ability i{margin:4px -5px 0}
+  .ability span{display:none}.ability i{display:block;margin:4px -5px 0}
   #alert{top:68px;left:140px;right:9px;font-size:10px;text-align:right}
   #nearby{left:8px;right:8px}
 }
