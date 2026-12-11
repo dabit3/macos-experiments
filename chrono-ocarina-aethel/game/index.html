@@ -15,7 +15,7 @@
     </div>
     <figure class="cartography"><canvas id="minimap" width="144" height="90" aria-label="Temple map"></canvas><figcaption id="area"></figcaption></figure>
     <div class="dialog" id="dialog" hidden><strong id="voice"></strong><span id="notice" aria-live="polite"></span><i aria-hidden="true">▾</i></div>
-    <button id="read" aria-label="Read inscription" hidden>◆ Read</button>
+    <button id="read" class="menu-prompt" aria-label="Read inscription" hidden><i class="relic key" aria-hidden="true"></i>Read</button>
     <div id="boss" hidden><div>THE STONE WARDEN</div><progress max="8" value="8"></progress></div>
     <div class="loadout" aria-label="Abilities">
       <button data-action="sword" aria-label="Sword"><i class="relic sword"></i></button>
@@ -47,7 +47,7 @@
         <li><i class="control-mark" aria-hidden="true">◆</i><strong>Read</strong><span><kbd>E</kbd></span><span><i class="pad shoulder">Back</i></span></li>
         <li><i class="control-mark" aria-hidden="true">Ⅱ</i><strong>Pause</strong><span><kbd>Esc</kbd></span><span><i class="pad shoulder">Start</i></span></li>
       </ul>
-      <button id="resume" aria-label="Resume">◆ Resume ◆</button>
+      <button id="resume" class="menu-prompt"><i class="relic sun" aria-hidden="true"></i>Resume</button>
     </div>
   </section>
   <section id="ending" hidden>
@@ -60,14 +60,14 @@
       <div id="score-tally"><dt><i class="relic rupee"></i> Score</dt><dd><output id="run-score"></output></dd></div>
       <div><dt><i class="relic key"></i> Best</dt><dd><output id="run-best"></output></dd></div>
     </dl>
-    <button id="retry">◆ Try again ◆</button>
+    <button id="retry" class="menu-prompt"><i class="relic sun" aria-hidden="true"></i>Try again</button>
   </section>
   <section id="cover">
     <h1 class="sr-only">Chrono Ocarina: Ruins of Aethel</h1>
     <div class="hero-copy">
       <div id="headline" aria-hidden="true"></div>
       <div id="subtitle">RUINS OF AETHEL</div>
-      <button id="play">Press Start</button>
+      <button id="play" class="menu-prompt"><i class="relic sun" aria-hidden="true"></i>Press Start</button>
       <p id="best"></p>
     </div>
     <div class="chapter">I &nbsp; / &nbsp; THE FORGOTTEN TEMPLE</div>
