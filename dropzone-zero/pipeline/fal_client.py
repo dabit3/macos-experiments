@@ -102,6 +102,7 @@ def save_images(images, output):
         if not url.startswith("https://"):
             raise ValueError("Expected an HTTPS fal asset URL")
         raw = ROOT / "assets/raw" / f"{target.stem}.png"
+        raw.parent.mkdir(parents=True, exist_ok=True)
         with requests.get(url, timeout=60) as response:
             response.raise_for_status()
             raw.write_bytes(response.content)

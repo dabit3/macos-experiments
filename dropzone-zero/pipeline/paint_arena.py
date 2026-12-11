@@ -93,6 +93,7 @@ def paint_material(name):
     images = FalClient().edit(TILE_PROMPT + MATERIAL_PROMPTS[name], [str(STYLE)], "1:1")
     save_images(images, source)
     output = PROCESSED / f"{name}.png"
+    output.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(source) as image:
         finish(image, MATERIAL_SIZE, 0).save(output)
     print(f"{output}: {MATERIAL_SIZE}x{MATERIAL_SIZE} RGB", flush=True)
@@ -106,6 +107,7 @@ def paint_normal(name):
         size = albedo.width
         cut = size // 2 if name == "arena_floor" else 0
         output = NORMALS / f"{name}_normal.png"
+        output.parent.mkdir(parents=True, exist_ok=True)
         finish(normal, size, cut, normal=True).save(output)
     print(f"{output}: {size}x{size} RGB", flush=True)
 
@@ -123,6 +125,7 @@ def paint_chunk(plan, column, row, ready, reuse):
     span = plan.width // 2
     flat = plan.crop((column * span, row * span, (column + 1) * span, (row + 1) * span))
     flat = flat.resize((CHUNK_SIZE, CHUNK_SIZE), Image.Resampling.NEAREST)
+    source.parent.mkdir(parents=True, exist_ok=True)
     flat.save(RAW / f"{name}_plan.png")
     adjacent = {
         side: ready[position]
@@ -169,6 +172,7 @@ def paint_floor(reuse):
     for (column, row), paint in ready.items():
         atlas.paste(paint, (column * CHUNK_SIZE, row * CHUNK_SIZE))
     output = PROCESSED / "arena_floor.png"
+    output.parent.mkdir(parents=True, exist_ok=True)
     finish(atlas, size, CHUNK_SIZE).save(output)
     print(f"{output}: {size}x{size} RGB", flush=True)
 
