@@ -24,14 +24,25 @@
     uniform float emission;
     uniform bool terrain;
     uniform float clock;
+    uniform vec3 shock;
     in vec2 uv;
     in vec2 world;
     out vec4 outputColor;
     void main(){
-      vec4 a=texture(paint,uv);
+      vec2 coords=uv;
+      if(terrain){
+        vec2 d=(world-shock.xy)*vec2(1.,2.);
+        float r=length(d), band=r-shock.z*135.;
+        if(shock.z<1. && abs(band)<21.){
+          float wave=sin(band*.29)*(1.-abs(band)/21.)*(1.-shock.z);
+          coords+=d/max(r,1.)*wave*.009;
+        }
+        coords=1.-abs(mod(coords,2.)-1.);
+      }
+      vec4 a=texture(paint,coords);
       if(a.a<.035) discard;
-      vec3 n=normalize(texture(normals,uv).rgb*2.-1.+vec3(0.,0.,.0001));
-      vec3 diffuse=vec3(.73,.81,.87);
+      vec3 n=normalize(texture(normals,coords).rgb*2.-1.+vec3(0.,0.,.0001));
+      vec3 diffuse=terrain?vec3(.88,.89,.94):vec3(.73,.81,.87);
       vec3 glow=vec3(0.);
       vec3 shafts=vec3(0.);
       for(int i=0;i<lightCount;i++){
@@ -55,14 +66,14 @@
       if(terrain){
         vec2 px=1./vec2(textureSize(paint,0));
         float wet=(1.-smoothstep(.035,.19,abs(n.x)+abs(n.y)))*smoothstep(.07,.25,a.b);
-        wet*=smoothstep(-.025,.11,a.b-a.r);
         float ripple=sin(world.y*.29+clock*7.+sin(world.x*.15))*wet;
-        vec3 reflection=texture(paint,uv+px*vec2(ripple*3.,-4.)).rgb;
-        c=mix(c,reflection*diffuse,wet*.11)+shafts;
+        vec3 reflection=texture(paint,coords+px*vec2(ripple*4.,-5.)).rgb;
+        c=mix(c,reflection*diffuse,wet*.15)+shafts;
         vec2 o=px*vec2(5.,4.);
-        vec3 neighbors=texture(paint,uv+o).rgb+texture(paint,uv-o).rgb+
-          texture(paint,uv+vec2(o.x,-o.y)).rgb+texture(paint,uv+vec2(-o.x,o.y)).rgb;
+        vec3 neighbors=texture(paint,coords+o).rgb+texture(paint,coords-o).rgb+
+          texture(paint,coords+vec2(o.x,-o.y)).rgb+texture(paint,coords+vec2(-o.x,o.y)).rgb;
         c+=max(neighbors*.25-.42,0.)*.27;
+        c=mix(vec3(dot(c,vec3(.22,.67,.11))),c,1.19);
       }
       outputColor=vec4(c,a.a);
     }`;
@@ -96,10 +107,12 @@
     document.head.append(script);
   });
   const neon = [
-    { x: 29, y: 84, text: "NIGHT", tag: "MARKET / 09", color: "#7df5fa", rgb: [.18, .8, .9] },
-    { x: 63, y: 24, text: "VOID", tag: "TRANSIT SYS.", color: "#ffbc76", rgb: [1, .48, .14] },
-    { x: 89, y: 78, text: "RR-09", tag: "TRANSIT HUB", color: "#79f2e3", rgb: [.12, .85, .67] }
+    { x: 28, y: 58, reach: 310, rgb: [.08, .78, 1] },
+    { x: 45, y: 49, reach: 340, rgb: [1, .52, .09] },
+    { x: 56, y: 24, reach: 285, rgb: [.95, .09, .62] },
+    { x: 88, y: 86, reach: 335, rgb: [.08, .91, .75] }
   ];
+  const body = { detective: [47, 47], stalker: [48, 58], gunner: [55, 59], warden: [81, 72] };
   const rainy = Array.from({ length: 180 }, (_, i) => ({ x: (i * .618034) % 1, y: (i * .414214) % 1,
     speed: 425 + i % 7 * 40, length: 8 + i % 13, layer: i % 3 }));
 
@@ -116,7 +129,7 @@
       this.software = /swiftshader|llvmpipe|software rasterizer/i.test(driver);
       const shader = program(gl);
       gl.useProgram(shader);
-      this.uniforms = Object.fromEntries(["rect", "frame", "camera", "viewport", "lights[0]", "colors[0]", "lightCount", "emission", "paint", "normals", "terrain", "clock"]
+      this.uniforms = Object.fromEntries(["rect", "frame", "camera", "viewport", "lights[0]", "colors[0]", "lightCount", "emission", "paint", "normals", "terrain", "clock", "shock"]
         .map(name => [name, gl.getUniformLocation(shader, name)]));
       const buffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -178,15 +191,16 @@
 
     follow(player, snap, shake, time) {
       const w = this.width, h = this.height, c = this.camera;
-      const z = clamp(Math.max(w / 1320, h / 810), .78, 1.4);
+      const z = clamp(h / 370, w < 600 ? 1.25 : 1.42, w < 600 ? 1.62 : 2.45);
       const [px, py] = project(player.x, player.y);
       const [fx, fy] = player.facing;
-      const lead = player.moving ? 22 : 6;
+      const lead = (player.moving ? 28 : 6) * z;
       const x = w * .5 - px * z - (fx - fy) * lead;
-      const framing = .55 + .13 * clamp((player.x + player.y - 139) / 29, 0, 1);
-      const y = h * framing - py * z - (fx + fy) * lead * .6;
-      c.x += (x - c.x) * (snap ? 1 : .14);
-      c.y += (y - c.y) * (snap ? 1 : .14);
+      const y = h * .58 - py * z - (fx + fy) * lead * .55;
+      const blend = snap ? 1 : 1 - Math.exp(-10 * clamp(time - (c.time ?? time), 0, .1));
+      c.x += (x - c.x) * blend;
+      c.y += (y - c.y) * blend;
+      c.time = time;
       c.zoom = z;
       c.shakeX = Math.round(Math.sin(time * 111) * shake);
       c.shakeY = Math.round(Math.cos(time * 96) * shake * .55);
@@ -201,6 +215,13 @@
     aim(x, y) {
       const c = this.camera;
       return unproject((x - c.x - c.shakeX) / c.zoom, (y - c.y - c.shakeY) / c.zoom);
+    }
+
+    actorAt(actor, x, y) {
+      const [sx, sy] = this.screen(actor.x, actor.y);
+      const [w, h] = body[actor.type];
+      const z = this.camera.zoom;
+      return Math.abs(sx - x) < w * .32 * z && y > sy - h * .67 * z && y < sy + 10;
     }
 
     draw(id, x, y, w, h, emission = 0, cell = 0, row = 0, cols = 1, rows = 1) {
@@ -232,11 +253,11 @@
 
     lighting(mission, time) {
       const p = mission.player;
-      const emitters = neon.map(({ x, y, rgb }, i) => [x, y, 220, 1.1 + .19 * Math.sin(time * 3 + i * 1.6), rgb]);
-      emitters.push([p.x, p.y, 155, 1, [.2, .64, .89]]);
-      for (const e of [...mission.effects].reverse().slice(0, 4)) {
+      const emitters = neon.map(({ x, y, reach, rgb }, i) => [x, y, reach, 1.25 + .13 * Math.sin(time * 3 + i * 1.6), rgb]);
+      emitters.push([p.x, p.y, 136, .85, [.2, .64, .89]]);
+      for (const e of mission.effects.filter(e => e.id !== "splash").slice(-3)) {
         const rgb = e.color.match(/[0-9a-f]{2}/gi).map(hex => parseInt(hex, 16) / 255);
-        emitters.push([e.x, e.y, e.id === "scanner" ? 230 : 115, 1.5 * (1 - e.age / e.ttl), rgb]);
+        emitters.push([e.x, e.y, e.id === "scanner" ? 160 : 86, .85 * (1 - e.age / e.ttl), rgb]);
       }
       const locations = new Float32Array(32), colors = new Float32Array(24);
       for (const [i, [x, y, reach, strength, rgb]] of emitters.entries()) {
@@ -248,13 +269,15 @@
       this.gl.uniform1i(this.uniforms.lightCount, emitters.length);
     }
 
-    render(m, time, snap) {
+    render(m, time, snap, touch) {
       this.resize();
       this.follow(m.player, snap, m.shake || 0, time);
       const { gl, ctx, width: w, height: h, camera: c } = this;
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform2f(this.uniforms.viewport, w, h);
       gl.uniform1f(this.uniforms.clock, time);
+      const shock = m.effects.find(e => e.id === "dash");
+      gl.uniform3f(this.uniforms.shock, ...(shock ? [...project(shock.x, shock.y), shock.age / shock.ttl] : [0, 0, 1]));
       gl.uniform3f(this.uniforms.camera, c.x + c.shakeX, c.y + c.shakeY, c.zoom);
       this.lighting(m, time);
       this.drawMarket();
@@ -262,33 +285,27 @@
         .sort((a, b) => (a.x + a.y) - (b.x + b.y));
       for (const a of actors) {
         const [x, y] = project(a.x, a.y);
-        const size = a.type === "warden" ? 99 : 78;
+        const [aw, ah] = body[a.type];
         const col = a.gone ? 7 : a.flash > 0 ? 6 : a.telegraph ? 4 : a.action > 0 ? (a.action > .13 ? 5 : 4)
           : a.moving ? 2 + Math.floor(m.time * 10) % 2 : Math.floor(m.time * 2) % 2;
         if (a.dashing) for (let i = 3; i > 0; i--) {
           const [u, v] = project(a.x - a.dashDirection[0] * i * 1.5, a.y - a.dashDirection[1] * i * 1.5);
-          this.draw(a.type, u - size * .45, v - size + 4, size * .9, size, -.34 + (3 - i) * .14,
+          this.draw(a.type, u - aw * .45, v - ah + 4, aw * .9, ah, -.34 + (3 - i) * .14,
             col, a.direction, ...ATLASES.character);
         }
-        this.draw(a.type, x - size * .5, y - size + 4, size, size,
-          a.flash > 0 ? .85 : a.type === "detective" ? .32 : .12, col, a.direction, ...ATLASES.character);
+        this.draw(a.type, x - aw * .5, y - ah + 4, aw, ah,
+          a.flash > 0 ? .35 : a.type === "detective" ? .34 : .24, col, a.direction, ...ATLASES.character);
       }
       for (const e of m.effects) {
-        if (!this.sheets[e.id]) continue;
+        if (!this.sheets[e.id] || ["scanner", "dash", "impact", "death"].includes(e.id)) continue;
         const [x, y] = project(e.x, e.y);
         const frame = Math.min(3, Math.floor(4 * e.age / e.ttl));
-        const size = { scanner: 94, blaster: 52, dash: 88, patch: 63, splash: 25, impact: 42, death: 81 }[e.id];
+        const size = { blaster: 33, patch: 42, splash: 18 }[e.id];
         this.draw(e.id, x - size / 2, y - size * .64 - (e.id === "blaster" ? 28 : 0), size, size,
-          .65, frame % 2, Math.floor(frame / 2), ...ATLASES.gadget);
-      }
-      for (const bolt of m.bolts) {
-        const [x, y] = project(bolt.x, bolt.y);
-        const frame = Math.min(3, Math.floor(4 * bolt.age / bolt.ttl));
-        this.draw("bolt", x - 9, y - (bolt.friendly ? 39 : 29), 18, 15, .68,
-          frame % 2, Math.floor(frame / 2), ...ATLASES.gadget);
+          .32, frame % 2, Math.floor(frame / 2), ...ATLASES.gadget);
       }
       ctx.clearRect(0, 0, w, h);
-      this.markers(m, time);
+      this.markers(m, time, touch);
       this.atmosphere(time);
     }
 
@@ -302,25 +319,9 @@
       ctx.globalAlpha = 1;
     }
 
-    markers(m, time) {
+    markers(m, time, touch) {
       const ctx = this.ctx, z = this.camera.zoom, player = m.player;
       ctx.lineWidth = 1.4;
-      for (const { x, y, text, tag, color } of neon) {
-        const [sx, sy] = this.screen(x, y, 50);
-        const frame = 84 * z;
-        ctx.save();
-        ctx.translate(sx, sy);
-        ctx.transform(1, -.14, .12, 1, 0, 0);
-        ctx.globalAlpha = .76 + .17 * Math.sin(time * 2 + x);
-        ctx.fillStyle = "#0a242cf0";
-        ctx.strokeStyle = color;
-        ctx.fillRect(-3, -26 * z, frame, 32 * z);
-        ctx.strokeRect(-3, -26 * z, frame, 32 * z);
-        ctx.fillStyle = color;
-        RainPixel.draw(ctx, text, 4, -19 * z, 2, color);
-        RainPixel.draw(ctx, tag, 4, -2 * z, 1, color);
-        ctx.restore();
-      }
       for (const clue of m.evidence) {
         if (clue.logged) continue;
         const [x, y] = this.screen(clue.x, clue.y);
@@ -338,9 +339,11 @@
         ctx.fillStyle = "#ffd37e";
         ctx.fillRect(-3, -3, 6, 6);
         ctx.restore();
-        if (distance(player, clue) < 16) {
-          ctx.fillStyle = "#ffe2aa";
-          RainPixel.draw(ctx, "BASELINE / 0" + (clue.index + 1), x + 9, sy - 4, 1, "#ffe2aa");
+        if (distance(player, clue) < 13) {
+          const label = touch ? "TAP SCAN" : "[Q] SCAN", ww = RainPixel.width(label, 1);
+          ctx.fillStyle = "#101a25";
+          ctx.fillRect(Math.round(x + 7), Math.round(sy - 9), ww + 10, 16);
+          RainPixel.draw(ctx, label, x + 12, sy - 5, 1, "#ffe2aa");
         }
       }
       if (m.phase === "extract") {
@@ -354,35 +357,60 @@
         if (e.telegraph) {
           const [u, v] = this.screen(e.x, e.y);
           this.ellipse(u, v, 20 * z, e.spec.color, .85);
-          RainPixel.draw(ctx, "!", u - 5, v - 78 * z, 2, e.spec.color);
+          RainPixel.draw(ctx, "!", u - 5, v - body[e.type][1] * .85 * z - 23, 2, e.spec.color);
         }
-        const [x, y] = this.screen(e.x, e.y, e.type === "warden" ? 96 : 75);
-        ctx.fillStyle = "#161c26";
-        ctx.fillRect(x - 11, y, 22, 3);
-        ctx.fillStyle = e.stun > .4 ? "#b8d9ff" : e.spec.color;
-        ctx.fillRect(x - 11, y, 22 * e.health / e.spec.health, 3);
+        const [x, y] = this.screen(e.x, e.y, body[e.type][1] * .85);
+        for (let i = 0; i < e.spec.health; i++) {
+          const u = Math.round(x - e.spec.health * 3.5 + i * 7), v = Math.round(y - 8);
+          ctx.fillStyle = "#101823";
+          ctx.fillRect(u, v, 7, 6);
+          ctx.fillStyle = i < e.health ? e.spec.color : "#394553";
+          ctx.fillRect(u + 1, v + 1, 5, 3);
+        }
       }
       for (const bolt of m.bolts) {
-        const lift = bolt.friendly ? 31 : 21;
+        const lift = 21;
         const [x, y] = this.screen(bolt.x, bolt.y, lift);
-        const [tx, ty] = this.screen(bolt.x - bolt.vx * .036, bolt.y - bolt.vy * .036, lift);
+        const [tx, ty] = this.screen(bolt.x - bolt.vx * (bolt.friendly ? .025 : .065), bolt.y - bolt.vy * (bolt.friendly ? .025 : .065), lift);
+        const span = Math.hypot(x - tx, y - ty) || 1, ux = (x - tx) / span, uy = (y - ty) / span;
         ctx.beginPath();
         ctx.moveTo(tx, ty);
         ctx.lineTo(x, y);
         ctx.strokeStyle = bolt.color + "4d";
-        ctx.lineWidth = bolt.friendly ? 6 : 4;
+        ctx.lineWidth = bolt.friendly ? 10 : 9;
         ctx.stroke();
-        ctx.strokeStyle = bolt.color;
-        ctx.lineWidth = bolt.friendly ? 3 : 2;
-        ctx.stroke();
+        ctx.fillStyle = bolt.color;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(x - uy * 3, y + ux * 3);
+        ctx.lineTo(x + ux * 6, y + uy * 6);
+        ctx.lineTo(x + uy * 3, y - ux * 3);
+        ctx.fill();
+        ctx.fillStyle = "#fff7dd";
+        ctx.fillRect(Math.round(x) - 2, Math.round(y) - 1, 4, 3);
       }
       for (const e of m.effects) {
-        if (e.id === "splash" || e.id === "death") continue;
         const t = e.age / e.ttl;
-        const [x, y] = this.screen(e.x, e.y, e.id === "impact" ? 30 : 0);
-        const r = (e.id === "scanner" ? 133 : e.id === "dash" ? 68 : 26) * t + 4;
-        this.ellipse(x, y, r * z, e.color, (1 - t) * .92);
-        if (e.id === "scanner" || e.id === "dash") this.ellipse(x, y, r * z * .75, e.color, (1 - t) * .46);
+        if (e.id === "scanner" || e.id === "dash") {
+          const [x, y] = this.screen(e.x, e.y);
+          const r = 6 + 135 * t, fade = 1 - t;
+          ctx.lineWidth = (e.id === "dash" ? 10 : 6) * fade;
+          this.ellipse(x, y, r * z, e.color, fade * .26);
+          ctx.lineWidth = 2;
+          this.ellipse(x, y, r * z, e.id === "dash" ? "#e3cafe" : "#9dfff4", fade);
+          this.ellipse(x, y, r * z * .82, e.color, fade * .55);
+        }
+        if (e.id === "impact" || e.id === "death") {
+          const [x, y] = this.screen(e.x, e.y, 24);
+          ctx.globalAlpha = 1 - t;
+          for (let i = 0; i < (e.id === "impact" ? 10 : 16); i++) {
+            const angle = i * 2.4 + e.x, travel = (15 + i * 2.3) * t * z;
+            const u = x + Math.cos(angle) * travel, v = y + Math.sin(angle) * travel * .75 + t * t * z * 9;
+            ctx.fillStyle = i % 3 === 0 ? "#ffe5ad" : e.color;
+            ctx.fillRect(Math.round(u), Math.round(v), i % 3 + 2, i % 2 + 2);
+          }
+          ctx.globalAlpha = 1;
+        }
       }
     }
 

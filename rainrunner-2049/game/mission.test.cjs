@@ -176,3 +176,23 @@ test("blaster impacts recoil, freeze briefly, and leave a fallen sprite on death
   assert.equal(m.fallen[0].gone, true);
   assert.equal(m.effects.at(-1).id, "death");
 });
+
+test("the results accuracy counts successful blaster shots, not EMP damage or cooldown inputs", () => {
+  const m = new Mission(sector);
+  m.ambush();
+  const target = m.enemies.find(e => e.type === "warden");
+  Object.assign(m.player, { x: 21, y: 23 });
+  Object.assign(target, { x: 24, y: 23 });
+  m.enemies = [target];
+  m.activate("dash");
+  m.activate("blaster", target);
+  m.activate("blaster", target);
+  run(m, 1 / 60);
+  assert.deepEqual([m.shots, m.hits], [1, 1]);
+  run(m, .3);
+  m.activate("blaster", { x: 12, y: 23 });
+  run(m, 1);
+  assert.deepEqual([m.shots, m.hits], [2, 1]);
+  const fresh = new Mission(sector);
+  assert.deepEqual([fresh.shots, fresh.hits], [0, 0]);
+});

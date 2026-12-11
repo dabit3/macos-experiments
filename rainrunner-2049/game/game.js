@@ -8,7 +8,7 @@
   const stick = { id: null, x: 0, y: 0, cx: 0, cy: 0 };
   const pointer = { active: false, x: 0, y: 0 };
   let renderer, mission, transmission, error, paused = false, selected = false;
-  let muted = false, audio, gain, samples = {}, snap = true, last = 0, clock = 0;
+  let muted = false, audio, gain, samples = {}, snap = true, last = 0, clock = 0, resultAt;
   let touch = matchMedia("(pointer: coarse)").matches;
 
   async function wakeAudio() {
@@ -71,6 +71,7 @@
       "WASD to move. Press Q near an amber signal to scan.", start: 0 };
     resetInput();
     paused = selected = false;
+    resultAt = undefined;
     snap = true;
   }
 
@@ -177,12 +178,8 @@
     let aim;
     if (acts.has("blaster")) {
       if (pointer.active) {
-        aim = mission.enemies.find(enemy => {
-          const [sx, sy] = renderer.screen(enemy.x, enemy.y);
-          const size = enemy.type === "warden" ? 99 : 78;
-          return Math.abs(sx - pointer.x) < 24 * renderer.camera.zoom
-            && pointer.y > sy - size * renderer.camera.zoom && pointer.y < sy + 10;
-        }) || renderer.aim(pointer.x, pointer.y);
+        aim = mission.enemies.find(enemy => renderer.actorAt(enemy, pointer.x, pointer.y)) ||
+          renderer.aim(pointer.x, pointer.y);
       } else {
         aim = [...mission.enemies].sort((a, b) => distance(mission.player, a) - distance(mission.player, b))
           .find(enemy => mission.clearPath(mission.player, enemy));
@@ -205,12 +202,22 @@
           if (e.text) transmission = { text: e.text, start: mission.time };
         }
       }
-      renderer.render(mission, clock, snap);
+      const outcome = mission.phase === "won" || mission.phase === "lost";
+      if (outcome) {
+        resultAt ??= clock;
+        for (const effect of mission.effects) effect.age += dt * .17;
+        mission.effects = mission.effects.filter(effect => effect.age < effect.ttl);
+        mission.shake = Math.max(0, mission.shake - dt * 4);
+      }
+      const elapsed = outcome ? clock - resultAt : 0;
+      renderer.render(mission, outcome ? resultAt + Math.min(2.5, elapsed) * .15 : clock, snap, touch);
       snap = false;
       hud.begin(renderer.width, renderer.height);
-      const banner = paused ? "paused" : ["won", "lost"].includes(mission.phase) ? mission.phase : null;
-      hud.game(mission, clock, banner ? null : transmission, touch, stick);
-      if (banner) hud.banner(banner, mission, selected);
+      if (outcome) hud.result(mission.phase, mission, elapsed);
+      else {
+        hud.game(mission, clock, paused ? null : transmission, touch, stick);
+        if (paused) hud.pause(selected);
+      }
     } else {
       if (renderer) renderer.resize();
       else {

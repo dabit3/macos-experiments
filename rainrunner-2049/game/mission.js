@@ -43,6 +43,8 @@
       this.time = 0;
       this.found = 0;
       this.down = 0;
+      this.shots = 0;
+      this.hits = 0;
       this.shake = 0;
       this.hitStop = 0;
     }
@@ -119,6 +121,7 @@
       this.events.push({ sound: id });
       p.action = .19;
       if (id === "blaster") {
+        this.shots++;
         this.shake = Math.max(this.shake, 2.1);
         const [dx, dy] = aim ? unit(aim.x - p.x, aim.y - p.y) : p.facing;
         if (dx || dy) p.facing = [dx, dy];
@@ -283,6 +286,7 @@
       if (bolt.friendly) {
         const hit = this.enemies.find(e => !e.gone && distance(e, bolt) < (e.type === "warden" ? 2.9 : 2.35));
         if (hit) {
+          this.hits++;
           hit.health -= bolt.damage;
           hit.stun = Math.max(hit.stun, .17);
           hit.flash = .14;

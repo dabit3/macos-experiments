@@ -22,7 +22,7 @@
     }
 
     async load() {
-      await Promise.all(["title", "logo", "portrait", "frame", "market"].map(id => new Promise((resolve, reject) => {
+      await Promise.all(["title", "logo", "portrait", "frame", "market", "victory", "defeat"].map(id => new Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => { this.art[id] = img; resolve(); };
         img.onerror = reject;
@@ -155,25 +155,29 @@
     }
 
     game(m, clock, transmission, touch, stick) {
-      const { ctx: c, w, h } = this, compact = w < 660, thin = h < 495, base = h - (thin ? 65 : 99);
+      const { ctx: c, w, h } = this, compact = w < 660, thin = h < 495, base = h - (thin ? 66 : compact ? 106 : 118);
       const [heading, detail] = objectives[m.phase] || objectives.extract;
       this.text(heading, 17, 16, compact ? 1 : 2, m.phase === "ambush" ? "#ff897e" : colors.gold);
       this.text(m.phase === "ambush" ? `${m.enemies.length} HOSTILES  /  ${detail}` : detail, 17, compact ? 32 : 39, 1, colors.paper);
       for (let j = 0; j < m.evidence.length; j++) {
         this.marker(22 + 14 * j, compact ? 52 : 61, m.evidence[j].logged ? colors.gold : colors.muted, m.evidence[j].logged);
       }
-      const mw = compact ? 75 : 138, mh = compact ? 54 : 97;
+      const mw = compact ? 82 : 152, mh = compact ? 60 : 105;
       this.map(m, w - mw - 12, compact ? 61 : h - mh - 12, mw, mh);
-      const sw = compact || thin ? 42 : 49, plate = compact ? 38 : 64, jump = sw + 3;
+      const sw = compact || thin ? 45 : 56, plate = compact ? 44 : 72, jump = sw + 3;
       const total = plate + jump * slots.length + 19, x = Math.floor((w - total) / 2), barX = x + plate + 9;
       this.frame(x, base, total, h - base - 10);
       this.frame(x + 4, base + 4, plate, h - base - 18, "#111a24");
       const portraitSize = Math.min(plate - 4, h - base - 22);
       if (this.art.portrait) c.drawImage(this.art.portrait, x + 6, base + 6, portraitSize, portraitSize);
-      if (!thin) this.text("RR-04", x + 4 + plate / 2, base + (compact ? 51 : 73), 1, colors.gold, "center");
+      if (!thin) {
+        const codeX = x + 4 + plate / 2;
+        this.text("RR-04", codeX, base + (compact ? 51 : 79), 1, colors.gold, "center");
+        this.text("CASE 09", codeX, base + (compact ? 62 : 91), 1, colors.cyan, "center");
+      }
       const sy = base + 4;
       slots.forEach(([id, key, color, glyph], i) => {
-        const bx = barX + i * jump, height = thin ? 31 : 44, pct = m.cooldowns[id] / cooldowns[id];
+        const bx = barX + i * jump, height = thin ? 31 : 47, pct = m.cooldowns[id] / cooldowns[id];
         this.frame(bx, sy, sw, height, "#202833");
         c.fillStyle = id === "patch" && !m.player.patches ? colors.muted : color;
         (glyph.match(/../g) || []).forEach((line, j) => {
@@ -192,8 +196,16 @@
         this.text(`INTEGRITY ${m.player.health}`, barX, base + 73, 1, colors.paper);
         this.text("EMP CHARGE", barX + jump * 4 - 3, base + 73, 1, colors.cyan, "right");
       }
+      if (!thin) {
+        this.text("BOLT HEAT", barX, base + 87, 1, colors.gold);
+        const heat = Math.ceil(8 * m.cooldowns.blaster / cooldowns.blaster);
+        for (let i = 0; i < 8; i++) {
+          c.fillStyle = i < heat ? (i < 5 ? "#edb165" : "#f47a6a") : "#344250";
+          c.fillRect(barX + 59 + i * 8, base + 88, 6, 4);
+        }
+      }
       if (transmission && m.time - transmission.start < 5.6) {
-        const yy = thin ? 67 : 81, xx = 13, tw = Math.min(w - (compact ? 101 : 30), 490);
+        const yy = thin ? 67 : 81, xx = 13, tw = Math.min(w - (compact ? 108 : 30), 490);
         const lines = this.wrap(transmission.text.toUpperCase(), Math.floor((tw - 53) / 6));
         this.frame(xx, yy, tw, 32 + lines.length * 10, "#111c27f5");
         if (this.art.portrait) c.drawImage(this.art.portrait, xx + 5, yy + 6, 27, 27);
@@ -223,20 +235,65 @@
       return lines;
     }
 
-    banner(state, m, selected) {
+    pause(selected) {
       const { ctx: c, w, h } = this, mid = w / 2, y = Math.floor(h * .42), small = w < 500;
-      const tint = state === "lost" ? "#ff8880" : state === "won" ? "#ffe19a" : "#9bf6ee";
-      const headline = state === "won" ? "CASE CLOSED" : state === "lost" ? "SIGNAL LOST" : "SIGNAL HELD";
+      const tint = "#9bf6ee";
       this.hit = [];
       c.fillStyle = "#050c14bb"; c.fillRect(0, 0, w, h);
       c.fillStyle = "#0c1824ce"; c.fillRect(0, y - 37, w, 118);
       c.fillStyle = tint; c.fillRect(0, y - 37, w, 1); c.fillRect(0, y + 80, w, 1);
       this.marker(Math.round(mid), y - 19, tint);
-      this.text(headline, mid, y + 3, small ? 4 : 7, tint, "center");
-      this.text(state === "won" ? "EXTRACTION CONFIRMED  /  SECTOR 09" :
-        state === "lost" ? `EVIDENCE RECOVERED  ${m.found} / 3` : "FIELD CHANNEL PAUSED", mid, y + 61, 1, colors.paper, "center");
-      this.choice(state === "paused" ? "resume" : "start", state === "paused" ? "RESUME" : "REDEPLOY", y + 100, !selected);
-      if (state === "paused") this.choice("start", "RESTART CASE", y + 134, selected);
+      this.text("SIGNAL HELD", mid, y + 3, small ? 4 : 7, tint, "center");
+      this.text("FIELD CHANNEL PAUSED", mid, y + 61, 1, colors.paper, "center");
+      this.choice("resume", "RESUME", y + 100, !selected);
+      this.choice("start", "RESTART CASE", y + 134, selected);
+    }
+
+    result(state, m, elapsed) {
+      const { ctx: c, w, h } = this, won = state === "won", art = this.art[won ? "victory" : "defeat"];
+      const tint = won ? "#ffdda1" : "#ff9b98", mid = w / 2;
+      const reveal = clamp((elapsed - .25) / .65, 0, 1);
+      const ease = 1 - (1 - reveal) ** 3;
+      const shade = c.createRadialGradient(mid, h * .46, 20, mid, h * .46, Math.max(w, h) * .62);
+      shade.addColorStop(0, "#080c1564");
+      shade.addColorStop(1, "#050914eb");
+      c.fillStyle = shade;
+      c.fillRect(0, 0, w, h);
+      c.save();
+      c.globalAlpha = ease * .24;
+      const rays = c.createRadialGradient(mid, h * .47, 7, mid, h * .47, Math.max(w, h) * .52);
+      rays.addColorStop(0, tint);
+      rays.addColorStop(1, "#13151a00");
+      c.fillStyle = rays;
+      for (let i = 0; i < 13; i++) {
+        const angle = i * 2.39996 + Math.sin(elapsed * .22 + i) * .12, spread = .025 + (i % 3) * .02;
+        const r = Math.max(w, h);
+        c.beginPath();
+        c.moveTo(mid, h * .47);
+        c.lineTo(mid + Math.cos(angle - spread) * r, h * .47 + Math.sin(angle - spread) * r);
+        c.lineTo(mid + Math.cos(angle + spread) * r, h * .47 + Math.sin(angle + spread) * r);
+        c.fill();
+      }
+      const pw = Math.min(640, w - 20, h * 1.08) * (.9 + .1 * ease);
+      const ph = pw * art.height / art.width;
+      const top = (h - ph) * .41 + (1 - ease) * 17;
+      c.globalAlpha = ease;
+      c.drawImage(art, Math.round(mid - pw / 2), Math.round(top), Math.round(pw), Math.round(ph));
+      const scale = Math.max(2, Math.floor(pw / 105)), statScale = pw > 500 ? 2 : 1;
+      this.text(won ? "CASE CLOSED" : "SIGNAL LOST", mid, top + ph * .33, scale, tint, "center");
+      this.text(won ? "SECTOR 09 / EXTRACTION CONFIRMED" : "SECTOR 09 / LINK TERMINATED", mid, top + ph * .49, 1, colors.paper, "center");
+      const count = 1 - (1 - clamp((elapsed - .7) / 1.45, 0, 1)) ** 2;
+      const seconds = Math.floor(m.time * count), accuracy = m.shots ? Math.round(100 * m.hits / m.shots * count) : 0;
+      const two = value => String(value).padStart(2, "0");
+      const stats = [["TIME", two(Math.floor(seconds / 60)) + ":" + two(seconds % 60)],
+        ["ACCURACY", accuracy + "%"], ["CLUES", Math.floor(m.found * count) + "/" + m.evidence.length]];
+      stats.forEach(([label, value], i) => {
+        const sx = mid + (i - 1) * pw * .22;
+        this.text(label, sx, top + ph * .61, 1, tint, "center");
+        this.text(value, sx, top + ph * .69, statScale, colors.paper, "center");
+      });
+      if (reveal > .52) this.choice("start", "REDEPLOY", top + ph + 18, true);
+      c.restore();
     }
   }
   window.RainHUD = HUD;
