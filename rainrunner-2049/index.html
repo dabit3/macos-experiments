@@ -37,18 +37,20 @@
       <div class="brief-index">09<span> / </span>01 <small>FIELD INTELLIGENCE DIV.</small></div>
     </section>
     <section id="hud" hidden aria-label="Mission dashboard">
-      <div class="objective">
-        <div class="eyebrow"><i></i><span id="phase">01 / INVESTIGATE</span></div>
-        <h2 id="objective">Recover the baseline</h2>
-        <div id="objective-detail">Pulse near the amber signals.</div>
-        <ol class="evidence" id="evidence"><li>01</li><li>02</li><li>03</li></ol>
+      <div class="hud-top">
+        <div class="objective">
+          <div class="eyebrow"><i></i><span id="phase">01 / INVESTIGATE</span></div>
+          <h2 id="objective">Recover the baseline</h2>
+          <div id="objective-detail">Pulse near the amber signals.</div>
+          <ol class="evidence" id="evidence"><li>01</li><li>02</li><li>03</li></ol>
+        </div>
+        <div class="locator">
+          <div>SECTOR 09 <span>MARKET</span></div>
+          <canvas id="radar" width="130" height="83" aria-label="Sector minimap"></canvas>
+          <div>LOCAL SIGNAL <span id="heading">–– m</span></div>
+        </div>
+        <div id="transmission" class="transmission" aria-live="polite"></div>
       </div>
-      <div class="locator">
-        <div>SECTOR 09 <span>MARKET</span></div>
-        <canvas id="radar" width="130" height="83" aria-label="Sector minimap"></canvas>
-        <div>LOCAL SIGNAL <span id="heading">–– m</span></div>
-      </div>
-      <div id="transmission" class="transmission" aria-live="polite"></div>
       <div class="vitals"><div><span>INTEGRITY</span><strong id="health-count">100</strong></div><progress id="health" max="100" value="100" aria-label="Integrity"></progress><small>RR–04 / FIELD UNIT</small></div>
       <div class="loadout" aria-label="Gadgets">
         <button data-act="blaster"><span class="g-icon">⌁</span><span><strong>BLASTER</strong><small>CLICK / F</small></span><i></i></button>
@@ -59,12 +61,15 @@
       <div class="stick" id="stick" aria-label="Touch movement"><span></span></div>
       <div class="footnote">FIELD CHANNEL <b>09.4 MHz</b> <span>WASD MOVE · MOUSE AIM · ESC PAUSE</span></div>
     </section>
-    <section id="dialog" class="dialog" hidden aria-labelledby="result">
+    <section id="dialog" class="dialog" role="dialog" hidden aria-labelledby="result">
       <div>
         <div class="eyebrow" id="stamp">CASE FILE 09</div>
         <h2 id="result"></h2>
         <p id="result-detail"></p>
-        <button class="primary" id="again"><span id="again-title">REDEPLOY</span><span aria-hidden="true">↗</span></button>
+        <div class="dialog-actions">
+          <button class="primary" id="again"><span id="again-title">REDEPLOY</span><span aria-hidden="true">↗</span></button>
+          <button class="secondary" id="restart" hidden>RESTART CASE</button>
+        </div>
       </div>
     </section>
   </main>

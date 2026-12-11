@@ -4,7 +4,7 @@
   const get = (...ids) => Object.fromEntries(ids.map(id => [id, byId(id)]));
   const ui = get("world", "overlay", "mute", "brief", "start", "hud", "phase", "objective", "objective-detail",
     "evidence", "radar", "heading", "transmission", "health", "health-count", "patch-count", "stick", "dialog",
-    "stamp", "result", "result-detail", "again", "again-title");
+    "stamp", "result", "result-detail", "again", "again-title", "restart");
   const radar = ui.radar.getContext("2d");
   const evidenceItems = [...ui.evidence.children];
   const buttons = [...document.querySelectorAll("[data-act]")];
@@ -79,11 +79,13 @@
     resetInput();
     messageUntil = 0;
     ui.transmission.textContent = "";
+    ui.transmission.hidden = false;
     ui.brief.hidden = true;
     ui.dialog.hidden = true;
     ui.hud.hidden = false;
     ui.start.blur();
     ui.again.blur();
+    ui.restart.blur();
     paused = false;
     snap = true;
   }
@@ -93,6 +95,8 @@
     ui.result.textContent = title;
     ui["result-detail"].textContent = detail;
     ui["again-title"].textContent = action;
+    ui.restart.hidden = !paused;
+    ui.transmission.hidden = true;
     ui.dialog.hidden = false;
     ui.again.focus({ preventScroll: true });
   }
@@ -104,12 +108,14 @@
     if (paused) dialog("Signal held.", "The market can wait. Resume when you’re ready.", "RESUME", "CHANNEL PAUSED");
     else {
       ui.dialog.hidden = true;
+      ui.transmission.hidden = false;
       ui.again.blur();
     }
   }
 
   ui.start.addEventListener("click", start);
   ui.again.addEventListener("click", () => paused ? togglePause() : start());
+  ui.restart.addEventListener("click", () => { if (paused) start(); });
   (async () => {
     try {
       const view = new RainRenderer(ui.world, ui.overlay);

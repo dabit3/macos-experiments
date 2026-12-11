@@ -175,10 +175,22 @@
     }
 
     draw(id, x, y, w, h, emission = 0, cell = 0, row = 0, cols = 1, rows = 1) {
-      const gl = this.gl, u = this.uniforms, sheet = this.sheets[id];
+      const sheet = this.sheets[id];
       const ix = .65 / sheet.width, iy = .65 / sheet.height;
-      gl.uniform4f(u.rect, x, y, w, h);
-      gl.uniform4f(u.frame, cell / cols + ix, row / rows + iy, 1 / cols - ix * 2, 1 / rows - iy * 2);
+      this.quad(sheet, [x, y, w, h], [cell / cols + ix, row / rows + iy, 1 / cols - ix * 2, 1 / rows - iy * 2], emission);
+    }
+
+    drawMarket() {
+      const sheet = this.sheets.market, { x, y, zoom } = this.camera;
+      const bounds = [-x / zoom, -y / zoom, this.width / zoom, this.height / zoom];
+      const uv = bounds.map((value, i) => value / (i % 2 ? sheet.height : sheet.width));
+      this.quad(sheet, bounds, uv, 0);
+    }
+
+    quad(sheet, rect, frame, emission) {
+      const gl = this.gl, u = this.uniforms;
+      gl.uniform4fv(u.rect, rect);
+      gl.uniform4fv(u.frame, frame);
       gl.uniform1f(u.emission, emission);
       for (let i = 0; i < 2; i++) {
         gl.activeTexture(gl.TEXTURE0 + i);
@@ -213,7 +225,7 @@
       gl.uniform2f(this.uniforms.viewport, w, h);
       gl.uniform3f(this.uniforms.camera, c.x, c.y, c.zoom);
       this.lighting(m, time);
-      this.draw("market", 0, 0, 1536, 1024);
+      this.drawMarket();
       const actors = [{ ...m.player, type: "detective" }, ...m.enemies].sort((a, b) => (a.x + a.y) - (b.x + b.y));
       for (const a of actors) {
         const [x, y] = project(a.x, a.y);

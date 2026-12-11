@@ -38,15 +38,17 @@ button:focus-visible{outline:2px solid white;outline-offset:4px}
 .brief-index span{color:var(--tip)}
 .brief-index small{display:block;margin-top:6px;color:#a5c5c8;font:700 9px var(--mono)}
 #hud{position:absolute;inset:63px 0 0;pointer-events:none}
-.objective,.locator,.vitals,.loadout,.transmission{position:absolute;background:var(--panel);border:1px solid var(--line);box-shadow:0 5px 24px #02060a70}
-.objective{left:22px;top:20px;padding:14px 15px 12px;width:245px;border-left:2px solid var(--tip)}
+.hud-top{position:absolute;inset:20px 22px auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start}
+.objective,.locator,.vitals,.loadout,.transmission{background:var(--panel);border:1px solid var(--line);box-shadow:0 5px 24px #02060a70}
+.vitals,.loadout{position:absolute}
+.objective{padding:14px 15px 12px;width:min(100%,245px);border-left:2px solid var(--tip);overflow-wrap:anywhere}
 .objective .eyebrow{font-size:10px}
 .objective h2{margin:7px 0 4px;font-size:19px;letter-spacing:-.035em}
 #objective-detail{font-size:11px;color:#c5d2d1}
 .evidence{list-style:none;display:flex;gap:5px;margin:10px 0 0;padding:0;font:700 9px var(--mono)}
 .evidence li{border:1px solid var(--line);padding:3px 7px;color:#afc2c5}
 .evidence .logged{color:#141619;background:var(--tip);border-color:var(--tip)}
-.locator{right:22px;top:20px;padding:8px 10px;color:var(--ice);font:700 9px var(--mono);letter-spacing:.07em}
+.locator{padding:8px 10px;color:var(--ice);font:700 9px var(--mono);letter-spacing:.07em}
 .locator canvas{display:block}
 .locator>div{display:flex;justify-content:space-between;gap:8px}
 .locator span{color:#b3bbba}
@@ -68,7 +70,7 @@ progress::-moz-progress-bar{background:#8ce9e9}
 [data-act=scanner] .g-icon{color:var(--ice)}
 [data-act=dash] .g-icon{color:#bfa7ff}
 [data-act=patch] .g-icon{color:#a0f0b3}
-.transmission{left:50%;bottom:104px;transform:translateX(-50%);width:max-content;max-width:88%;text-align:center;border-bottom-color:#8ce9e99c;padding:8px 13px;color:#e9f5f3;font:700 11px/1.5 var(--mono)}
+.transmission{grid-column:1/-1;justify-self:center;max-width:min(100%,414px);text-align:center;overflow-wrap:anywhere;border-bottom-color:#8ce9e99c;padding:8px 13px;color:#e9f5f3;font:700 11px/1.5 var(--mono)}
 .transmission:empty{display:none}
 .footnote{position:absolute;bottom:15px;left:22px;right:22px;display:flex;gap:8px;color:#acbec5;font:700 9px var(--mono);letter-spacing:.12em;text-shadow:1px 1px #01070d}
 .footnote b{color:var(--ice)}
@@ -77,6 +79,10 @@ progress::-moz-progress-bar{background:#8ce9e9}
 .dialog{z-index:3;display:grid;place-items:center;background:#05090caa;padding:25px}
 .dialog>div{background:#0b151df5;padding:clamp(20px,5vw,48px);border:1px solid var(--line);border-top:2px solid var(--ice);min-width:min(100%,410px);box-shadow:0 0 90px #060a0e}
 .dialog h2{font-size:clamp(35px,6vw,66px);letter-spacing:-.06em;margin:12px 0}
+.dialog-actions{display:flex;flex-wrap:wrap;gap:10px}
+.dialog-actions .primary{min-width:132px}
+.secondary{background:#0b151d;border:1px solid var(--line);padding:14px 13px;font:800 12px var(--mono);letter-spacing:.09em}
+.secondary:hover{border-color:var(--ice);color:var(--ice)}
 @media (pointer:coarse),(max-width:620px){
   .intro-keys,.footnote{display:none}
   .intro-touch{display:block}
@@ -84,7 +90,6 @@ progress::-moz-progress-bar{background:#8ce9e9}
   .stick span{width:38px;height:38px;border:1px solid #b8efed;border-radius:50%;background:#4e878b99;transform:translate(var(--dx,0),var(--dy,0));pointer-events:none}
   .vitals{bottom:124px;left:16px;width:109px}
   .loadout{bottom:max(17px,env(safe-area-inset-bottom));right:16px;grid-template-columns:repeat(2,minmax(80px,auto))}
-  .transmission{bottom:210px}
 }
 @media (max-width:620px){
   .topline{height:52px;padding:0 14px}
@@ -96,9 +101,10 @@ progress::-moz-progress-bar{background:#8ce9e9}
   .brief h1{font-size:clamp(42px,12.4vw,77px)}
   .brief-index{right:16px;bottom:16px}
   #hud{top:52px}
-  .objective{left:12px;top:12px;width:min(52vw,218px);padding:10px}
+  .hud-top{inset:12px 12px auto}
+  .objective{width:min(100%,218px);padding:10px}
   .objective h2{font-size:16px}
-  .locator{right:12px;top:12px;padding:7px}
+  .locator{padding:7px}
   .locator canvas{width:90px;height:58px}
   .locator>div{font-size:7px}
 }
@@ -108,5 +114,5 @@ progress::-moz-progress-bar{background:#8ce9e9}
   .brief p{margin:4px 0 12px}
   .intro-keys,.intro-touch{margin-top:9px}
   .brief-index{bottom:9px}
-  .objective,.locator{top:9px}
+  .hud-top{top:9px}
 }

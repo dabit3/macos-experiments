@@ -15,7 +15,7 @@ Download or clone the repository and open `rainrunner-2049/index.html` in a WebG
 | Scan | Q, when within 13 m of an amber signal | Tap **Scan** |
 | EMP dash | Space; dashes in the facing direction, stuns nearby hostiles, and briefly protects you | Tap **EMP** |
 | Field patch | E; restores up to 36 integrity, twice per run | Tap **Patch** |
-| Pause | Escape | Switch away from the tab |
+| Pause | Escape; choose **Resume** or **Restart case** | Switch away from the tab |
 
 The top-right control toggles audio. Touch controls work in portrait and landscape. [Case briefing](screenshots/briefing.png) · [Portrait screenshot](screenshots/portrait.png).
 
