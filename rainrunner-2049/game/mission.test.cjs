@@ -33,6 +33,28 @@ test("the map projects cleanly and blocking surfaces stop movement and bolts", (
   assert(!m.boltStep({ x: 65, y: 19, vx: 0, vy: 12, age: 0, ttl: 5 }, .3));
 });
 
+test("movement, EMP dash, and bolts cannot cut through a kiosk corner", () => {
+  const m = new Mission(sector);
+  const from = { x: 60.4, y: 19.6 }, to = { x: 60.7, y: 19.45 };
+  assert(!m.solid(from.x, from.y));
+  assert(!m.solid(to.x, to.y));
+  assert(!m.clearPath(from, to));
+  const a = { x: 60, y: 20 }, b = { x: 61, y: 19 };
+  assert(!m.clearPath(a, b));
+  assert(!m.clearPath(b, a));
+  const actor = { ...from };
+  m.move(actor, .3, -.15);
+  assert.equal(actor.x, from.x);
+  assert(Math.abs(actor.y - to.y) < 1e-9);
+  Object.assign(m.player, from, { facing: [2 / Math.sqrt(5), -1 / Math.sqrt(5)] });
+  m.activate("dash");
+  m.update(Math.hypot(.3, .15) / 69);
+  assert.equal(m.player.x, from.x);
+  assert(Math.abs(m.player.y - to.y) < 1e-9);
+  const bolt = { ...from, vx: 18, vy: -9, age: 0, ttl: 1 };
+  assert(!m.boltStep(bolt, 1 / 60));
+});
+
 test("scanner requires proximity and cooldown; three fragments spawn all three enemy types", () => {
   const m = new Mission(sector);
   m.activate("scanner");

@@ -49,6 +49,7 @@
     }
 
     clearPath(from, to) {
+      if (this.solid(to.x, to.y)) return false;
       const dx = to.x - from.x, dy = to.y - from.y;
       const sx = Math.sign(dx), sy = Math.sign(dy);
       const endX = Math.round(to.x), endY = Math.round(to.y);
@@ -56,7 +57,13 @@
       let tx = sx ? (x + sx * .5 - from.x) / dx : Infinity;
       let ty = sy ? (y + sy * .5 - from.y) / dy : Infinity;
       while (x !== endX || y !== endY) {
-        if (y === endY || x !== endX && tx <= ty) {
+        if (x !== endX && y !== endY && tx === ty) {
+          if (this.solid(x + sx, y) || this.solid(x, y + sy)) return false;
+          x += sx;
+          y += sy;
+          tx += 1 / Math.abs(dx);
+          ty += 1 / Math.abs(dy);
+        } else if (y === endY || x !== endX && tx < ty) {
           x += sx;
           tx += 1 / Math.abs(dx);
         } else {
@@ -91,12 +98,13 @@
     }
 
     move(actor, dx, dy) {
-      if (!this.solid(actor.x + dx, actor.y + dy)) {
-        actor.x += dx;
-        actor.y += dy;
+      const to = { x: actor.x + dx, y: actor.y + dy };
+      if (this.clearPath(actor, to)) {
+        actor.x = to.x;
+        actor.y = to.y;
       } else {
-        if (!this.solid(actor.x + dx, actor.y)) actor.x += dx;
-        if (!this.solid(actor.x, actor.y + dy)) actor.y += dy;
+        if (this.clearPath(actor, { x: to.x, y: actor.y })) actor.x = to.x;
+        if (this.clearPath(actor, { x: actor.x, y: to.y })) actor.y = to.y;
       }
     }
 
@@ -238,10 +246,11 @@
 
     boltStep(bolt, dt) {
       const p = this.player;
-      bolt.x += bolt.vx * dt;
-      bolt.y += bolt.vy * dt;
+      const to = { x: bolt.x + bolt.vx * dt, y: bolt.y + bolt.vy * dt };
       bolt.age += dt;
-      if (bolt.age >= bolt.ttl || this.solid(bolt.x, bolt.y)) return false;
+      if (bolt.age >= bolt.ttl || !this.clearPath(bolt, to)) return false;
+      bolt.x = to.x;
+      bolt.y = to.y;
       if (bolt.friendly) {
         const hit = this.enemies.find(e => !e.gone && distance(e, bolt) < (e.type === "warden" ? 2.9 : 2.35));
         if (hit) {
