@@ -49,6 +49,7 @@ def paint_valley(style):
 
 def paint_builder(style):
     raw = ART.parent / "raw"
+    raw.mkdir(parents=True, exist_ok=True)
     identity = raw / "builder_identity.png"
     if not identity.exists():
         identity = ART / "builder.png"
