@@ -19,11 +19,11 @@ LEGEND = {
 }
 
 
-def layout():
-    im = Image.new("RGB", SIZE, "#" + LEGEND["buildings"][0])
+def layout(legend):
+    im = Image.new("RGB", SIZE, legend["buildings"]["rgb"])
     draw = ImageDraw.Draw(im)
     def rect(key, x0, y0, x1, y1):
-        draw.rectangle((x0, y0, x1, y1), fill="#" + LEGEND[key][0])
+        draw.rectangle((x0, y0, x1, y1), fill=legend[key]["rgb"])
     rect("road", 4, 4, 55, 9)
     rect("road", 4, 15, 55, 20)
     rect("road", 4, 25, 55, 31)
@@ -43,11 +43,17 @@ def layout():
 
 
 def author():
-    im = layout()
-    im.resize(tuple(d * CELL for d in SIZE), Image.Resampling.NEAREST).save(PLAN / "map_plan.png")
-    (PLAN / "surface_legend.json").write_text(json.dumps(
-        {key: {"rgb": "#" + color, "drive": drive} for key, (color, drive) in LEGEND.items()},
-        indent=2) + "\n")
+    PLAN.mkdir(parents=True, exist_ok=True)
+    plan_path = PLAN / "map_plan.png"
+    legend_path = PLAN / "surface_legend.json"
+    if not legend_path.exists():
+        legend_path.write_text(json.dumps(
+            {key: {"rgb": "#" + color, "drive": drive} for key, (color, drive) in LEGEND.items()},
+            indent=2) + "\n")
+    legend = json.loads(legend_path.read_text())
+    if not plan_path.exists():
+        layout(legend).resize(tuple(d * CELL for d in SIZE), Image.Resampling.NEAREST).save(plan_path)
+    return legend
 
 
 def chunk(side, out, neighbor=None):
@@ -62,10 +68,9 @@ def chunk(side, out, neighbor=None):
     return guide.size
 
 
-def align_streets(district, plan, normal):
-    indexed = Image.new("1", plan.size)
-    by_rgb = {tuple(bytes.fromhex(color)): key for key, (color, _) in LEGEND.items()}
-    zones = [[by_rgb[plan.getpixel((x,y))] for x in range(plan.width)] for y in range(plan.height)]
+def align_streets(district, zones, normal):
+    width, height = len(zones[0]), len(zones)
+    indexed = Image.new("1", (width, height))
     paved = {"road", "spawn", "garage", "sprint", "convoy", "enforcer"}
     indexed.putdata([int(key in paved) for row in zones for key in row])
     road = Image.new("RGB", district.size)
@@ -79,7 +84,7 @@ def align_streets(district, plan, normal):
         pen = ImageDraw.Draw(road)
         edge, dashed = "#976b69", "#c29383"
         def street(x,y):
-            return 0 <= x < plan.width and 0 <= y < plan.height and zones[y][x] in paved
+            return 0 <= x < width and 0 <= y < height and zones[y][x] in paved
         for y, row in enumerate(zones):
             for x, key in enumerate(row):
                 if key not in paved:

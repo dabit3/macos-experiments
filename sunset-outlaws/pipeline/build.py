@@ -3,9 +3,9 @@ import argparse
 import base64
 import json
 
-from PIL import Image
+from PIL import Image, ImageColor
 
-from chunk_stitcher import CELL, CUT, OVERLAP, LEGEND, align_streets, author, chunk, layout
+from chunk_stitcher import CELL, CUT, OVERLAP, SIZE, align_streets, author, chunk
 from fal_client import ROOT, generate, image_ref, paint
 from pose_guides import poses
 from postprocess import snap, transparent_frames
@@ -53,12 +53,13 @@ def normals(source):
 
 
 def world():
-    author()
-    plan = Image.open(ROOT / "assets/plan/map_plan.png").resize(layout().size, Image.Resampling.NEAREST)
-    names = {tuple(bytes.fromhex(value[0])): key for key, value in LEGEND.items()}
+    legend = author()
+    with Image.open(ROOT / "assets/plan/map_plan.png") as source:
+        plan = source.convert("RGB").resize(SIZE, Image.Resampling.NEAREST)
+    names = {ImageColor.getrgb(value["rgb"]): key for key, value in legend.items()}
     surfaces = [[names[plan.getpixel((x, y))] for x in range(plan.width)] for y in range(plan.height)]
     (BUILD / "map.js").write_text("globalThis.MAP = " + json.dumps(
-        {"cell": CELL, "surfaces": surfaces, "legend": {k: drive for k, (_, drive) in LEGEND.items()}},
+        {"cell": CELL, "surfaces": surfaces, "legend": {k: value["drive"] for k, value in legend.items()}},
         separators=(",", ":")) + ";\n")
     sources = []
     for i in range(2):
@@ -87,7 +88,7 @@ def world():
             else:
                 im = im.crop((0, 0, CUT, im.height))
             together.paste(im, (i*CUT, 0))
-        aligned = align_streets(together, plan, is_normal)
+        aligned = align_streets(together, surfaces, is_normal)
         snap(aligned, aligned.size, normals=is_normal).save(
             BUILD / ("district_normal.png" if is_normal else "district.png"))
 
