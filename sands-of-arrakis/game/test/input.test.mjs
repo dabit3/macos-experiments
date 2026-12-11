@@ -4,8 +4,11 @@ import { bindInput } from "../src/input.js";
 
 function fixture(t) {
   const window = new EventTarget(), document = new EventTarget(), canvas = new EventTarget();
-  t.mock.property(globalThis, "window", window, { create: true });
-  t.mock.property(globalThis, "document", document, { create: true });
+  Object.assign(globalThis, { window, document });
+  t.after(() => {
+    delete globalThis.window;
+    delete globalThis.document;
+  });
   document.querySelectorAll = () => [];
   const calls = [];
   const game = {
@@ -49,4 +52,26 @@ test("touch compatibility mouse events do not press or release battlefield abili
   mouse(window, "mouseup", 1301);
   assert.deepEqual(calls, [["press", "blade"], ["release", "blade"],
     ["press", "blade"], ["release", "blade"]]);
+});
+
+test("held Space cannot activate replay, but a fresh press can", (t) => {
+  const { window, calls, game } = fixture(t);
+  const space = (type, repeat = false) =>
+    dispatch(window, type, { code: "Space", repeat }).defaultPrevented;
+
+  game.phase = "title";
+  assert.equal(space("keydown"), false);
+  assert.equal(space("keyup"), false);
+
+  for (const outcome of ["victory", "defeat"]) {
+    game.phase = "playing";
+    assert.equal(space("keydown"), true);
+    game.phase = outcome;
+    assert.equal(space("keydown", true), true);
+    assert.equal(space("keyup"), true);
+    assert.equal(space("keydown"), false);
+    assert.equal(space("keyup"), false);
+  }
+  assert.deepEqual(calls, [["press", "dash"], ["release", "dash"],
+    ["press", "dash"], ["release", "dash"]]);
 });

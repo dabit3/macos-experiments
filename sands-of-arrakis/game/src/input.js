@@ -38,7 +38,9 @@ export function bindInput(game, renderer, canvas, audio) {
   document.addEventListener("visibilitychange", () => { if (document.hidden) clear(); });
   window.addEventListener("keydown", (event) => {
     const { code } = event;
-    if (code.startsWith("Arrow") || (code === "Space" && game.phase === "playing")) event.preventDefault();
+    if (code.startsWith("Arrow") || (code === "Space" && (game.phase === "playing" || event.repeat))) {
+      event.preventDefault();
+    }
     if (event.repeat || game.phase !== "playing" || event.metaKey || event.ctrlKey || event.altKey) return;
     if (DIRECTIONS.has(code)) {
       directions.set(code, DIRECTIONS.get(code));
@@ -50,11 +52,12 @@ export function bindInput(game, renderer, canvas, audio) {
     }
   });
   window.addEventListener("keyup", (event) => {
-    if (event.code.startsWith("Arrow") || (event.code === "Space" && game.phase === "playing")) {
+    const { code } = event;
+    if (code.startsWith("Arrow") || (code === "Space" && (game.phase === "playing" || abilities.has(code)))) {
       event.preventDefault();
     }
-    if (directions.delete(event.code)) updateMove();
-    release(event.code);
+    if (directions.delete(code)) updateMove();
+    release(code);
   });
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
   for (const type of ["touchstart", "touchend"]) {
