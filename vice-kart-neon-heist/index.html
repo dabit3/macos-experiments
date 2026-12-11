@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#091120">
+  <meta name="description" content="An arcade getaway racer on the rain-slick streets of Vice Bay.">
+  <title>Vice Kart // Neon Heist</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="assets/processed/track.js"></script>
+  <script defer src="race.js"></script>
+  <script defer src="renderer.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body data-mode="title">
+  <main id="stage" aria-label="Vice Kart: Neon Heist">
+    <canvas id="world" aria-hidden="true"></canvas>
+    <canvas id="ink" aria-hidden="true"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <header class="mast">
+      <div class="wordmark"><span class="mark" aria-hidden="true">◢</span><span>VICE BAY <i>///</i> ARCADE</span></div>
+      <span class="mast-center">34° N &nbsp; / &nbsp; MIDNIGHT COAST</span>
+      <button id="sound" class="utility" type="button" aria-pressed="true">♫ <span>Sound on</span></button>
+    </header>
+
+    <section class="title">
+      <div class="brief">
+        <div class="eyebrow"><span></span> CASE 001 <b>//</b> GETAWAY DIVISION</div>
+        <h1>VICE KART<span>NEON HEIST</span></h1>
+        <p>The take is in the trunk. Drift the midnight coast, shake the heat, and punch through every escape gate.</p>
+        <button id="play" class="cta" type="button" disabled><span>Loading circuit…</span><b aria-hidden="true">↗</b></button>
+        <p class="failure" id="error" role="alert" hidden></p>
+        <div class="title-meta"><span><b>01</b> COASTAL CIRCUIT</span><span><b>02</b> ESCAPE LAPS</span></div>
+      </div>
+      <div class="file-tab"><div></div><b>HEIST FILE</b><span>MIAMI BLUE</span><small>OPERATION / 01</small></div>
+      <footer class="help"><span class="keys"><kbd>W A S D</kbd> Drive <kbd>SPACE</kbd> Drift <kbd>1–4</kbd> Gear</span><span class="touch-summary">TOUCH CONTROLS ENABLED</span><span>WIPE THE PLATES <i>//</i> LOSE THE TAIL</span></footer>
+    </section>
+
+    <section class="race-ui" aria-label="Race dashboard">
+      <div class="telemetry plate">
+        <div><span>ESCAPE LAP</span><b id="lap">01<span>/02</span></b></div>
+        <div><span>CHECKPOINT</span><b id="gate">01<span>/05</span></b></div>
+        <div><span>TIME LEFT</span><b id="time">72.0</b></div>
+      </div>
+      <div class="map plate">
+        <div><span>01 / COASTAL LOOP</span><b>LIVE</b></div>
+        <canvas id="map" width="208" height="128" aria-label="Circuit minimap"></canvas>
+      </div>
+      <div id="notice" aria-live="polite"></div>
+      <div class="systems plate">
+        <div><span>WANTED</span><b id="wanted">◆◇◇◇◇</b></div>
+        <div><span>HULL</span><b id="hull">100%</b><meter id="damage" min="0" max="100" value="100"></meter></div>
+        <div class="speed"><b id="speed">000</b><span>KM/H</span></div>
+      </div>
+      <div class="gear" aria-label="Power-ups">
+        <button type="button" data-ability="0"><kbd>1</kbd><span>Nitro</span><b>1</b></button>
+        <button type="button" data-ability="1"><kbd>2</kbd><span>EMP</span><b>1</b></button>
+        <button type="button" data-ability="2"><kbd>3</kbd><span>Oil slick</span><b>1</b></button>
+        <button type="button" data-ability="3"><kbd>4</kbd><span>Jammer</span><b>1</b></button>
+      </div>
+      <div class="drive" aria-label="Touch driving">
+        <div>
+          <button type="button" data-drive="left" aria-label="Steer left">◀</button>
+          <button type="button" data-drive="right" aria-label="Steer right">▶</button>
+        </div>
+        <div>
+          <button type="button" data-drive="back" aria-label="Brake or reverse">▼</button>
+          <button type="button" data-drive="drift" aria-label="Drift">↯</button>
+          <button type="button" data-drive="go" aria-label="Accelerate">▲</button>
+        </div>
+      </div>
+      <button type="button" id="recover" class="utility">↺ <span>Recover</span></button>
+    </section>
+
+    <section class="finish" aria-label="Heist result">
+      <div class="result plate">
+        <div class="eyebrow"><span></span> CASE 001 <b>//</b> AFTER ACTION</div>
+        <h2 id="result" tabindex="-1"></h2>
+        <p id="report"></p>
+        <div class="title-meta"><span id="result-time"></span><span id="record"></span></div>
+        <button id="retry" class="cta" type="button"><span>Run it back</span><b aria-hidden="true">↗</b></button>
+        <button id="home" class="utility" type="button">← Main menu</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,64 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+require("../assets/processed/track.js");
+require("../race.js");
+
+const { Race, track, gatePositions, nearest, onRoute, circuit } = globalThis.Vice;
+const idle = { go: false, back: false, turn: 0, drift: false };
+const dt = 1 / 90;
+
+test("ordered, forward checkpoint crossings produce two laps and a win", () => {
+  const race = new Race();
+  race.reset();
+  const visit = (gate, wrongWay = false) => {
+    const point = gatePositions[gate];
+    const angle = point.angle + (wrongWay ? Math.PI : 0);
+    Object.assign(race.player, point, { speed: 45, move: angle, angle });
+    race.update(dt, idle);
+  };
+  visit(2);
+  visit(1, true);
+  assert.equal(race.gate, 1);
+  for (let lap = 1; lap <= 2; lap++) {
+    assert.equal(race.lap, lap);
+    for (const gate of [1, 2, 3, 4, 0]) visit(gate);
+  }
+  assert.equal(race.mode, "win");
+});
+
+test("charges trigger an actual boost, stun, oil trap and heat drop", () => {
+  const race = new Race();
+  race.reset();
+  race.heat = 86;
+  race.enemies.push(race.enemy(0, race.near.s - 40, 0));
+  for (let i = 0; i < 4; i++) race.fire(i);
+  assert.deepEqual(race.inventory, [0, 0, 0, 0]);
+  assert.ok(race.boost > 0);
+  assert.ok(race.enemies[0].stun > 0);
+  assert.equal(race.slicks.length, 1);
+  assert.equal(race.heat, 41);
+  assert.ok(race.jam > 0);
+  race.fire(0);
+  assert.equal(race.effects.length, 4);
+});
+
+test("circuit centerline samples correspond to drivable plan pixels", () => {
+  for (let s = 0; s < circuit; s += 13) {
+    const { x, y } = onRoute(s);
+    assert.ok(nearest(x, y).distance < .001);
+    const gx = Math.floor(x / track.stride);
+    const gy = Math.floor(y / track.stride);
+    assert.ok(+track.mask[gy * track.width / track.stride + gx] >= 4);
+  }
+});
+
+test("timer and hull depletion both end the race", () => {
+  for (const [field, reason] of [["remaining", "TIME EXPIRED"], ["hull", "INTERCEPTED"]]) {
+    const race = new Race();
+    race.reset();
+    race[field] = 0;
+    race.update(dt, idle);
+    assert.equal(race.mode, "lose");
+    assert.equal(race.bust, reason);
+  }
+});
