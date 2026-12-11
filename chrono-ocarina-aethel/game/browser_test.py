@@ -1,5 +1,6 @@
 """Real Chrome input and screenshot smoke test. Run against a local static server."""
 import argparse
+import re
 from os import environ
 from pathlib import Path
 
@@ -159,6 +160,10 @@ def run(browser, url, evidence):
     assert phases == {"1", "2", "3"}
     expect(page.locator("#subtitle")).to_have_text("THE STONE WARDEN FALLS", timeout=1500)
     page.keyboard.up("k")
+    score, seconds = re.search(r"Score: ([\d,]+) · (\d+) seconds",page.locator("#story").inner_text()).groups()
+    hp = int(page.locator("#hearts").get_attribute("aria-label").split()[1])
+    kills = int(page.locator("#rupees").inner_text()) // 5
+    assert int(seconds) == (1600 + kills*150 + hp*125 - int(score.replace(",",""))) // 6
     expect(page.locator("#best")).to_contain_text("BEST SCORE")
     best = page.evaluate("Number(localStorage.getItem('aethel.best.v1'))")
     assert best > 0
@@ -172,7 +177,7 @@ def run(browser, url, evidence):
     assert page.evaluate("Number(localStorage.getItem('aethel.best.v1'))") == best
     page.screenshot(path=evidence / "defeat-1280x720.png")
     assert not errors, errors
-    print("Chrome 1280×720: title, early audio decode, focused mute and HUD key suppression, pause, inscription, sword/shield, bow seal, wrong/correct notes, era dial, grapple, three Warden phases, victory, defeat, and higher best preserved")
+    print("Chrome 1280×720: title, early audio decode, focused mute/pause/read and HUD key suppression, inscription, sword/shield, bow seal, melody, era dial, grapple, three Warden phases, victory clock, defeat, and higher best preserved")
     page.close()
 
     mobile = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,

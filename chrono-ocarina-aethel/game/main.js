@@ -197,14 +197,13 @@ function frame(now) {
     else {
       const tick=Math.min(dt,.04);
       finish+=tick;
-      state.elapsed+=tick;
       state.shake=Math.max(0,state.shake-tick);
       if(state.mode==='win') state.enemies[2].death+=tick;
     }
     dt-=.04;
   }
   for(const [name,pitch] of state.sounds.splice(0)) sound(name,pitch);
-  painter.draw(state);updateHud();drawMinimap(byId('minimap'),state);
+  painter.draw(state,finish);updateHud();drawMinimap(byId('minimap'),state);
   if(finish>.7) end();
 }
 

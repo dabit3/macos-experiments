@@ -171,19 +171,19 @@ export async function makePainter(canvas, overlay) {
   canvas.dataset.renderer=gl?'webgl2':'canvas2d';
   return {
     reset(){cam.ready=false;},
-    draw(s) {
-      const w=canvas.width,h=canvas.height,p=s.hero;
+    draw(s,aftermath=0) {
+      const w=canvas.width,h=canvas.height,p=s.hero,time=s.elapsed+aftermath;
       const z=w<650?Math.max(.95,Math.min(1.21,h/740)):Math.max(1,Math.min(1.42,Math.max(w/915,h/535)));
       function follow(value,screen,size) {
         return screen>size*z?(screen-size*z)/2:Math.max(screen-size*z,Math.min(0,screen*.5-value*z));
       }
       const tx=follow(p.x+p.face.x*34,w,WIDTH),ty=follow(p.y+p.face.y*18,h,HEIGHT);
       cam.x=cam.ready?cam.x+(tx-cam.x)*.13:tx;cam.y=cam.ready?cam.y+(ty-cam.y)*.13:ty;cam.ready=true;
-      const dx=Math.round(cam.x+Math.sin(s.elapsed*94)*s.shake*21),dy=Math.round(cam.y+Math.cos(s.elapsed*81)*s.shake*15);
+      const dx=Math.round(cam.x+Math.sin(time*94)*s.shake*21),dy=Math.round(cam.y+Math.cos(time*81)*s.shake*15);
       const night=s.phase==='twilight', shrine=s.markers.o[0], anchor=s.markers.a[0];
       const sw=s.markers.b[0],gate=s.markers.G[0];
       const braziers=[...s.markers.f,{x:333,y:377},{x:554,y:316},{x:562,y:567},{x:872,y:327},{x:1090,y:633},{x:1310,y:370}];
-      const lights=braziers.map(({x,y},i)=>[x,y-10,208,2.18+Math.sin(s.elapsed*(5+i*.25)+i*2)*.28,[1,.63,.32]]);
+      const lights=braziers.map(({x,y},i)=>[x,y-10,208,2.18+Math.sin(time*(5+i*.25)+i*2)*.28,[1,.63,.32]]);
       lights.push([p.x,p.y-24,106,.92,[.83,.72,.54]],
         [shrine.x,shrine.y,222,s.shrine?2.35:.46,[.30,1,.87]],
         [sw.x,sw.y,96,s.shrine?.22:1.65,[1,.39,.26]]);
@@ -203,7 +203,7 @@ export async function makePainter(canvas, overlay) {
       const actors=[...s.enemies.filter(e=>e.hp>0||e.death<1.12),{...p,type:'hero'},
         ...props.map(([sprite,x,y,size])=>({sprite,x,y,size}))].sort((a,b)=>a.y-b.y);
       ink.resetTransform(); ink.clearRect(0,0,w,h); ink.setTransform(z,0,0,z,dx,dy);
-      atmosphere(ink,s,w,h,dx,dy,z);
+      atmosphere(ink,s.eraBlend,time,w,h,dx,dy,z);
       for(const a of actors) {
         if(a.sprite!==undefined) {
           paintProp(layer,a.sprite,a.x,a.y,a.size);continue;
@@ -214,7 +214,7 @@ export async function makePainter(canvas, overlay) {
         const combat=hero?(p.swing||p.guard):dead||a.flash||a.mode==='windup'||strike;
         const column=combat?(hero?(p.swing?Math.min(2,Math.floor((.34-p.swing)*9)):3):
           dead?3:a.flash?2:strike?1:0):a.walk?1+Math.floor(a.walk*10)%3:0;
-        const bob=a.type==='wisp'?Math.sin(s.elapsed*6)*7:0;
+        const bob=a.type==='wisp'?Math.sin(time*6)*7:0;
         if(!hero || !p.inv || !p.hp || Math.floor(p.inv*15)%2)
           layer.draw(a.type+(combat?'_combat':''),Math.round(a.x-size/2),Math.round(a.y-size*(hero?.73:.70)+bob),
             size,size,cell(column,row,4),a.flash?.61:0,hero?.70:boss?.53:.46);
@@ -279,13 +279,13 @@ export async function makePainter(canvas, overlay) {
         ink.fillStyle='#c1a269';ink.fillRect(gate.x-3,gate.y-3,7,10);
         ink.fillStyle='#1f252a';ink.fillRect(gate.x-1,gate.y,3,4);
       }
-      if(!s.shrine) beacon(sw,'◆','#ff9c79',s.elapsed,ink);
-      else beacon(shrine,'♫','#b8ffdc',s.elapsed,ink);
-      if(night) beacon(anchor,'◎','#9cefff',s.elapsed,ink);
-      braziers.forEach((f,i)=>drawBrazier(ink,f,s.elapsed,i));
+      if(!s.shrine) beacon(sw,'◆','#ff9c79',time,ink);
+      else beacon(shrine,'♫','#b8ffdc',time,ink);
+      if(night) beacon(anchor,'◎','#9cefff',time,ink);
+      braziers.forEach((f,i)=>drawBrazier(ink,f,time,i));
       for(const prop of canopy) paintProp(layer,...prop);
       const tablet=nearbyTablet(s);
-      if(tablet && !s.tune && s.noticeTime<=0) beacon(tablet,'◆','#ffe6a0',s.elapsed,ink);
+      if(tablet && !s.tune && s.noticeTime<=0) beacon(tablet,'◆','#ffe6a0',time,ink);
     }
   };
 }
@@ -304,8 +304,7 @@ function paintProp(layer,index,x,y,size) {
   layer.draw('props',Math.round(x-size/2),Math.round(y-size*.72),size,size,cell(index%4,Math.floor(index/4),2));
 }
 
-function atmosphere(ink,s,w,h,dx,dy,z) {
-  const time=s.elapsed;
+function atmosphere(ink,era,time,w,h,dx,dy,z) {
   for(let i=0;i<35;i++) {
     const y=(i*53+time*24)%740+97,x=910+(i*31)%60, width=9+i%4*4;
     ink.fillStyle=i%3?'#397e8b36':'#71bfc04d';
@@ -315,7 +314,7 @@ function atmosphere(ink,s,w,h,dx,dy,z) {
     const x=(i*269+time*9)%(WIDTH+320)-160,y=200+i%3*179;
     ink.save();ink.translate(x,y);ink.scale(1,.23);
     const fog=ink.createRadialGradient(0,0,0,0,0,190);
-    fog.addColorStop(0,'rgba(105,170,182,'+(.035+s.eraBlend*.047)+')');fog.addColorStop(1,'#45636600');
+    fog.addColorStop(0,'rgba(105,170,182,'+(.035+era*.047)+')');fog.addColorStop(1,'#45636600');
     ink.fillStyle=fog;ink.fillRect(-190,-190,380,380);ink.restore();
   }
   for(let i=0;i<49;i++) {
