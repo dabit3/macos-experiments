@@ -1,0 +1,54 @@
+{
+  "#17283F": {
+    "surface": "backdrop",
+    "description": "Deep navy: distant backdrop and navigable air."
+  },
+  "#E4A342": {
+    "surface": "catwalk_lower",
+    "description": "Ochre: low steel decks, preserve both edges and the deck top."
+  },
+  "#AFAFFF": {
+    "surface": "catwalk_middle",
+    "description": "Periwinkle: middle steel decks, preserve both edges and the deck top."
+  },
+  "#F5DF70": {
+    "surface": "catwalk_upper",
+    "description": "Yellow: high steel decks, preserve both edges and the deck top."
+  },
+  "#E15445": {
+    "surface": "vault_wall",
+    "description": "Vermilion: grippable vertical steel, exposed ribs and bright edge strips."
+  },
+  "#A28669": {
+    "surface": "blocker",
+    "description": "Tan: impassable reinforced concrete pillars at exactly these footprints."
+  },
+  "#007B90": {
+    "surface": "water",
+    "description": "Blue teal: flooded water hazard, reflecting light beneath the steel decks."
+  },
+  "#28694E": {
+    "surface": "stealth_cover",
+    "description": "Dark green: shadowy recessed cover behind the play plane, not a wall."
+  },
+  "#B9F34A": {
+    "surface": "spawn",
+    "description": "Lime: spawn marker, draw empty air here."
+  },
+  "#FF91B3": {
+    "surface": "guard_patrol",
+    "description": "Pink: guard patrol volume, draw empty air here."
+  },
+  "#8CF7FA": {
+    "surface": "drone_patrol",
+    "description": "Pale aqua: drone patrol volume, draw empty air here."
+  },
+  "#8A53CC": {
+    "surface": "turret_mount",
+    "description": "Violet: turret placement, paint a compact empty docking bracket only."
+  },
+  "#FFF4F4": {
+    "surface": "extraction",
+    "description": "Off-white: paint the small extraction console housing here."
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "image": "drone.png",
+  "normal": "drone_normal.png",
+  "width": 1024,
+  "height": 256,
+  "columns": 4,
+  "rows": 1,
+  "frames": [
+    {
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "action": "hover",
+      "pivot": {
+        "x": 128,
+        "y": 128
+      }
+    },
+    {
+      "x": 256,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "action": "hover",
+      "pivot": {
+        "x": 128,
+        "y": 128
+      }
+    },
+    {
+      "x": 512,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "action": "scan",
+      "pivot": {
+        "x": 128,
+        "y": 128
+      }
+    },
+    {
+      "x": 768,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "action": "scan",
+      "pivot": {
+        "x": 128,
+        "y": 128
+      }
+    }
+  ],
+  "animations": {
+    "hover": [
+      0,
+      1
+    ],
+    "scan": [
+      2,
+      3
+    ]
+  }
+}

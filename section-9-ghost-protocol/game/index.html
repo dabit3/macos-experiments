@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0a111a">
+    <meta name="description" content="A cyber-tactical stealth action game set in the flooded Kowloon server district.">
+    <title>Section 9: Ghost Protocol</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230a111a'/%3E%3Ctext x='7' y='24' font-size='23' font-family='monospace' fill='%237aeee9'%3E9%3C/text%3E%3C/svg%3E">
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./src/main.js"></script>
+  </head>
+  <body>
+    <main id="app">
+      <canvas id="scene" aria-label="Kowloon server district game view"></canvas>
+      <div class="vignette" aria-hidden="true"></div>
+      <section id="hud" hidden aria-label="Mission status">
+        <header class="game-top">
+          <div class="sigil" aria-hidden="true">09</div>
+          <div class="systems">
+            <div class="meter-line"><span>VITALS</span><div id="hp-bar" class="meter" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100"><i></i></div><b id="hp-value">100</b></div>
+            <div class="meter-line"><span>CHARGE</span><div id="energy-bar" class="meter energy" role="progressbar" aria-label="Energy" aria-valuemin="0" aria-valuemax="100"><i></i></div><b id="energy-value">100</b></div>
+          </div>
+          <div class="locator">
+            <span id="sector-number">SECTOR 01 / 03</span>
+            <strong id="sector">Insertion Docks</strong>
+            <div id="route" class="route"><i></i></div>
+          </div>
+          <div id="threat" class="threat">GHOST</div>
+          <button class="utility" id="sound" type="button" aria-pressed="false" title="Toggle sound">♫<span class="sr-only">Mute</span></button>
+          <button class="utility" id="pause" type="button" title="Pause (Esc)">Ⅱ<span class="sr-only">Pause</span></button>
+        </header>
+        <aside class="objective"><span>ACTIVE DIRECTIVE</span><strong>Reach Extraction Core</strong><small id="hint">Use the vault walls to climb the district.</small></aside>
+        <p id="dispatch" class="dispatch" aria-live="polite"></p>
+        <div class="abilities" aria-label="Ability status">
+          <div data-ability="katana"><kbd>J</kbd><span>Katana</span><i></i></div>
+          <div data-ability="smg"><kbd>K</kbd><span>SMG</span><i></i></div>
+          <div data-ability="cloak"><kbd>L</kbd><span>Cloak</span><i></i></div>
+          <div data-ability="hack"><kbd>E</kbd><span>Breach</span><i></i></div>
+        </div>
+        <div class="touch" aria-label="Touch controls">
+          <div class="touch-group">
+            <button type="button" data-touch="left" aria-label="Move left">◀</button>
+            <button type="button" data-touch="right" aria-label="Move right">▶</button>
+            <button type="button" data-touch="drop" aria-label="Drop through catwalk">↓</button>
+          </div>
+          <div class="touch-group">
+            <button type="button" data-touch="jump" aria-label="Jump or vault">↑</button>
+            <button type="button" data-touch="katana">Blade</button>
+            <button type="button" data-touch="smg">Fire</button>
+            <button type="button" data-touch="cloak">Cloak</button>
+            <button type="button" data-touch="hack">Hack</button>
+          </div>
+        </div>
+      </section>
+      <section id="title" class="title-screen" aria-labelledby="title-heading">
+        <header class="title-top"><div class="brand"><b>09</b><span>PUBLIC SECURITY<br>TACTICAL DIVISION</span></div><span class="online"><i></i> KOWLOON NODE / ONLINE</span></header>
+        <div class="title-content">
+          <p class="eyebrow"><span></span> SECTION 9 <b>//</b> FIELD OPERATIONS</p>
+          <h1 id="title-heading">GHOST<br><em>PROTOCOL</em></h1>
+          <p class="mission">Infiltrate the flooded Kowloon server district. Slip past security, turn its weapons against it, and reach extraction.</p>
+          <button id="play" class="primary" type="button" disabled>PLAY <span aria-hidden="true">↗</span></button>
+          <p id="loading" class="loading" role="status">Establishing connection…</p>
+        </div>
+        <footer class="title-bottom">
+          <div class="title-controls"><span><kbd>A</kbd> <kbd>D</kbd> Move</span><span><kbd>SPACE</kbd> Jump / Vault</span><span><kbd>J</kbd> Katana</span><span><kbd>K</kbd> SMG</span><span><kbd>L</kbd> Cloak</span><span><kbd>E</kbd> Hack / Extract</span></div>
+          <span class="designation">NIGHT OPERATIONS &nbsp; / &nbsp; 01</span>
+        </footer>
+      </section>
+      <section id="result" class="result-screen" aria-labelledby="result-heading" hidden>
+        <div class="result-panel">
+          <p id="result-tag" class="eyebrow">SECTION 9 // AFTER ACTION</p>
+          <h2 id="result-heading"></h2>
+          <p id="result-text"></p>
+          <p id="result-stats"></p>
+          <div class="result-actions">
+            <button id="again" type="button" class="primary">REDEPLOY <span aria-hidden="true">↗</span></button>
+            <button id="title-return" type="button" class="secondary">TITLE SCREEN</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

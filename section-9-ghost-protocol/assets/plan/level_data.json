@@ -1,0 +1,375 @@
+{
+  "width": 3840,
+  "height": 1080,
+  "sectors": [
+    {
+      "name": "Insertion Docks",
+      "x": 0,
+      "width": 1280
+    },
+    {
+      "name": "Central Server Atrium",
+      "x": 1280,
+      "width": 1280
+    },
+    {
+      "name": "Extraction Core",
+      "x": 2560,
+      "width": 1280
+    }
+  ],
+  "platforms": [
+    {
+      "x": 0,
+      "y": 850,
+      "width": 1260,
+      "height": 46,
+      "tier": "lower"
+    },
+    {
+      "x": 1340,
+      "y": 850,
+      "width": 1110,
+      "height": 46,
+      "tier": "lower"
+    },
+    {
+      "x": 2530,
+      "y": 850,
+      "width": 1310,
+      "height": 46,
+      "tier": "lower"
+    },
+    {
+      "x": 300,
+      "y": 635,
+      "width": 480,
+      "height": 33,
+      "tier": "middle"
+    },
+    {
+      "x": 900,
+      "y": 635,
+      "width": 740,
+      "height": 33,
+      "tier": "middle"
+    },
+    {
+      "x": 1790,
+      "y": 635,
+      "width": 690,
+      "height": 33,
+      "tier": "middle"
+    },
+    {
+      "x": 2610,
+      "y": 635,
+      "width": 560,
+      "height": 33,
+      "tier": "middle"
+    },
+    {
+      "x": 3270,
+      "y": 635,
+      "width": 440,
+      "height": 33,
+      "tier": "middle"
+    },
+    {
+      "x": 920,
+      "y": 415,
+      "width": 510,
+      "height": 31,
+      "tier": "upper"
+    },
+    {
+      "x": 1580,
+      "y": 415,
+      "width": 500,
+      "height": 31,
+      "tier": "upper"
+    },
+    {
+      "x": 2270,
+      "y": 415,
+      "width": 510,
+      "height": 31,
+      "tier": "upper"
+    },
+    {
+      "x": 3000,
+      "y": 415,
+      "width": 750,
+      "height": 31,
+      "tier": "upper"
+    }
+  ],
+  "vaultableWalls": [
+    {
+      "x": 780,
+      "y": 635,
+      "width": 36,
+      "height": 215
+    },
+    {
+      "x": 1430,
+      "y": 415,
+      "width": 42,
+      "height": 220
+    },
+    {
+      "x": 1750,
+      "y": 635,
+      "width": 40,
+      "height": 155
+    },
+    {
+      "x": 2228,
+      "y": 415,
+      "width": 42,
+      "height": 160
+    },
+    {
+      "x": 2574,
+      "y": 635,
+      "width": 36,
+      "height": 215
+    },
+    {
+      "x": 2958,
+      "y": 415,
+      "width": 42,
+      "height": 220
+    }
+  ],
+  "blockers": [
+    {
+      "x": 1095,
+      "y": 741,
+      "width": 68,
+      "height": 109
+    },
+    {
+      "x": 1970,
+      "y": 741,
+      "width": 68,
+      "height": 109
+    },
+    {
+      "x": 2760,
+      "y": 545,
+      "width": 55,
+      "height": 90
+    },
+    {
+      "x": 3190,
+      "y": 730,
+      "width": 62,
+      "height": 120
+    }
+  ],
+  "waterHazards": [
+    {
+      "x": 0,
+      "y": 920,
+      "width": 3840,
+      "height": 160
+    }
+  ],
+  "stealthZones": [
+    {
+      "x": 310,
+      "y": 765,
+      "width": 138,
+      "height": 85
+    },
+    {
+      "x": 984,
+      "y": 558,
+      "width": 105,
+      "height": 77
+    },
+    {
+      "x": 1470,
+      "y": 765,
+      "width": 120,
+      "height": 85
+    },
+    {
+      "x": 1920,
+      "y": 550,
+      "width": 120,
+      "height": 85
+    },
+    {
+      "x": 2630,
+      "y": 765,
+      "width": 145,
+      "height": 85
+    },
+    {
+      "x": 3395,
+      "y": 343,
+      "width": 115,
+      "height": 72
+    }
+  ],
+  "spawn": {
+    "x": 181,
+    "y": 850
+  },
+  "enemies": [
+    {
+      "x": 612,
+      "y": 850,
+      "kind": "guard",
+      "patrol": {
+        "x": 500,
+        "y": 790,
+        "width": 225,
+        "height": 60
+      }
+    },
+    {
+      "x": 1293,
+      "y": 635,
+      "kind": "guard",
+      "patrol": {
+        "x": 1203,
+        "y": 575,
+        "width": 180,
+        "height": 60
+      }
+    },
+    {
+      "x": 1770,
+      "y": 850,
+      "kind": "guard",
+      "patrol": {
+        "x": 1660,
+        "y": 790,
+        "width": 220,
+        "height": 60
+      }
+    },
+    {
+      "x": 2210,
+      "y": 635,
+      "kind": "guard",
+      "patrol": {
+        "x": 2120,
+        "y": 575,
+        "width": 180,
+        "height": 60
+      }
+    },
+    {
+      "x": 2934,
+      "y": 850,
+      "kind": "guard",
+      "patrol": {
+        "x": 2820,
+        "y": 790,
+        "width": 228,
+        "height": 60
+      }
+    },
+    {
+      "x": 3210,
+      "y": 415,
+      "kind": "guard",
+      "patrol": {
+        "x": 3090,
+        "y": 355,
+        "width": 240,
+        "height": 60
+      }
+    },
+    {
+      "x": 615,
+      "y": 512,
+      "kind": "drone",
+      "patrol": {
+        "x": 520,
+        "y": 480,
+        "width": 190,
+        "height": 64
+      }
+    },
+    {
+      "x": 1910,
+      "y": 297,
+      "kind": "drone",
+      "patrol": {
+        "x": 1790,
+        "y": 265,
+        "width": 240,
+        "height": 64
+      }
+    },
+    {
+      "x": 2845,
+      "y": 217,
+      "kind": "drone",
+      "patrol": {
+        "x": 2720,
+        "y": 185,
+        "width": 250,
+        "height": 64
+      }
+    },
+    {
+      "x": 3485,
+      "y": 504,
+      "kind": "drone",
+      "patrol": {
+        "x": 3370,
+        "y": 472,
+        "width": 230,
+        "height": 64
+      }
+    }
+  ],
+  "turrets": [
+    {
+      "x": 704,
+      "y": 635,
+      "mount": {
+        "x": 680,
+        "y": 587,
+        "width": 48,
+        "height": 48
+      }
+    },
+    {
+      "x": 2379,
+      "y": 635,
+      "mount": {
+        "x": 2355,
+        "y": 587,
+        "width": 48,
+        "height": 48
+      }
+    },
+    {
+      "x": 3584,
+      "y": 415,
+      "mount": {
+        "x": 3560,
+        "y": 367,
+        "width": 48,
+        "height": 48
+      }
+    }
+  ],
+  "extraction": {
+    "x": 3697,
+    "y": 415,
+    "bounds": {
+      "x": 3670,
+      "y": 350,
+      "width": 54,
+      "height": 65
+    }
+  }
+}

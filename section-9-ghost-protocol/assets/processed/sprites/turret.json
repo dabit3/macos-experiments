@@ -1,0 +1,68 @@
+{
+  "image": "turret.png",
+  "normal": "turret_normal.png",
+  "width": 1024,
+  "height": 256,
+  "columns": 4,
+  "rows": 1,
+  "frames": [
+    {
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "action": "idle",
+      "pivot": {
+        "x": 128,
+        "y": 233
+      }
+    },
+    {
+      "x": 256,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "action": "lock",
+      "pivot": {
+        "x": 128,
+        "y": 233
+      }
+    },
+    {
+      "x": 512,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "action": "fire",
+      "pivot": {
+        "x": 128,
+        "y": 233
+      }
+    },
+    {
+      "x": 768,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "action": "hacked",
+      "pivot": {
+        "x": 128,
+        "y": 233
+      }
+    }
+  ],
+  "animations": {
+    "idle": [
+      0
+    ],
+    "lock": [
+      1
+    ],
+    "fire": [
+      2
+    ],
+    "hacked": [
+      3
+    ]
+  }
+}

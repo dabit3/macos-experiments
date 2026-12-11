@@ -1,0 +1,10 @@
+{
+  "endpoints": {
+    "generate": "google/nano-banana-3",
+    "edit": "google/nano-banana-3/edit",
+    "dense_perception": "google/nano-banana-3/dense-perception"
+  },
+  "resolution": "2K",
+  "chroma_key": "#FF00FF",
+  "spectrogram": {"min_hz": 80, "max_hz": 14000, "sample_rate": 44100}
+}
