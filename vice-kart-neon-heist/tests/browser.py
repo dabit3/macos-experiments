@@ -63,6 +63,14 @@ def desktop(browser):
     screenshot(page, "title")
     page.locator("#play").click()
     page.wait_for_function("window.observedRace")
+    sound = page.locator("#sound")
+    sound.click()
+    assert sound.get_attribute("aria-pressed") == "false"
+    page.keyboard.press("Space")
+    assert sound.get_attribute("aria-pressed") == "false"
+    page.keyboard.press("Enter")
+    assert sound.get_attribute("aria-pressed") == "true"
+    print("Focused HUD button: Space does not activate Sound; Enter still does.", flush=True)
     page.keyboard.down("KeyW")
     steer = None
     drifting = False

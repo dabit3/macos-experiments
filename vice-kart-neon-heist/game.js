@@ -216,7 +216,7 @@
   window.addEventListener("keydown", event => {
     if (race.mode !== "race") return;
     const code = event.code;
-    if (movement.includes(code) && !(code === "Space" && event.target instanceof HTMLButtonElement)) {
+    if (movement.includes(code)) {
       keyboard.add(code);
       event.preventDefault();
     }
