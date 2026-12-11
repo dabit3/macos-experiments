@@ -53,9 +53,9 @@ button:focus-visible{outline:1px solid var(--mint);outline-offset:4px}
 .compass-track i{position:absolute;left:50%;top:0;width:8px;height:11px;transform:translateX(-50%);background:var(--bone);clip-path:polygon(0 0,100% 0,50% 100%)}
 #target{color:var(--copper);font-size:10px;font-weight:700}
 #pause{justify-self:end;min-width:42px;min-height:40px;pointer-events:auto;color:var(--bone);font-weight:700;text-shadow:0 1px 5px #100d09}
-.mission{position:absolute;top:82px;left:max(29px,env(safe-area-inset-left));display:flex;align-items:center;gap:8px;font-size:clamp(10px,.72vw,14px);line-height:1.5;letter-spacing:.06em}
+.mission{position:absolute;top:82px;left:max(29px,env(safe-area-inset-left));display:flex;align-items:center;gap:8px;font-size:clamp(11px,.90vw,18px);line-height:1.5;letter-spacing:.06em}
 .mission svg{height:22px;width:22px;color:var(--copper)}
-.mission span{display:block;color:#c9cbbb;font-size:9px}
+.mission span{display:block;color:#c9cbbb;font-size:clamp(9px,.63vw,13px)}
 #reticle{position:absolute;top:50%;left:50%;width:24px;height:24px;transform:translate(-50%,-50%);color:var(--bone);filter:drop-shadow(0 1px 2px #100603)}
 #reticle>*{position:absolute;background:currentColor}
 #reticle i:nth-child(1),#reticle i:nth-child(2){width:1px;height:5px;left:11px}
@@ -71,6 +71,7 @@ button:focus-visible{outline:1px solid var(--mint);outline-offset:4px}
 .vitals{transform:skewY(3deg)}
 .loadout{justify-self:end;text-align:right;transform:skewY(-3deg)}
 .hud-bottom small{font-size:9px;letter-spacing:.15em;color:var(--muted)}
+.loadout small{font-size:clamp(10px,.68vw,14px);letter-spacing:.095em}
 .vital-readout,.ammo-readout{display:flex;align-items:center;gap:8px}
 .hud-bottom strong{font-size:clamp(23px,3.3vw,44px);line-height:1;font-weight:700}
 .loadout strong span{font-size:.48em;color:var(--muted)}

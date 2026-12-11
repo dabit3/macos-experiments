@@ -8,7 +8,7 @@ import generate
 class GenerateTest(unittest.TestCase):
     def test_default_runs_runtime_groups_but_legacy_groups_can_be_selected(self):
         runtime = ("arena", "effects", "key_art", "belt_surfaces", "belt_loadout",
-                   "belt_opponents", "belt_landmarks")
+                   "belt_opponents", "belt_landmarks", "colossus")
         legacy = ("surfaces", "characters")
         with ExitStack() as stack:
             jobs = {name: stack.enter_context(patch.object(generate, name))

@@ -48,6 +48,6 @@ python pipeline/make_plan.py
 python pipeline/generate.py
 ```
 
-Use `python pipeline/make_plan.py --author` to rebuild the semantic map from the authored grid. To regenerate individual runtime asset groups, pass `key_art`, `arena`, `belt_surfaces`, `belt_opponents`, `belt_loadout`, `belt_landmarks`, or `effects` to `generate.py`. Model generations can vary; RGBA atlas processing and Griffin–Lim audio synthesis are deterministic for cached source images.
+Use `python pipeline/make_plan.py --author` to rebuild the semantic map from the authored grid. To regenerate individual runtime asset groups, pass `key_art`, `arena`, `belt_surfaces`, `belt_opponents`, `belt_loadout`, `belt_landmarks`, `colossus`, or `effects` to `generate.py`. Model generations can vary; RGBA atlas processing and Griffin–Lim audio synthesis are deterministic for cached source images.
 
 Run the simulation tests with `node --test chrome-and-dust-2099/game/arena.test.mjs` from the repository root.

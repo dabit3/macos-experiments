@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {EYE, WEAPONS, direction, gatePosts, seeded} from './arena.mjs';
+import {EYE, WEAPONS, direction, gatePosts, seeded, wreckHull} from './arena.mjs';
 
 const assets = new URL('../assets/', import.meta.url);
 export const url = path => new URL(path, assets);
@@ -22,7 +22,7 @@ const clip = (img, i, cols, rows) => {
     canvas.width,canvas.height,0,0,canvas.width,canvas.height);
   return canvas;
 };
-function dustLayer(mat) {
+function dustLayer(mat, rim=false) {
   mat.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader
       .replace('#include <fog_pars_vertex>','#include <fog_pars_vertex>\nvarying vec3 dustWorld;')
@@ -42,7 +42,15 @@ function dustLayer(mat) {
           float opacity=1.-exp(-lengthToEye*(.005+.014*exp(-height*.15))*streak);
           gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,opacity);
         #endif`);
+    if(rim) shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+      #include <emissivemap_fragment>
+      #ifdef USE_MAP
+        float edge=1.-min(texture2D(map,vMapUv+vec2(-.009,.005)).a,
+                         texture2D(map,vMapUv+vec2(.005,.009)).a);
+        totalEmissiveRadiance+=vec3(.49,.23,.092)*edge;
+      #endif`);
   };
+  mat.customProgramCacheKey=()=>rim?'dust-rim':'dust';
   return mat;
 }
 
@@ -146,7 +154,7 @@ export async function createView(parent, plan) {
   viewCanvas.style.cssText='position:absolute;inset:0;pointer-events:none';
   parent.append(viewCanvas);
   const overlay=viewCanvas.getContext('2d');
-  const names=['basalt','limestone','bronze','asphalt','district_0','district_1','vfx',
+  const names=['basalt','limestone','bronze','asphalt','district_0','district_1','vfx','dust-belt-kit','colossus',
     'belt-scout-motion','belt-raider-motion','belt-ward-motion','belt-rogue-motion','belt-landmarks'];
   const pairs=await Promise.all(names.map(async name => [name, await Promise.all([
     image('processed/'+name+'.webp'),image('normals/'+name+'_normal.webp')
@@ -158,6 +166,17 @@ export async function createView(parent, plan) {
       color,roughness:.94}));
   };
   const unit = new T.BoxGeometry(1,1,1);
+  const profile=new T.Shape();
+  profile.moveTo(-.43,-.43);profile.lineTo(.43,-.43);profile.lineTo(.43,.43);
+  profile.lineTo(-.43,.43);profile.closePath();
+  const armor=new T.ExtrudeGeometry(profile,{depth:.86,bevelEnabled:true,
+    bevelThickness:.07,bevelSize:.07,bevelSegments:1,steps:1});
+  armor.translate(0,0,-.43);
+  const points=armor.attributes.position, normals=armor.attributes.normal, uvs=armor.attributes.uv;
+  for(let i=0;i<points.count;i++){
+    const nx=Math.abs(normals.getX(i)),ny=Math.abs(normals.getY(i));
+    uvs.setXY(i,.5+(nx>.66?points.getZ(i):points.getX(i)),.5+(ny>.66?points.getZ(i):points.getY(i)));
+  }
   const glowGeo=new T.IcosahedronGeometry(.17,1);
   const boltGeo=new T.SphereGeometry(.084,7,5);
   const glow=new T.MeshBasicMaterial({color:'#73fff9'});
@@ -188,12 +207,15 @@ export async function createView(parent, plan) {
     tile.rotation.x=-Math.PI/2;tile.position.set((first+count/2)*size,-.014,depth/2);
     tile.renderOrder=1;world.add(tile);
   }
-  const ruinMats=[material('basalt','#b6b0a8'),material('limestone','#b9aea0'),material('bronze','#ae978a')];
+  const ruinMats=[material('basalt','#aaa9a3'),material('limestone','#c2ac8b'),material('bronze','#b09a8c')];
   const dark=dustLayer(new T.MeshLambertMaterial({color:'#3c3834'}));
   const beaconMats=['#7ef1d5','#ffae63','#8ea7a4'].map(color=>dustLayer(new T.MeshBasicMaterial({color})));
   const sets=[[],[],[],[],[],[],[]];
+  const skins=[[],[],[]], pipes=[], drifts=[];
   const matrix=new T.Matrix4(), position=new T.Vector3(), scale=new T.Vector3(), identity=new T.Quaternion();
   const addBox=(bucket,x,y,z,w,h,d)=>sets[bucket].push([x,y,z,w,h,d]);
+  const addSkin=(bucket,x,y,z,w,h,d,yaw=0)=>skins[bucket].push([x,y,z,w,h,d,yaw]);
+  const addPipe=(x,y,z,r,len)=>pipes.push([x,y,z,r,len,r]);
   for (let z=0;z<rows;z++) for (let x=0;x<cols;x++) {
     if (!plan.walls[z][x]) continue;
     const cx=(x+.5)*size, cz=(z+.5)*size;
@@ -202,13 +224,28 @@ export async function createView(parent, plan) {
     const high = rng()<.27;
     const h = boundary ? 7+rng()*19 : high ? 12+rng()*17 : 3.4+rng()*8;
     addBox(kind,cx,h/2,cz,size,h,size);
-    addBox(3,cx,h*.67,cz,size+.13,.23,size+.13);
-    if ((x+z)%3===1) {
-      addBox(kind,cx-.53,h*.52,cz,size*.70,h*.72,size+.26);
-      addBox(3,cx-.53,.66,cz,size*.71,1.32,size+.39);
+    addBox(3,cx,h*.67,cz,size+.13,.30,size+.13);
+    addSkin((kind+1)%3,cx,h-.34,cz,size+.19,.66,size+.19);
+    for (const [dx,dz,yaw] of [[0,1,0],[1,0,Math.PI/2],[0,-1,Math.PI],[-1,0,-Math.PI/2]]) {
+      if(plan.walls[z+dz]?.[x+dx]!==0)continue;
+      const faceX=cx+dx*size*.50,faceZ=cz+dz*size*.50;
+      const local=(bucket,u,y,p,w,h,d)=>addSkin(bucket,faceX+dz*u+dx*p,y,faceZ-dx*u+dz*p,w,h,d,yaw);
+      const style=(x*7+z*11+kind)%4;
+      local(2,0,.61,.025,size*.99,1.22,.18);
+      local((kind+1)%3,-1.72,h*.47,.02,.72,h*.91,.26);
+      local(2,1.69,h*.43,.02,.43,h*.82,.23);
+      for(let n=0;n<(style===0?6:3);n++) {
+        const offset=style===0?(n-2.5)*.47:0;
+        const elevation=style===0?h*.64:1.68+n*Math.min(h*.18,2.3);
+        local((kind+1+n)%3,offset,elevation,.025,style===0?.29:2.7,style===0?h*.33:.75,.16);
+      }
+      if(style===2||style===3)
+        addPipe(faceX+dz*1.12+dx*.12,h*.47,faceZ-dx*1.12+dz*.12,.14,h*.83);
+      if((x*7+z*13+style)%5===0)
+        drifts.push([faceX+dx*.15,.04,faceZ+dz*.15,1.77,.23,.58,yaw]);
     }
     if (high || boundary) {
-      addBox(kind,cx+.3,h+1.3,cz-.15,size*.73,2.65,size*.71);
+      addSkin(kind,cx+.3,h+1.3,cz-.15,size*.73,2.65,size*.71,.08);
       if (rng()<.53) addBox(3,cx+.6,h+3.1,cz,.18,2.7,.18);
     }
     if (!boundary || rng()<.55) for (const side of [-1,1]) {
@@ -216,12 +253,13 @@ export async function createView(parent, plan) {
       if (rng()<.44) addBox(4+Math.floor(rng()*3),cx+side*size*.30,2.45,cz,.25,.38,size+.14);
     }
   }
-  for (let i=0;i<66;i++) {
-    const cx=rng()*(width+80)-40,cz=rng()*(depth+110)-55;
-    if (cx>-9&&cz>-9&&cx<width+9&&cz<depth+9) continue;
-    const h=13+rng()*50,w=3+rng()*9,d=5+rng()*12;
-    addBox(i%3,cx,h/2,cz,w,h,d);
-    if(i%3===0) addBox(3,cx+.5,h+3,cz,.3,8,.3);
+  for(let ring=0;ring<3;ring++) for(let i=0;i<28;i++) {
+    const a=(i+rng()*.7)*Math.PI/14, radius=72+ring*29+rng()*12;
+    const cx=width*.5+Math.cos(a)*radius,cz=depth*.48+Math.sin(a)*radius;
+    const h=14+ring*10+rng()*35,w=3+rng()*9,d=5+rng()*12;
+    addSkin((i+ring)%3,cx,h/2,cz,w,h,d,a);
+    addBox(3,cx+w*.20,h*.63,cz,w*.57,h*.84,d*.76);
+    if(i%3===0) addBox(3,cx+.5,h+7,cz,.38,17,.38);
   }
   for (let z=2;z<rows-2;z++) for (let x=2;x<cols-2;x++) {
     if (plan.walls[z][x]) continue;
@@ -241,16 +279,19 @@ export async function createView(parent, plan) {
     const box=(bucket,x,y,z,w,h,d)=>prop.turn?
       addBox(bucket,cx+z,y,cz+x,d,h,w):addBox(bucket,cx+x,y,cz+z,w,h,d);
     if(prop.kind==='gate') {
-      for(const post of gatePosts(prop,size))
-        addBox(0,post.x,post.height/2,post.z,post.width,post.height,post.depth);
+      for(const post of gatePosts(prop,size)) {
+        addBox(2,post.x,post.height/2,post.z,post.width,post.height,post.depth);
+        for(const y of [.42,1.32,2.49,3.79,4.71])
+          addSkin(y===2.49?1:0,post.x,y,post.z,post.width+.12,.27,post.depth+.12);
+      }
       for(const side of [-1,1]) {
         const x=side*size*.48;
-        box(2,x,3.24,0,.52,1.38,1.25);
-        box(4,x,3.43,.64,.16,1.07,.04);
+        box(3,x,3.24,0,.52,1.38,1.25);
+        for(let i=0;i<3;i++)box(5,x,3.34+i*.24,.64,.14,.08,.04);
       }
-      box(0,0,5.26,0,size+.26,1.05,1.06);
-      box(2,0,5.14,.60,size*.84,.42,.34);
-      box(4,0,4.85,.75,size*.68,.055,.04);
+      box(1,0,5.26,0,size+.26,1.05,1.06);
+      box(2,0,5.83,0,size+.43,.22,1.19);
+      box(3,0,4.82,0,size*.96,.20,1.23);
       box(5,-1,.017,1.02,.38,.012,.22);
       box(5,1,.017,1.02,.38,.012,.22);
     } else if(prop.kind==='road') {
@@ -270,9 +311,23 @@ export async function createView(parent, plan) {
     mesh.computeBoundingSphere();
     world.add(mesh);
   });
-  const dust=new Float32Array(215*3);
+  const orient=new T.Quaternion(), up=new T.Vector3(0,1,0);
+  function kitInstances(geometry,mat,parts) {
+    const mesh=new T.InstancedMesh(geometry,mat,parts.length);
+    parts.forEach(([x,y,z,w,h,d,yaw=0],i)=>{
+      orient.setFromAxisAngle(up,yaw);
+      matrix.compose(position.set(x,y,z),orient,scale.set(w,h,d));
+      mesh.setMatrixAt(i,matrix);
+    });
+    mesh.computeBoundingSphere();
+    world.add(mesh);
+  }
+  skins.forEach((parts,i)=>kitInstances(armor,ruinMats[i],parts));
+  kitInstances(new T.CylinderGeometry(1,1,1,7),ruinMats[2],pipes);
+  kitInstances(new T.SphereGeometry(1,13,5),material('asphalt','#bca587',.22),drifts);
+  const dust=new Float32Array(840*3);
   for(let i=0;i<dust.length;i+=3) {
-    dust[i]=rng()*width;dust[i+1]=.12+rng()*10;dust[i+2]=rng()*depth;
+    dust[i]=rng()*width;dust[i+1]=.15+Math.pow(rng(),2)*13;dust[i+2]=rng()*depth;
   }
   const motes=new T.BufferGeometry();
   motes.setAttribute('position',new T.BufferAttribute(dust,3));
@@ -281,15 +336,80 @@ export async function createView(parent, plan) {
   }));
   scene.add(drifting);
   const plane=new T.PlaneGeometry(1,1);
+  const shafts=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
+    uniforms:{time:{value:0},heat:{value:0}},
+    vertexShader:`
+      varying vec2 st;
+      void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+    `,
+    fragmentShader:`
+      varying vec2 st;
+      uniform float time,heat;
+      void main(){
+        float width=mix(.44,.10,st.y);
+        float plume=1.-smoothstep(width*.25,width,abs(st.x-.5));
+        float ends=smoothstep(.0,.22,st.y)*(1.-smoothstep(.78,1.,st.y));
+        float grain=.75+.12*sin(st.x*87.+st.y*8.+time*.19)
+                        +.13*sin(st.x*25.-st.y*19.-time*.41);
+        gl_FragColor=vec4(mix(vec3(1.,.63,.31),vec3(.26,.66,.65),heat),plume*ends*grain*.16);
+      }
+    `
+  });
+  for(const [x,y,z,length,spread] of [[18,9,62,27,9],[25,14,57,38,7],[92,13,34,36,16],[99,11,15,32,11]]) {
+    for(const yaw of [0,Math.PI/2]){
+      const beam=new T.Mesh(plane,shafts);
+      beam.position.set(x,y,z);beam.rotation.set(-.50,yaw,-.35,'YXZ');
+      beam.scale.set(spread,length,1);world.add(beam);
+    }
+  }
   const landmarkMats=Array.from({length:4},(_,i)=>{
     const [map,normalMap]=art['belt-landmarks'].map((im,j)=>texture(clip(im,i,2,2),j===0));
     return dustLayer(new T.MeshStandardMaterial({map,normalMap,alphaTest:.31,side:T.DoubleSide,
       roughness:.92,normalScale:new T.Vector2(.43,.43)}));
   });
   function landmark(kind,x,y,z,w,h,yaw=0) {
-    const mesh=new T.Mesh(plane,landmarkMats[kind]);
-    mesh.position.set(x,y,z);mesh.rotation.y=yaw;mesh.scale.set(w,h,1);world.add(mesh);
+    return propMesh(landmarkMats[kind],x,y,z,w,h,yaw);
   }
+  function propMesh(mat,x,y,z,w,h,yaw=0) {
+    const mesh=new T.Mesh(plane,mat);
+    mesh.position.set(x,y,z);mesh.rotation.y=yaw;mesh.scale.set(w,h,1);world.add(mesh);
+    return mesh;
+  }
+  const kit=Array.from({length:6},(_,i)=>{
+    const [map,normalMap]=art['dust-belt-kit'].map((im,j)=>texture(clip(im,i,3,2),j===0));
+    return dustLayer(new T.MeshStandardMaterial({map,normalMap,alphaTest:.37,side:T.DoubleSide,
+      color:'#d8c1a7',roughness:.86,emissive:i===5?'#c17226':'#000000',emissiveIntensity:i===5?.6:0,
+      normalScale:new T.Vector2(.45,.45)}));
+  });
+  const statue=material('colossus','#dcd0b7',.39);
+  statue.alphaTest=.45;statue.side=T.DoubleSide;
+  const banners=[];
+  for(const prop of plan.setpieces??[]) {
+    const cx=(prop.x+.5)*size,cz=(prop.z+.5)*size;
+    const yaw=prop.turn?Math.PI/2:0;
+    if(prop.kind==='gate'){
+      for(const side of [-1,1]){
+        propMesh(kit[0],cx+Math.sin(yaw)*side*.67,5.45,cz+Math.cos(yaw)*side*.67,5.75,2.05,yaw);
+      }
+      banners.push(propMesh(kit[1],cx-2.5,3.58,cz+.55,1.73,4.10,yaw+.22));
+      propMesh(kit[3],cx,6.14,cz-.13,4.9,1.95,yaw);
+      propMesh(kit[5],cx+2.19,2.87,cz+.68,1.22,.73,yaw);
+    } else if(prop.kind==='colossus') {
+      propMesh(statue,cx,7.42,cz,22,12.38,.08);
+      propMesh(kit[4],cx+5,1.64,cz+.40,12,4.3,.10);
+      propMesh(kit[4],cx-5,1.28,cz+.21,11,3.7,-.14);
+    } else if(prop.kind==='wreck') {
+      const hull=wreckHull(prop,size);
+      for(const side of [-1,1])
+        propMesh(kit[2],hull.x,.74,hull.z+side*hull.depth*.51,4.4,3.4);
+      const base=new T.Mesh(armor,ruinMats[2]);
+      base.position.set(hull.x,.30,hull.z);base.scale.set(hull.width,.50,hull.depth);
+      world.add(base);
+    }
+  }
+  propMesh(kit[4],21.95,.34,79.3,3.8,1.18,.32);
+  propMesh(kit[4],11.8,.32,75.4,3.9,1.15,-.25);
   landmark(3,17.5,10.15,65.08,23,10);
   landmark(1,21.3,3.12,72.0,4.1,7.1);
   landmark(1,106.8,5.05,7.14,6.6,10.5);
@@ -316,15 +436,15 @@ export async function createView(parent, plan) {
     color:'#87f6ff',transparent:true,blending:T.AdditiveBlending,side:T.DoubleSide,depthWrite:false}));
   blastRing.rotation.x=-Math.PI/2;
   fx.add(blast,blastRing);
-  const tracerMat=new T.LineBasicMaterial({color:'#ffd28f',transparent:true,opacity:0});
-  const traceGeo=new T.BufferGeometry();
-  const tracePoints=new T.BufferAttribute(new Float32Array(6),3);
-  traceGeo.setAttribute('position',tracePoints);
-  const tracer=new T.Line(traceGeo,tracerMat);tracer.frustumCulled=false;fx.add(tracer);
+  const tracerMat=new T.MeshBasicMaterial({color:new T.Color(3.4,1.8,.64),transparent:true,
+    opacity:0,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false});
+  const tracer=new T.Mesh(new T.CylinderGeometry(1,1,1,5),tracerMat);
+  const traceEnd=new T.Vector3(),traceVector=new T.Vector3();
+  tracer.frustumCulled=false;fx.add(tracer);
   const particleGeo=new T.BufferGeometry();
-  const particlePositions=new T.BufferAttribute(new Float32Array(96*3),3);
+  const particlePositions=new T.BufferAttribute(new Float32Array(192*3),3);
   particleGeo.setAttribute('position',particlePositions);
-  const particleMat=new T.PointsMaterial({color:'#ffc177',size:.10,transparent:true,
+  const particleMat=new T.PointsMaterial({color:new T.Color(2.5,1.13,.37),size:.13,transparent:true,
     depthWrite:false,blending:T.AdditiveBlending});
   const particleMesh=new T.Points(particleGeo,particleMat);
   particleMesh.frustumCulled=false;
@@ -359,7 +479,7 @@ export async function createView(parent, plan) {
     for (const mesh of enemies) {actors.remove(mesh,mesh.userData.shadow);mesh.material.dispose();}
     enemies=state.enemies.map(e=>{
       const mat=dustLayer(new T.MeshStandardMaterial({alphaTest:.39,roughness:.92,side:T.DoubleSide,
-        normalScale:new T.Vector2(.57,.57),emissive:'#57c5bc',emissiveIntensity:0}));
+        normalScale:new T.Vector2(.57,.57),emissive:'#57c5bc',emissiveIntensity:0}),true);
       const obj=new T.Mesh(plane,mat);
       obj.userData.frame=-1;
       obj.userData.heading=e.yaw;
@@ -394,17 +514,21 @@ export async function createView(parent, plan) {
     if(e.type==='swap') {oldWeapon=renderedWeapon;swap=.28;}
     if(e.type==='kill') {
       e.enemy.fallen=0;
-      spray(e.enemy.x,e.enemy.spec.height*.56,e.enemy.z,14,5);
+      spray(e.enemy.x,e.enemy.spec.height*.56,e.enemy.z,45,10);
     }
+    if(e.type==='hit')spray(e.enemy.x,e.enemy.spec.height*.51,e.enemy.z,9,5);
     if (e.type==='throw') drawHands=.38;
     if (e.type==='visor') drawHands=.21;
     if (e.type==='fire') {
       flashWeapon=e.weapon;flashTime=0;
       const aim=direction(p.yaw,p.pitch), rx=Math.cos(p.yaw), rz=Math.sin(p.yaw);
       muzzlePosition.set(p.x+aim.x*.57+rx*.19,EYE-.28,p.z+aim.z*.57+rz*.19);
-      tracePoints.setXYZ(0,muzzlePosition.x,muzzlePosition.y,muzzlePosition.z);
-      tracePoints.setXYZ(1,e.x,e.y,e.z);
-      tracePoints.needsUpdate=true;
+      traceEnd.set(e.x,e.y,e.z);
+      traceVector.subVectors(traceEnd,muzzlePosition);
+      const length=traceVector.length();
+      tracer.position.copy(muzzlePosition).lerp(traceEnd,.5);
+      tracer.quaternion.setFromUnitVectors(up,traceVector.normalize());
+      tracer.scale.set(.034,length,.034);
       shake=Math.max(shake,e.weapon===1?.31:.14);
       if(e.impact) {
         spray(e.x-aim.x*.12,e.y+.015,e.z-aim.z*.12,e.weapon===1?15:9,6);
@@ -469,6 +593,8 @@ export async function createView(parent, plan) {
     scene.fog.color.copy(zoneColor);
     sun.intensity=2.55-heat*1.7;
     drifting.position.x=Math.sin(state.time*.12)*9;
+    shafts.uniforms.time.value=state.time;shafts.uniforms.heat.value=heat;
+    banners.forEach((banner,i)=>banner.rotation.y=.22+Math.sin(state.time*1.45+i*2)*.09);
     enemies.forEach((mesh,i)=>{
       const e=state.enemies[i];
       if(e.hp<=0) e.fallen=(e.fallen??0)+dt;
@@ -542,7 +668,8 @@ export async function createView(parent, plan) {
       blastRing.scale.setScalar(.4+17*blastTime);
       blastRing.material.opacity=1-blastTime*1.85;
     }
-    tracerMat.opacity=Math.max(0,.46-flashTime*5);
+    tracerMat.opacity=Math.max(0,.73-flashTime*5.7);
+    tracer.visible=tracerMat.opacity>0;
     grade.uniforms.heat.value=heat;
     grade.uniforms.time.value=state.time;
     webgl.setRenderTarget(colorTarget);

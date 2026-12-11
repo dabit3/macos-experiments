@@ -7,6 +7,20 @@ const plan = JSON.parse(readFileSync(new URL('../assets/plan/arena.json',import.
 const pass = (game, seconds, input) => {
   for (let i=0;i<Math.ceil(seconds/.025);i++) game.update(.025,input);
 };
+
+test('insertion opens with a scout and a ward in the immediate district',()=>{
+  const {player,enemies}=createArena(plan).state;
+  for (const kind of ['scout','ward'])
+    assert(enemies.some(e=>e.kind===kind&&e.z<player.z&&Math.hypot(e.x-player.x,e.z-player.z)<=15));
+});
+
+test('painted wrecks obstruct movement but leave a standing shot over their hull',()=>{
+  const game=createArena(plan), wreck=plan.setpieces.find(p=>p.kind==='wreck');
+  const x=(wreck.x+.5)*plan.cellSize,z=(wreck.z+.5)*plan.cellSize;
+  assert(game.blocked(x,z,.54));
+  assert(!game.blocked(x,z+2,.54));
+  assert.equal(game.wallDistance(x,z+2,0,-1,3),3);
+});
 function range(blocked = false, kind = 'bounty') {
   const walls = Array.from({length:9},(_,z)=>Array.from({length:9},(_,x)=>
     Number(x===0||x===8||z===0||z===8||blocked&&x===4&&z===4)));

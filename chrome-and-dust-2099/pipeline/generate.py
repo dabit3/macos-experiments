@@ -150,6 +150,42 @@ def belt_opponents():
         list(pool.map(opponent, opponents))
 
 
+def colossus():
+    ref = (OUT / "key-art.webp",)
+    prompts = (
+        ("colossus", "16:9 isolated ruined monumental statue, broad front three-quarter view. A fallen "
+         "fifty-meter bronze human head tilted on its temple facing the viewer, half buried in fragments "
+         "of colossal weathered stone and torn bronze armor, one vacant eye socket, fragmented crown; "
+         "ancient derelict civic megastructure sculpture. One cohesive low, wide silhouette, opaque flat "
+         "#FF00FF background, no outside shadows, no lettering.", "16:9"),
+        ("dust-belt-kit", "Exactly 3 columns and 2 rows with six evenly spaced isolated game prop sprites "
+         "on pure flat #FF00FF, no separators. Row 1: richly weathered bronze brutalist checkpoint gate "
+         "trim in a broad horizontal canopy with small burnt amber lamps (no posts, front orthographic view); "
+         "tall torn rust-red fabric banner with a cream abstract sun emblem; wrecked low-profile six-wheel "
+         "dune utility rover in broad three-quarter side view. Row 2: tangled hanging cables like a dark U; "
+         "dusty mound of rubble and rebar, broad and low; luminous amber sci-fi transit LED sign with "
+         "two chevrons and a transit icon, no lettering. All separate, fit fully inside each grid cell. "
+         "Paint chipped enamel and layered surface detail; no floors or outside shadows.", "3:2"),
+    )
+
+    def asset(entry):
+        name, prompt, aspect = entry
+        src = paint(RAW / f"{name}.png", "Paint premium original sci-fi video game concept art. " + prompt,
+                    ref, aspect=aspect)
+        for path, dest in ((src, OUT), (normal(src), NORMALS)):
+            image = Image.open(path)
+            color = dest == OUT
+            if name == "dust-belt-kit":
+                image = grid(image, 3, 2, 448, 448, key) if color else grid(image, 3, 2, 448, 448).convert("RGB")
+            else:
+                image = key(image) if color else image.convert("RGB")
+                image.thumbnail((1600, 900), Image.Resampling.LANCZOS)
+            image.save(dest / f"{path.stem}.webp", quality=92)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(asset, prompts))
+
+
 def design(name, prompt):
     reference = ASSETS / "style" / f"{name}_design.webp"
     if reference.exists():
@@ -277,7 +313,8 @@ def effects():
 
 def generate(groups):
     jobs = dict(arena=arena, effects=effects, key_art=key_art, belt_surfaces=belt_surfaces,
-                belt_loadout=belt_loadout, belt_opponents=belt_opponents, belt_landmarks=belt_landmarks)
+                belt_loadout=belt_loadout, belt_opponents=belt_opponents, belt_landmarks=belt_landmarks,
+                colossus=colossus)
     selected = list(groups or jobs)
     jobs.update(surfaces=surfaces, characters=characters)
     if "key_art" in selected:

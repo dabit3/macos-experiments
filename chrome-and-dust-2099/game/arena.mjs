@@ -34,10 +34,15 @@ export function gatePosts(prop,size) {
   });
 }
 
+export function wreckHull(prop,size) {
+  return {x:(prop.x+.5)*size,z:(prop.z+.5)*size,width:3.85,depth:1.8,height:1.26};
+}
+
 export function createArena(plan) {
   const size = plan.cellSize;
   const {walls} = plan;
-  const posts=(plan.setpieces??[]).filter(prop=>prop.kind==='gate').flatMap(prop=>gatePosts(prop,size));
+  const obstacles=(plan.setpieces??[]).flatMap(prop=>prop.kind==='gate'?gatePosts(prop,size):
+    prop.kind==='wreck'?[wreckHull(prop,size)]:[]);
   const rng = seeded(plan.seed);
   const events = [];
   const player = {x:0, z:0, yaw:0, pitch:0, hp:100, weapon:0, ammo:WEAPONS.map(w => w.size),
@@ -65,7 +70,7 @@ export function createArena(plan) {
   const blocked = (x,z,r = 0) => {
     for (const dz of [-r,r]) for (const dx of [-r,r])
       if (wall(...cell(x+dx,z+dz))) return true;
-    return posts.some(post=>Math.abs(x-post.x)<post.width/2+r && Math.abs(z-post.z)<post.depth/2+r);
+    return obstacles.some(post=>Math.abs(x-post.x)<post.width/2+r && Math.abs(z-post.z)<post.depth/2+r);
   };
   function move(entity, dx, dz, radius) {
     if (!blocked(entity.x+dx,entity.z,radius)) entity.x += dx;
@@ -89,7 +94,7 @@ export function createArena(plan) {
         break;
       }
     }
-    for (const post of posts) {
+    for (const post of obstacles) {
       let enter=0, exit=distance, face=null;
       for (const [axis,origin,delta,min,max] of [
         ['x',x,dx,post.x-post.width/2-radius,post.x+post.width/2+radius],
@@ -118,7 +123,7 @@ export function createArena(plan) {
   }
   function enemyRoute(x,z,tx,tz) {
     const d=Math.hypot(tx-x,tz-z);
-    return d<.01 || trace(x,z,(tx-x)/d,(tz-z)/d,d,EYE,0,ENEMY_RADIUS).distance>=d;
+    return d<.01 || trace(x,z,(tx-x)/d,(tz-z)/d,d,0,0,ENEMY_RADIUS).distance>=d;
   }
   const center = i => (i+.5)*size;
   const neighbors = (x,z) => [[x,z-1],[x+1,z],[x,z+1],[x-1,z]];
