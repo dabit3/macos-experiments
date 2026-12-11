@@ -15,7 +15,7 @@ if __name__ == "__main__":
     game = ROOT / "game"
     assets = ROOT / "assets"
     style = data(assets / "processed/title.webp")
-    css = (game / "style.css").read_text().replace("../assets/processed/title.webp", style)
+    css = (game / "style.css").read_text(encoding="utf-8").replace("../assets/processed/title.webp", style)
     packed = {
         "../" + path.relative_to(ROOT).as_posix(): data(path)
         for folder, pattern in (("processed", "*.png"), ("normals", "*.png"), ("audio", "*.wav"))
@@ -23,16 +23,17 @@ if __name__ == "__main__":
     }
     parts = []
     for name in ("map.js", "temple.js", "paint.js", "main.js"):
-        source = (game / name).read_text()
+        source = (game / name).read_text(encoding="utf-8")
         source = re.sub(r"^import .*;\n", "", source, flags=re.M)
         source = re.sub(r"^export ", "", source, flags=re.M)
         source = re.sub(r"new URL\(([^,]+),import\.meta\.url\)", r"new URL(packedAssets[\1])", source)
         parts.append(source)
     script = "const packedAssets = " + json.dumps(packed, separators=(",", ":")) + ";\n" + "\n".join(parts)
-    html = (game / "index.html").read_text().replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
+    html = (game / "index.html").read_text(encoding="utf-8")
+    html = html.replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
     html = html.replace('<script type="module" src="main.js"></script>', f'<script type="module">{script}</script>')
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
     out = dist / "index.html"
-    out.write_text(html)
+    out.write_text(html, encoding="utf-8")
     print(f"Wrote {out.relative_to(ROOT)} ({out.stat().st_size:,} bytes)")
