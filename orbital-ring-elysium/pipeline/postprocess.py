@@ -15,7 +15,7 @@ def key(image):
     excess = (np.minimum(r, b) - g).clip(0)
     likeness = ((excess - 50) / 105).clip(0, 1) * (1 - (abs(r - b) - 40).clip(0, 60) / 60)
     for channel in (0, 2):
-        rgb[:, :, channel] = np.maximum(g, rgb[:, :, channel] - excess * likeness)
+        rgb[:, :, channel] -= excess * likeness
     return Image.fromarray(np.dstack((rgb, (1 - likeness) * 255)).clip(0, 255).astype("uint8"))
 
 
