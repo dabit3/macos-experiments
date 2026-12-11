@@ -23,7 +23,8 @@
     const showcase=new THREE.PerspectiveCamera(39,1,.1,100);
     const look=V(0,0,0), wanted=V(0,0,0);
     let width=0,height=0,seed=90473,camLane=0;
-    const target=software?null:new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:true});
+    const hdr=!software&&gl.getExtension("EXT_color_buffer_float");
+    const target=hdr?new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:true}):null;
     if(target)target.samples=Math.min(2,gl.getParameter(gl.MAX_SAMPLES));
     const overlay=new THREE.Scene(), ortho=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
     const post=new THREE.ShaderMaterial({
@@ -68,6 +69,7 @@
     function render(world, view, t, energy=0, day=0) {
       if(!target){renderer.render(world,view);return;}
       post.uniforms.energy.value=energy;post.uniforms.time.value=t;post.uniforms.day.value=day;
+      view.updateMatrixWorld();
       const sun=V(-340,162,375).project(view);
       post.uniforms.sun.value.set(sun.z>1?-2:.5+.5*sun.x,.5+.5*sun.y);
       renderer.setRenderTarget(target);renderer.render(world,view);renderer.setRenderTarget(null);
@@ -95,7 +97,10 @@
       if(repeat)t.wrapS=t.wrapT=THREE.RepeatWrapping;
       maps.set(key,t); return t;
     }
-    const standard=(color,opts={})=>new THREE.MeshStandardMaterial({color,...opts});
+    const standard=(color,opts={})=>software
+      ? new THREE.MeshLambertMaterial({color,map:opts.map??null,alphaTest:opts.alphaTest??0,
+        side:opts.side??THREE.FrontSide,emissive:opts.emissive??0,emissiveIntensity:opts.emissiveIntensity??1})
+      : new THREE.MeshStandardMaterial({color,...opts});
     const basic=(color,opts={})=>new THREE.MeshBasicMaterial({color,...opts});
     const boxGeo=new THREE.BoxGeometry(1,1,1), flatGeo=new THREE.PlaneGeometry(1,1);
     const cylGeo=new THREE.CylinderGeometry(1,1,1,14), ballGeo=new THREE.SphereGeometry(1,16,12);
@@ -146,6 +151,8 @@
     const paverEdge=standard(0xb16976), white=standard(0xffe8ce), ochre=standard(0xf8b55c), blueRail=standard(0x107c91);
     const barrier=standard(0x37415d), chrome=standard(0x9699ae,{metalness:.48,roughness:.31}), palmShadow=basic(0x371f48,{transparent:true,opacity:.21,depthWrite:false});
     strip(pavement,-14.4,-10.1,.04);strip(pavement,10.1,14.4,.04);
+    strip(sand,-36,-14.4,-.23,3,R.LENGTH*.252,3,13,13);
+    strip(material(2,0xd3ac80,.17),-41,-36,-.29,3,R.LENGTH*.252,3,13,13);
     strip(white,-9.68,-9.49,.025);strip(white,9.49,9.68,.025);
     strip(paverEdge,-12.28,-12.08,.055);strip(paverEdge,12.08,12.28,.055);
     const stripeA=standard(0xf48179), stripeB=standard(0xffecd6);
@@ -182,7 +189,7 @@
       ctx.fillStyle=main;ctx.fillRect(0,0,w,h*.045);ctx.fillRect(0,h*.955,w,h*.045);
       ctx.textAlign="center";ctx.textBaseline="middle";
       ctx.font="italic 900 "+Math.round(h*.7)+"px Barlow Condensed, Impact, sans-serif";
-      ctx.shadowColor=main;ctx.shadowBlur=h*.1;ctx.fillText(label,w/2,h*.48,w*.95);
+      ctx.shadowColor=main;ctx.shadowBlur=h*.036;ctx.fillText(label,w/2,h*.48,w*.95);
       const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
       const mat=basic(0xffffff,{map:t,side:THREE.DoubleSide});signs.set(label,mat);return mat;
     }
@@ -223,7 +230,7 @@
         const q=R.sample(s+2,edge*15);
         for(let a=0;a<2;a++)staticThing(flatGeo,props[2],q.x,q.y+.85,q.z,3.45,1.9,1,zz+a*PI/2);
       }
-      if(f<.28 && !(i%2)){
+      if(f<.245 && !(i%2)){
         const q=R.sample(s+5,-(26+rand()*9));
         for(let a=0;a<2;a++)staticThing(flatGeo,props[3],q.x,1.05,q.z,3.95,3.1,1,zz+a*PI/2);
       }
