@@ -182,6 +182,100 @@ def sprite_grid(frames, columns, *, cell_size=(252, 252)):
     return image
 
 
+HERO_FLOOR = 220
+HERO_V3 = {
+    "run": (
+        ("Right heel strike, long split stride, left elbow leading", (120, 130), (153, 207, 0.12), (85, 198, 0.76), (163, 104), (92, 116)),
+        ("Right-leg weight absorption, flexed knee, left heel rises", (121, 138), (131, 213, 0), (91, 187, 0.98), (156, 111), (102, 122)),
+        ("Left knee drives forward in passing stride, right toe bears weight", (123, 126), (108, 208, 0.60), (145, 176, -0.12), (113, 111), (155, 104)),
+        ("Right toe pushes off behind, left foot reaches forward", (124, 123), (85, 201, 0.96), (151, 185, 0.05), (98, 113), (167, 96)),
+        ("Left heel strike, long split stride, right elbow leading", (120, 130), (85, 198, 0.76), (153, 207, 0.12), (92, 116), (163, 104)),
+        ("Left-leg weight absorption, flexed knee, right heel rises", (121, 138), (91, 187, 0.98), (131, 213, 0), (102, 122), (156, 111)),
+        ("Right knee drives forward in passing stride, left toe bears weight", (123, 126), (145, 176, -0.12), (108, 208, 0.60), (155, 104), (113, 111)),
+        ("Left toe pushes off behind, right foot reaches forward", (124, 123), (151, 185, 0.05), (85, 201, 0.96), (167, 96), (98, 113)),
+    ),
+    "idle": (
+        ("Guard ready: weight over back leg, head looking right", (119, 132), (106, 213, 0), (144, 213, 0), (137, 112), (154, 107)),
+        ("Inhale: chest expands a little, boots unchanged", (120, 130), (106, 213, 0), (144, 213, 0), (138, 110), (154, 106)),
+        ("Top of the breath: shoulders rise slightly, boots unchanged", (121, 129), (106, 213, 0), (144, 213, 0), (140, 110), (156, 106)),
+        ("Exhale: settle toward the starting silhouette, boots unchanged", (120, 131), (106, 213, 0), (144, 213, 0), (138, 111), (155, 107)),
+    ),
+    "jump": (
+        ("Takeoff: compressed knees and arms driving forward", (121, 143), (106, 213, 0), (144, 210, 0.35), (149, 111), (157, 100)),
+        ("Ascending: knees tuck, one thigh high and the other trailing", (120, 122), (102, 175, 0.60), (153, 157, 0.05), (112, 94), (160, 84)),
+        ("Vault: lead hand reaches forward, rear boot kicks back", (124, 123), (79, 174, 0.78), (149, 156, 0.15), (163, 85), (188, 104)),
+        ("Descent: legs extend below hips, arms spread to balance", (123, 130), (110, 205, 0.40), (147, 202, 0.20), (99, 104), (163, 91)),
+    ),
+    "attack": (
+        ("Katana wind-up, sword drawn back behind shoulder", (116, 137), (91, 213, 0), (145, 213, 0), (106, 99), (93, 78)),
+        ("Katana horizontal cleave, hips drive forward into cut", (129, 139), (93, 211, 0.1), (163, 213, 0), (155, 107), (173, 104)),
+        ("Katana follow-through, blade sweeps low across the body", (125, 140), (95, 213, 0), (158, 213, 0), (150, 125), (162, 128)),
+        ("Katana recovery to a low ready stance", (121, 134), (103, 213, 0), (148, 213, 0), (135, 112), (149, 127)),
+        ("SMG aim with both hands, braced split stance", (119, 138), (95, 213, 0), (148, 213, 0), (150, 93), (169, 93)),
+        ("SMG recoil, foregrip and barrel tip lift slightly", (118, 138), (95, 213, 0), (148, 213, 0), (146, 91), (166, 88)),
+        ("SMG controlled burst, return to sight line", (120, 137), (95, 213, 0), (148, 213, 0), (152, 92), (171, 92)),
+        ("SMG settles while still braced and facing right", (119, 138), (95, 213, 0), (148, 213, 0), (149, 94), (167, 94)),
+    ),
+}
+
+
+def hero_joint(start, end, upper, lower, bend):
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    distance = math.hypot(dx, dy)
+    ux, uy = (dx / distance, dy / distance) if distance else (0, 1)
+    length = min(upper + lower - 0.5, max(abs(upper - lower) + 0.5, distance))
+    base = (upper ** 2 - lower ** 2 + length ** 2) / (2 * length)
+    offset = math.sqrt(max(0, upper ** 2 - base ** 2)) * bend
+    return ((start[0] + ux * base + uy * offset, start[1] + uy * base - ux * offset),
+            (start[0] + ux * length, start[1] + uy * length))
+
+
+def hero_v3_grid(action, *, key="#FF00FF", cell_width=256):
+    frames = HERO_V3[action]
+    size = 256
+    image = Image.new("RGB", (cell_width * 4, size * (len(frames) // 4)), key)
+    for index, (_, hip, near, far, hand_far, hand_near) in enumerate(frames):
+        tile = Image.new("RGB", (size, size), key)
+        draw = ImageDraw.Draw(tile)
+        draw.line((35, HERO_FLOOR + 2, 221, HERO_FLOOR + 2), fill="#945d95", width=1)
+        lean = 15 if action == "run" else 9 if action != "idle" else 4
+        shoulder = hip[0] + lean, hip[1] - 49
+        head = shoulder[0] + 4, shoulder[1] - 23
+
+        def leg(foot, color):
+            knee, ankle = hero_joint(hip, foot[:2], 46, 43, 1)
+            toe = ankle[0] + 15 * math.cos(foot[2]), ankle[1] + 15 * math.sin(foot[2])
+            draw.line([hip, knee, ankle], fill=color, width=13, joint="curve")
+            draw.line([ankle, toe], fill=color, width=9)
+
+        def arm(hand, color):
+            elbow, wrist = hero_joint(shoulder, hand, 27, 26, -1)
+            draw.line([shoulder, elbow, wrist], fill=color, width=10, joint="curve")
+            draw.ellipse((wrist[0]-5, wrist[1]-5, wrist[0]+5, wrist[1]+5), fill=color)
+            return wrist
+
+        leg(far, "#555b75")
+        arm(hand_far, "#555b75")
+        leg(near, "#192e40")
+        draw.polygon([(shoulder[0] - 13, shoulder[1] - 5), (shoulder[0] + 11, shoulder[1] - 4),
+                      (hip[0] + 11, hip[1] + 3), (hip[0] - 12, hip[1] + 1)], fill="#223a4b")
+        draw.line([hip, shoulder, head], fill="#223a4b", width=11)
+        draw.ellipse((head[0]-13, head[1]-16, head[0]+12, head[1]+13), fill="#192e40")
+        draw.line((head[0] + 2, head[1] - 3, head[0] + 13, head[1] - 3), fill="#8cefe7", width=3)
+        wrist = arm(hand_near, "#192e40")
+        if action == "attack" and index < 4:
+            end = ((52, 59), (232, 99), (209, 158), (199, 142))[index]
+            draw.line([wrist, end], fill="#c3f8ff", width=4)
+        elif action == "attack":
+            recoil = -7 if index == 5 else 0
+            draw.polygon([(wrist[0]-4, wrist[1]+2), (wrist[0]+45, wrist[1]+recoil),
+                          (wrist[0]+45, wrist[1]+recoil-8), (wrist[0]-4, wrist[1]-9)], fill="#3d566e")
+        trim = (size - cell_width) // 2
+        image.paste(tile.crop((trim, 0, trim + cell_width, size)),
+                    (index % 4 * cell_width, index // 4 * size))
+    return image
+
+
 def main():
     parser = argparse.ArgumentParser(description="Draw a numbered side-view mannequin pose strip.")
     parser.add_argument("action", choices=ACTIONS)

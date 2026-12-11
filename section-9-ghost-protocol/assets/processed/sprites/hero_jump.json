@@ -1,0 +1,68 @@
+{
+  "image": "hero_jump.png",
+  "normal": "hero_jump_normal.png",
+  "width": 1024,
+  "height": 256,
+  "columns": 4,
+  "rows": 1,
+  "frames": [
+    {
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "Takeoff: compressed knees and arms driving forward"
+    },
+    {
+      "x": 256,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "Ascending: knees tuck, one thigh high and the other trailing"
+    },
+    {
+      "x": 512,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "Vault: lead hand reaches forward, rear boot kicks back"
+    },
+    {
+      "x": 768,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "Descent: legs extend below hips, arms spread to balance"
+    }
+  ],
+  "animations": {
+    "jump": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "vault": [
+      0,
+      1,
+      2,
+      3
+    ]
+  }
+}

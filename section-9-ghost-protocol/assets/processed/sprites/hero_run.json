@@ -1,0 +1,110 @@
+{
+  "image": "hero_run.png",
+  "normal": "hero_run_normal.png",
+  "width": 1024,
+  "height": 512,
+  "columns": 4,
+  "rows": 2,
+  "frames": [
+    {
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "Right heel strike, long split stride, left elbow leading"
+    },
+    {
+      "x": 256,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "Right-leg weight absorption, flexed knee, left heel rises"
+    },
+    {
+      "x": 512,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "Left knee drives forward in passing stride, right toe bears weight"
+    },
+    {
+      "x": 768,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "Right toe pushes off behind, left foot reaches forward"
+    },
+    {
+      "x": 0,
+      "y": 256,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "Left heel strike, long split stride, right elbow leading"
+    },
+    {
+      "x": 256,
+      "y": 256,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "Left-leg weight absorption, flexed knee, right heel rises"
+    },
+    {
+      "x": 512,
+      "y": 256,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "Right knee drives forward in passing stride, left toe bears weight"
+    },
+    {
+      "x": 768,
+      "y": 256,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "Left toe pushes off behind, right foot reaches forward"
+    }
+  ],
+  "animations": {
+    "run": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  }
+}

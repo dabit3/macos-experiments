@@ -24,6 +24,14 @@ export class AudioBank {
       this.master = this.context.createGain();
       this.master.gain.value = this.muted ? 0 : 0.78;
       this.master.connect(this.context.destination);
+      this.footstep = this.context.createBuffer(1, Math.ceil(this.context.sampleRate * 0.085), this.context.sampleRate);
+      const splash = this.footstep.getChannelData(0);
+      for (let i = 0; i < splash.length; i++) {
+        const t = i / this.context.sampleRate;
+        splash[i] = (Math.random() * 2 - 1) * Math.exp(-t * 59) * 0.6
+          + (Math.sin(t * Math.PI * 2 * 227) * 0.48 + Math.sin(t * Math.PI * 2 * 1040) * 0.20)
+          * Math.exp(-t * 108);
+      }
       this.decoded = Promise.all([...this.raw].map(async ([name, data]) => {
         this.buffers.set(name, await this.context.decodeAudioData(data.slice(0)));
       }));
@@ -73,11 +81,11 @@ export class AudioBank {
   }
 
   play(name) {
-    const buffer = this.buffers.get(name);
+    const buffer = name === 'footstep' ? this.footstep : this.buffers.get(name);
     if (this.muted || !buffer || this.context.state !== 'running') return;
     const source = this.context.createBufferSource();
     const gain = this.context.createGain();
-    gain.gain.value = LEVELS[name] ?? 0.4;
+    gain.gain.value = name === 'footstep' ? 0.15 : LEVELS[name] ?? 0.4;
     source.buffer = buffer;
     source.playbackRate.value = 0.94 + Math.random() * 0.12;
     source.connect(gain).connect(this.master);

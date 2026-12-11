@@ -14,6 +14,94 @@ const until = (game, condition, input, limit = 180) => {
   assert.ok(condition(), JSON.stringify(game.hero));
 };
 
+test('run animation follows distance and emits both contact steps without sliding in place', () => {
+  const sounds = [];
+  const game = new Engine(quietLevel, { sound: (name) => sounds.push(name) });
+  game.start();
+  const h = game.hero;
+  const seen = new Set();
+  const contacts = [];
+  for (let i = 0; i < 35; i++) {
+    const count = sounds.length;
+    game.tick(frame, { right: true });
+    assert.equal(h.atlas, 'hero_run');
+    seen.add(h.frame);
+    if (sounds.length !== count) {
+      assert.equal(game.footfalls.at(-1).kind, 'step');
+      contacts.push(h.frame);
+    }
+  }
+  assert.deepEqual([...seen], [0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(contacts, [0, 4, 0]);
+  game.tick(frame, { left: true });
+  assert.equal(game.footfalls.at(-1).kind, 'skid');
+  advance(game, 60);
+  assert.equal(h.atlas, 'hero_idle');
+  assert.equal(game.footfalls.length, 0);
+});
+
+test('coyote time and jump buffering accept near misses but reject expired input', () => {
+  const open = { ...quietLevel, platforms: [{ x: 0, y: 400, width: 300, height: 8 },
+    { x: 320, y: 460, width: 300, height: 8 }], blockers: [], vaultableWalls: [],
+  spawn: { x: 296, y: 400 } };
+  const game = new Engine(open);
+  game.start();
+  const h = game.hero;
+  until(game, () => !h.grounded, { right: true });
+  advance(game, 2, { right: true });
+  game.tick(frame, { jump: true });
+  assert.equal(h.frame, 0);
+  assert.ok(h.vy < 0);
+  until(game, () => h.frame === 1);
+  h.x = 450;
+  h.y = 433;
+  h.vy = 180;
+  game.tick(frame, { jump: true });
+  assert.equal(h.frame, 3);
+  until(game, () => h.grounded);
+  assert.ok(game.footfalls.some(({ kind }) => kind === 'land'));
+  game.tick(frame);
+  assert.ok(h.vy < 0);
+  h.y = 130;
+  h.vy = 0;
+  game.tick(frame, { jump: true });
+  until(game, () => h.grounded);
+  advance(game, 3);
+  assert.ok(h.grounded);
+});
+
+test('security charges before firing, cloak cancels a charge, and a front parry returns the shot', () => {
+  const custom = { ...quietLevel, blockers: [], vaultableWalls: [],
+    enemies: [{ kind: 'guard', x: level.spawn.x + 230, y: level.spawn.y }] };
+  const game = new Engine(custom);
+  game.start();
+  const guard = game.units[0];
+  until(game, () => guard.charge);
+  assert.equal(game.projectiles.length, 0);
+  game.tick(frame, { cloak: true });
+  assert.equal(guard.charge, null);
+  advance(game, 18);
+  assert.equal(game.projectiles.length, 0);
+  game.tick(frame, { cloak: true });
+  until(game, () => game.projectiles.length > 0);
+  assert.equal(game.hero.hp, 100);
+  until(game, () => game.projectiles[0].x - game.hero.x < 112);
+  game.tick(frame, { katana: true });
+  assert.equal(game.deflections, 1);
+  assert.equal(game.hitStop, 0.045);
+  assert.ok(game.projectiles[0].reflected && game.projectiles[0].vx > 0);
+  until(game, () => guard.hp < 60);
+  assert.equal(game.hero.hp, 100);
+
+  game.start();
+  game.tick(frame, { left: true });
+  until(game, () => game.projectiles.length > 0);
+  until(game, () => game.projectiles[0].x - game.hero.x < 112);
+  game.tick(frame, { katana: true });
+  assert.equal(game.deflections, 0);
+  until(game, () => game.hero.hp < 100);
+});
+
 test('level geometry supports the two vaults and upper-tier route to extraction', () => {
   const sounds = [];
   const game = new Engine(quietLevel, { sound: (name) => sounds.push(name) });

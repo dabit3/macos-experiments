@@ -165,7 +165,8 @@ export class Renderer {
 
   async load() {
     const atlases = [
-      ...['hero', 'enforcer', 'drone', 'turret'].map((name) => ['sprites', name]),
+      ...['hero_run', 'hero_idle', 'hero_jump', 'hero_attack', 'enforcer', 'drone', 'turret']
+        .map((name) => ['sprites', name]),
       ...['vfx_cloak', 'vfx_hack', 'vfx_slash', 'vfx_muzzle'].map((name) => ['vfx', name]),
     ];
     const loadAtlas = async ([folder, name]) => {
@@ -303,17 +304,13 @@ export class Renderer {
     }
     const hero = engine.hero;
     if (hero.hp) {
-      const atlas = this.atlases.hero;
       for (const ghost of engine.ghosts) {
         const fade = 1 - (engine.time - ghost.start) / 0.17;
-        this.drawFrame(atlas, atlas.animations.katana[0], ghost.x, ghost.y,
+        this.drawFrame(this.atlases.hero_attack, ghost.frame, ghost.x, ghost.y,
           0.49, ghost.facing, [0.28, 2.0, 2.6, 0.53 * fade], 0);
       }
-      const frames = atlas.animations[hero.action] || atlas.animations.idle;
-      const index = hero.action === 'katana' ? Number(hero.actionUntil - engine.time < 0.135)
-        : Math.floor(engine.time * (hero.action === 'run' ? 13 : 3)) % frames.length;
       const tint = engine.damageFlash > 0 ? [1.28, 0.71, 0.81, 1] : [1.04, 1.06, 1.09, 1];
-      this.drawFrame(atlas, frames[index], hero.x, hero.y, 0.49, hero.facing, tint, Number(hero.cloak));
+      this.drawFrame(this.atlases[hero.atlas], hero.frame, hero.x, hero.y, 0.49, hero.facing, tint, Number(hero.cloak));
     }
     for (const effect of engine.effects) {
       const atlas = this.atlases[effect.name];
@@ -341,6 +338,21 @@ export class Renderer {
       line(ray.x * 0.14 + ray.tx * 0.86, ray.y * 0.14 + ray.ty * 0.86,
         ray.tx, ray.ty, ray.width * 1.1, [1, 0.99, 0.87, alpha]);
     }
+    for (const spray of engine.footfalls) {
+      const age = engine.time - spray.start;
+      const alpha = Math.max(0, 1 - age / 0.24);
+      const water = spray.kind === 'step';
+      const wall = spray.kind === 'wall';
+      const tint = water ? [0.29, 0.86, 1] : wall ? [1, 0.64, 0.31] : [0.53, 0.65, 0.69];
+      for (let i = 0; i < (water ? 7 : 10); i++) {
+        const vx = (i - (water ? 3 : 5)) * 19 + spray.direction * 46;
+        const vy = -(20 + (i * 37 % 70));
+        const t = Math.max(0, age - (wall ? 0.035 : 0.025));
+        line(spray.x + vx * t, spray.y + vy * t + 220 * t ** 2,
+          spray.x + vx * age, spray.y + vy * age + 220 * age ** 2, wall ? 1.6 : 1.3,
+          [...tint, alpha * (water || wall ? 0.72 : 0.35)]);
+      }
+    }
     for (const burst of engine.sparks) {
       const age = engine.time - burst.start;
       const alpha = Math.max(0, 1 - age / 0.27);
@@ -367,9 +379,22 @@ export class Renderer {
       }
     }
     for (const unit of engine.units) {
-      if (!unit.hp || unit.trace < 0.24 || unit.kind !== 'turret'
-        || unit.hackedUntil > engine.time || engine.hero.cloak) continue;
-      line(unit.x, unit.y - 34, engine.hero.x, engine.hero.y - 47, 1.2, [1, 0.16, 0.50, unit.trace * 0.42]);
+      if (!unit.charge) continue;
+      const { x, y, originY, start, ends } = unit.charge;
+      const charge = clamps((engine.time - start) / (ends - start), 0, 1);
+      const spread = (1 - charge) * 17;
+      for (const offset of [-spread, spread]) {
+        line(unit.x, originY, x, y + offset, 1.4, [1, 0.09, 0.29, 0.26 + charge * 0.53]);
+      }
+      line(unit.x, originY, x, y, 3 + charge * 6, [1, 0.05, 0.24, 0.12 + charge * 0.18]);
+    }
+    for (const shot of engine.projectiles) {
+      const color = shot.reflected ? [0.22, 0.95, 1] : [1, 0.18, 0.37];
+      const x = shot.x - shot.vx * 0.026;
+      const y = shot.y - shot.vy * 0.026;
+      line(x, y, shot.x, shot.y, 8, [...color, 0.35]);
+      line(x, y, shot.x, shot.y, 2.8, [...color, 0.96]);
+      line(shot.x - shot.vx * 0.010, shot.y - shot.vy * 0.010, shot.x, shot.y, 1.5, [1, 0.94, 0.94, 1]);
     }
     if (engine.mode === 'playing') {
       const extract = engine.level.extraction;

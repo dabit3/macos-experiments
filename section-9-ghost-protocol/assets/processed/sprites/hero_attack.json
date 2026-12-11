@@ -1,0 +1,112 @@
+{
+  "image": "hero_attack.png",
+  "normal": "hero_attack_normal.png",
+  "width": 1024,
+  "height": 512,
+  "columns": 4,
+  "rows": 2,
+  "frames": [
+    {
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "Katana wind-up, sword drawn back behind shoulder"
+    },
+    {
+      "x": 256,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "Katana horizontal cleave, hips drive forward into cut"
+    },
+    {
+      "x": 512,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "Katana follow-through, blade sweeps low across the body"
+    },
+    {
+      "x": 768,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "Katana recovery to a low ready stance"
+    },
+    {
+      "x": 0,
+      "y": 256,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "SMG aim with both hands, braced split stance"
+    },
+    {
+      "x": 256,
+      "y": 256,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "SMG recoil, foregrip and barrel tip lift slightly"
+    },
+    {
+      "x": 512,
+      "y": 256,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "SMG controlled burst, return to sight line"
+    },
+    {
+      "x": 768,
+      "y": 256,
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 128,
+        "y": 220
+      },
+      "pose": "SMG settles while still braced and facing right"
+    }
+  ],
+  "animations": {
+    "katana": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "smg": [
+      4,
+      5,
+      6,
+      7
+    ]
+  }
+}

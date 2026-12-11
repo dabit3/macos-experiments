@@ -5,6 +5,11 @@ const HALF_WIDTH = 18;
 const BODY = 68;
 const HACK_RANGE = 380;
 const HACK_COST = 28;
+const STRIDE_STEP = 16;
+const COYOTE_TIME = 0.10;
+const JUMP_BUFFER = 0.12;
+const SHOT_SPEED = 680;
+const DEFLECT_COLOR = [0.25, 0.96, 1];
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const distance = (x, y, tx, ty) => Math.hypot(x - tx, y - ty);
@@ -14,9 +19,9 @@ const lookY = (unit) => unit.y - (unit.kind === 'drone' ? 0 : unit.kind === 'tur
 const overlaps = (left, right, min, max) => right > min && left < max;
 
 const SECURITY = {
-  guard: { hp: 60, range: 320, speed: 56, delay: 0.82, damage: 11 },
+  guard: { hp: 60, range: 320, speed: 56, delay: 0.82, damage: 11, charge: 0.24 },
   drone: { hp: 42, range: 300, speed: 68, delay: 0.95, damage: 8 },
-  turret: { hp: 75, range: 340, speed: 0, delay: 0.74, damage: 13 },
+  turret: { hp: 75, range: 340, speed: 0, delay: 0.74, damage: 13, charge: 0.32 },
 };
 
 const EFFECTS = {
@@ -40,7 +45,10 @@ export class Engine {
     this.time = 0;
     this.effects = [];
     this.traces = [];
+    this.projectiles = [];
+    this.deflections = 0;
     this.sparks = [];
+    this.footfalls = [];
     this.ghosts = [];
     this.hitStop = 0;
     this.kick = null;
@@ -51,6 +59,8 @@ export class Engine {
       ...this.level.spawn, vx: 0, vy: 0, facing: 1, hp: 100, energy: 100, grounded: true,
       cloak: false, cover: false, vault: null, dropUntil: 0, action: 'idle', actionUntil: 0,
       regenAt: 0, lastDamage: -2, firedAt: -2, hackTarget: null, lungeUntil: 0, lungeFacing: 1,
+      lastGrounded: 0, jumpUntil: -1, takeoffAt: -2, stride: 0,
+      atlas: 'hero_idle', frame: 0, actionStart: 0, skidAt: -2, wallSparkAt: -2,
       cooldown: { katana: 0, smg: 0, cloak: 0, hack: 0 },
     };
     this.units = [
@@ -59,6 +69,7 @@ export class Engine {
     ].map((unit, index) => ({
       ...unit, id: index + 1, y0: unit.y, facing: index % 2 ? 1 : -1,
       hp: SECURITY[unit.kind].hp, trace: 0, hackedUntil: 0, fireAt: 0, firedAt: -2, deadAt: -2, hitAt: -2,
+      charge: null,
     }));
   }
 
@@ -115,6 +126,7 @@ export class Engine {
       if (target && h.energy >= HACK_COST) {
         target.hackedUntil = this.time + 10;
         target.trace = 0;
+        target.charge = null;
         h.hackTarget = target.id;
         h.cooldown.hack = this.time + 0.8;
         h.energy -= HACK_COST;
@@ -133,6 +145,7 @@ export class Engine {
       this.breakCloak();
       h.cooldown.katana = this.time + 0.35;
       h.action = 'katana';
+      h.actionStart = this.time;
       h.actionUntil = this.time + 0.26;
       h.lungeUntil = this.time + 0.10;
       h.lungeFacing = h.facing;
@@ -156,8 +169,11 @@ export class Engine {
       this.breakCloak();
       h.cooldown.smg = this.time + 0.16;
       h.firedAt = this.time;
-      h.action = 'smg';
-      h.actionUntil = this.time + 0.13;
+      if (h.action !== 'katana' || this.time >= h.actionUntil) {
+        h.action = 'smg';
+        h.actionStart = this.time;
+        h.actionUntil = this.time + 0.14;
+      }
       const x = h.x;
       const y = h.y - 51;
       const aim = Number.isFinite(input.aimX) && distance(x, y, input.aimX, input.aimY) > 20
@@ -214,6 +230,7 @@ export class Engine {
     this.sparks.push({ x: unit.x, y: lookY(unit), direction, color, start: this.time });
     unit.trace = Math.max(unit.trace, 0.5);
     if (!unit.hp) {
+      unit.charge = null;
       unit.deadAt = this.time;
       this.stats.takedowns++;
     }
@@ -255,10 +272,17 @@ export class Engine {
     const direction = Number(Boolean(input.right)) - Number(Boolean(input.left));
     if (direction) h.facing = direction;
     else if (input.smg && Number.isFinite(input.aimX)) h.facing = input.aimX >= h.x ? 1 : -1;
-    if (input.jump && !h.vault) {
+    if (input.jump) h.jumpUntil = this.time + JUMP_BUFFER;
+    const wasGrounded = h.grounded;
+    if (wasGrounded) h.lastGrounded = this.time;
+    if (this.time <= h.jumpUntil && !h.vault) {
       const wall = this.vaultWall();
-      if (wall) this.vaultTo(wall);
-      else if (h.grounded) {
+      if (wall) {
+        h.jumpUntil = -1;
+        this.vaultTo(wall);
+      } else if (this.time - h.lastGrounded <= COYOTE_TIME) {
+        h.jumpUntil = h.lastGrounded = -Infinity;
+        h.takeoffAt = this.time;
         h.grounded = false;
         h.vy = -JUMP;
         this.sound('sfx_vault');
@@ -274,11 +298,13 @@ export class Engine {
       if (t === 1) {
         h.vault = null;
         h.grounded = true;
+        this.footfall('land');
       }
       return;
     }
     if (input.drop && h.grounded) {
       h.dropUntil = this.time + 0.29;
+      h.lastGrounded = -Infinity;
       h.vy = 180;
       h.grounded = false;
     }
@@ -287,21 +313,41 @@ export class Engine {
       h.facing = h.lungeFacing;
       const last = this.ghosts.at(-1);
       if (!last || this.time - last.start >= 0.024) {
-        this.ghosts.push({ x: h.x, y: h.y, facing: h.facing, start: this.time });
+        this.ghosts.push({ x: h.x, y: h.y, facing: h.facing, frame: h.frame, start: this.time });
       }
     }
-    h.vx = lunging ? h.lungeFacing * 720 : direction * (h.cloak ? SPEED * 0.91 : SPEED);
+    const target = direction * (h.cloak ? SPEED * 0.91 : SPEED);
+    if (wasGrounded && direction * h.vx < -170 && this.time - h.skidAt > 0.24 && !lunging) {
+      h.skidAt = this.time;
+      this.footfall('skid', Math.sign(h.vx));
+    }
+    const speedDelta = dt * (wasGrounded ? (direction ? 2350 : 2900) : 1600);
+    h.vx = lunging ? h.lungeFacing * 720 : clamp(h.vx, -SPEED, SPEED);
+    if (!lunging) h.vx += clamp(target - h.vx, -speedDelta, speedDelta);
     const oldX = h.x;
     h.x = clamp(h.x + h.vx * dt, HALF_WIDTH, this.level.width - HALF_WIDTH);
+    let contact = null;
     for (const block of this.solids) {
       if (!overlaps(h.y - BODY, h.y - 0.5, block.y, block.y + block.height)) continue;
-      if (oldX + HALF_WIDTH <= block.x && h.x + HALF_WIDTH > block.x) h.x = block.x - HALF_WIDTH;
+      if (oldX + HALF_WIDTH <= block.x && h.x + HALF_WIDTH > block.x) {
+        h.x = block.x - HALF_WIDTH;
+        contact = block;
+      }
       if (oldX - HALF_WIDTH >= block.x + block.width && h.x - HALF_WIDTH < block.x + block.width) {
         h.x = block.x + block.width + HALF_WIDTH;
+        contact = block;
       }
     }
+    h.vx = (h.x - oldX) / dt;
     const oldY = h.y;
     h.vy += GRAVITY * dt;
+    if (!wasGrounded && h.vy > 0 && direction && this.level.vaultableWalls.includes(contact)) {
+      h.vy = Math.min(135, h.vy);
+      if (this.time - h.wallSparkAt > 0.075) {
+        h.wallSparkAt = this.time;
+        this.footfall('wall', -direction, h.x + HALF_WIDTH * direction, h.y - 42);
+      }
+    }
     h.y += h.vy * dt;
     h.grounded = false;
     if (h.vy >= 0) {
@@ -314,6 +360,7 @@ export class Engine {
         }
       }
       if (landing < Infinity) {
+        if (!wasGrounded && h.vy > 85) this.footfall('land', 0, h.x, landing);
         h.y = landing;
         h.vy = 0;
         h.grounded = true;
@@ -332,6 +379,96 @@ export class Engine {
       h.hp = 0;
       this.stop('lost');
     }
+  }
+
+  footfall(kind, direction = 0, x = this.hero.x, y = this.hero.y) {
+    this.footfalls.push({ kind, x, y, direction, start: this.time });
+    if (kind === 'step') this.sound('footstep');
+  }
+
+  animate(dt) {
+    const h = this.hero;
+    if (this.time < h.actionUntil) {
+      const progress = (this.time - h.actionStart) / (h.actionUntil - h.actionStart);
+      h.atlas = 'hero_attack';
+      h.frame = Math.min(3, Math.floor(progress * 4)) + (h.action === 'smg' ? 4 : 0);
+      return;
+    }
+    if (!h.grounded) {
+      h.action = 'vault';
+      h.atlas = 'hero_jump';
+      h.frame = h.vault ? (this.time - h.vault.start < 0.065 ? 0 : 2)
+        : this.time - h.takeoffAt < 0.065 ? 0 : h.vy < 0 ? 1 : 3;
+    } else if (Math.abs(h.vx) > 8) {
+      const starting = h.action !== 'run';
+      if (starting) h.stride = 0;
+      const previous = Math.floor(h.stride / STRIDE_STEP);
+      h.stride += Math.abs(h.vx) * dt;
+      const step = Math.floor(h.stride / STRIDE_STEP);
+      h.action = 'run';
+      h.atlas = 'hero_run';
+      h.frame = step % 8;
+      if (starting || (step !== previous && step % 4 === 0)) {
+        this.footfall('step', -Math.sign(h.vx), h.x + 17 * h.facing);
+      }
+    } else {
+      h.action = 'idle';
+      h.atlas = 'hero_idle';
+      h.frame = Math.floor(this.time * 2.2) % 4;
+    }
+  }
+
+  fire(unit, x, y, tx, ty, damage) {
+    const angle = Math.atan2(ty - y, tx - x);
+    this.projectiles.push({ x, y, vx: Math.cos(angle) * SHOT_SPEED, vy: Math.sin(angle) * SHOT_SPEED,
+      damage, reflected: false, expires: this.time + 0.95 });
+    unit.firedAt = this.time;
+    unit.fireAt = this.time + SECURITY[unit.kind].delay;
+  }
+
+  advanceProjectiles(dt) {
+    const h = this.hero;
+    const parrying = h.action === 'katana' && this.time - h.actionStart <= 0.19;
+    this.projectiles = this.projectiles.filter((shot) => {
+      if (shot.expires <= this.time) return false;
+      const steps = Math.max(1, Math.ceil(Math.hypot(shot.vx, shot.vy) * dt / 8));
+      for (let i = 0; i < steps; i++) {
+        if (this.solids.some((solid) => inside(shot.x, shot.y, solid))) return false;
+        if (!shot.reflected && parrying && (shot.x - h.x) * h.lungeFacing >= -8
+          && distance(shot.x, shot.y, h.x + 46 * h.lungeFacing, h.y - 45) < 72) {
+          shot.reflected = true;
+          shot.vx *= -1.35;
+          shot.vy *= -1.35;
+          shot.expires = this.time + 0.75;
+          this.deflections++;
+          this.hitStop = 0.045;
+          this.sparks.push({ x: shot.x, y: shot.y, direction: Math.sign(shot.vx),
+            color: DEFLECT_COLOR, start: this.time });
+          this.shake(h.lungeFacing, -0.55, 10);
+          return true;
+        }
+        if (shot.reflected) {
+          const target = this.units.find((unit) => unit.hp > 0 && unit.hackedUntil <= this.time
+            && distance(shot.x, shot.y, unit.x, lookY(unit)) < 23);
+          if (target) {
+            this.hit(target, 42, Math.sign(shot.vx), DEFLECT_COLOR);
+            return false;
+          }
+        } else if (Math.abs(shot.x - h.x) <= HALF_WIDTH && shot.y >= h.y - BODY && shot.y <= h.y) {
+          if (this.time - h.lastDamage > 0.2) {
+            h.hp = Math.max(0, h.hp - shot.damage);
+            h.lastDamage = this.time;
+            this.damageFlash = 0.3;
+            this.shake(Math.sign(shot.vx), -0.64, 12);
+          }
+          return false;
+        }
+        shot.x += shot.vx * dt / steps;
+        shot.y += shot.vy * dt / steps;
+      }
+      return true;
+    });
+    if (!h.hp) this.stop('lost');
   }
 
   security(dt) {
@@ -371,16 +508,16 @@ export class Engine {
         if (unit.x === min || unit.x === max) unit.facing *= -1;
       }
       if (unit.kind === 'drone') unit.y = unit.y0 + Math.sin(this.time * 2.4 + unit.id) * 9;
-      if (visible && unit.trace >= 0.93 && this.time >= unit.fireAt) {
-        unit.fireAt = this.time + rules.delay;
-        unit.firedAt = this.time;
-        this.trace(unit.x, uy, h.x, hy, [1, 0.20, 0.55], 0.16, 2.6);
-        if (this.time - h.lastDamage > 0.2) {
-          h.hp = Math.max(0, h.hp - rules.damage);
-          h.lastDamage = this.time;
-          this.damageFlash = 0.3;
-          this.shake(Math.sign(h.x - unit.x), -0.64, 12);
-        }
+      if (!visible) unit.charge = null;
+      else if (unit.charge) {
+        const { ends, x, y } = unit.charge;
+        if (this.time >= ends) {
+          this.fire(unit, unit.x, uy, x, y, rules.damage);
+          unit.charge = null;
+        } else if (ends - this.time > 0.09) Object.assign(unit.charge, { x: h.x, y: hy });
+      } else if (unit.trace >= 0.93 && this.time >= unit.fireAt) {
+        if (rules.charge) unit.charge = { x: h.x, y: hy, start: this.time, ends: this.time + rules.charge, originY: uy };
+        else this.fire(unit, unit.x, lookY(unit), h.x, hy, rules.damage);
       }
     }
     const alert = maxTrace > 0.89 ? 'ENGAGED' : maxTrace > 0.18 ? 'TRACE' : 'GHOST';
@@ -389,7 +526,6 @@ export class Engine {
       this.stats.alerts++;
     }
     this.alert = alert;
-    if (!h.hp) this.stop('lost');
   }
 
   tick(dt, input = {}) {
@@ -406,12 +542,15 @@ export class Engine {
       h.energy = Math.max(0, h.energy - 19 * dt);
       if (!h.energy) this.breakCloak();
     } else if (this.time >= h.regenAt) h.energy = Math.min(100, h.energy + (h.cover ? 30 : 19) * dt);
-    if (this.time > h.actionUntil) h.action = h.vault || !h.grounded ? 'vault' : h.vx ? 'run' : 'idle';
+    this.animate(dt);
+    this.advanceProjectiles(dt);
+    if (this.mode !== 'playing') return;
     this.security(dt);
     this.damageFlash = Math.max(0, this.damageFlash - dt);
     this.effects = this.effects.filter((item) => this.time - item.start < item.duration);
     this.traces = this.traces.filter((item) => this.time - item.start < item.duration);
     this.sparks = this.sparks.filter((item) => this.time - item.start < 0.27);
+    this.footfalls = this.footfalls.filter((item) => this.time - item.start < 0.24);
     this.ghosts = this.ghosts.filter((item) => this.time - item.start < 0.17);
   }
 }

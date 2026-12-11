@@ -50,17 +50,24 @@ button:disabled { visibility: hidden; }
   padding: 9px 25px;
   color: #d9fff9;
   border: 0;
-  background: linear-gradient(90deg, transparent, #122a36eb 25% 75%, transparent);
-  border-block: 1px solid #66b2b274;
+  background: transparent;
   font-size: 16px;
   font-weight: 800;
   letter-spacing: .24em;
-  text-shadow: 0 0 13px #89fceb8c;
+  text-shadow: 0 2px 7px #020810, 0 0 16px #89fceb8c;
 }
-.command::before, .command::after { content: ''; position: absolute; inset-block: 9px; width: 6px; background: var(--cyan); }
-.command::before { left: 0; clip-path: polygon(100% 0, 100% 20%, 28% 50%, 100% 80%, 100% 100%, 0 55%, 0 45%); }
-.command::after { right: 0; transform: scaleX(-1); clip-path: polygon(100% 0, 100% 20%, 28% 50%, 100% 80%, 100% 100%, 0 55%, 0 45%); }
-.command:hover, .command:focus-visible { background: linear-gradient(90deg, transparent, #28616de0 25% 75%, transparent); color: white; }
+.command::after {
+  content: '';
+  position: absolute;
+  inset: auto 29% 4px;
+  height: 1px;
+  background: var(--cyan);
+  box-shadow: 0 0 9px var(--cyan);
+  opacity: .42;
+}
+.command:hover, .command:focus-visible { color: white; }
+.command:focus-visible { outline: none; }
+.command:hover::after, .command:focus-visible::after { opacity: 1; }
 #loading { text-align: center; color: #ffb4ba; max-width: 80vw; }
 
 #hud { position: absolute; inset: 0; pointer-events: none; }
@@ -135,7 +142,7 @@ kbd { position: absolute; right: 3px; bottom: 1px; color: #c3f5fa; font: 700 10p
 #rank { color: var(--cyan); text-shadow: 0 0 18px #66f8e180; }
 [data-mode="lost"] #result { background: radial-gradient(ellipse at center, #30081152, #1e0611df 92%); }
 [data-mode="lost"] #result h2 span { display: block; color: #ff527c; background: repeating-linear-gradient(0deg, transparent 0 3px, #bd204241 3px 5px); text-shadow: 3px 0 #761027, 0 0 24px #c83150a9; border-block: 1px solid #d62d5877; margin-bottom: 26px; }
-[data-mode="lost"] .command { --cyan: #ff6f87; color: #ffd6dc; border-color: #ff678664; background: linear-gradient(90deg, transparent, #520b24aa 25% 75%, transparent); }
+[data-mode="lost"] .command { color: #ffd6dc; }
 [data-mode="paused"] #result h2 { margin-bottom: 20px; }
 #title-return { margin-top: 14px; font-size: 12px; }
 
