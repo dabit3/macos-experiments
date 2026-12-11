@@ -88,6 +88,19 @@ test('shots report the first surface contact for world effects',()=>{
   assert.equal(target.state.events.find(e=>e.type==='fire').impact,'actor');
 });
 
+test('a shot grazing a gatepost can hit the exposed edge of an enemy',()=>{
+  const game=createArena({...plan,setpieces:[{kind:'gate',x:3,z:14,turn:0}],
+    spawns:[{kind:'player',x:3,z:16},{kind:'ward',x:3,z:13}]});
+  const {player,enemies,events}=game.state;
+  player.x=19.5;
+  player.yaw=0;
+  const ward=enemies[0];
+  ward.x=19.9;
+  game.action('fire');
+  assert.equal(events.find(e=>e.type==='fire').impact,'actor');
+  assert(ward.hp<ward.spec.hp);
+});
+
 test('bounty can be retired by firing and cycles stop on the result',()=>{
   const game=range();
   pass(game,2.1,{fire:true});

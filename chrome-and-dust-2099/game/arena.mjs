@@ -165,7 +165,7 @@ export function createArena(plan) {
     const terrain=trace(player.x,player.z,ray.x,ray.z,limit,EYE,ray.y);
     let best=terrain.distance, victim;
     for (const e of enemies) {
-      if (e.hp <= 0 || !visible(player,e)) continue;
+      if (e.hp <= 0) continue;
       const x=e.x-player.x, z=e.z-player.z;
       const t = (x*ray.x+z*ray.z)/(ray.x**2+ray.z**2);
       if (t <= 0 || t >= best) continue;
