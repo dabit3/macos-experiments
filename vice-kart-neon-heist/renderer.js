@@ -1,16 +1,24 @@
 (() => {
   "use strict";
-  const { track, onRoute, gatePositions, gateHalfWidth, boostPads, abilities, turboColors } = Vice;
+  const { track, onRoute, nearest, circuit, gatePositions, gateHalfWidth, boostPads, abilities, turboColors } = Vice;
   const assets = "assets/";
   const images = {
     coast: "processed/sunset-coast.webp", land: "normals/sunset-coast.webp",
     plan: "plan/map_plan.png", karts: "processed/sunset-karts.webp", kartNormals: "normals/sunset-karts.webp",
-    icons: "processed/sunset-gear.webp", fx: "processed/sunset-fx.webp", fxNormals: "normals/sunset-fx.webp"
+    icons: "processed/sunset-gear.webp", fx: "processed/sunset-fx.webp", fxNormals: "normals/sunset-fx.webp",
+    street: "processed/sunset-street.webp", streetNormals: "normals/sunset-street.webp"
   };
   const squash = .83;
   const TAU = Math.PI*2;
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const angleDelta = (a, b) => Math.atan2(Math.sin(b-a), Math.cos(b-a));
+  const streetSizes = [164, 127, 103, 133, 105, 65];
+  const street = Array.from({length: 30}, (_, i) => {
+    const s = circuit * (i + .31) / 30;
+    const side = i % 2 ? -1 : 1;
+    const kind = [0,2,1,5,2,0,4,1,0,3,2,5,1,4,0][i % 15];
+    return {...onRoute(s, side * (113 + (i * 13 % 29))), kind, size: streetSizes[kind]};
+  }).filter(prop => nearest(prop.x,prop.y).distance > gateHalfWidth + 19);
   const vertex = `#version 300 es
   precision highp float;
   uniform vec2 camera, viewport, right, down;
@@ -28,6 +36,10 @@
       vec2 p = (local - .5) * rect.zw;
       world = rect.xy + right*p.x + down*p.y;
       vec2 q = world - camera;
+      if (mode == 4) {
+        q -= down*rect.w*.46;
+        world = rect.xy + right*p.x*.28;
+      }
       vec2 screen = vec2(dot(q,right), dot(q,down)) / viewport;
       gl_Position = vec4(screen.x*2., -screen.y*2., 0., 1.);
     }
@@ -43,8 +55,8 @@
   uniform vec4 atlas;
   uniform int mode, count;
   uniform float alpha, dusk;
-  uniform vec4 lightPos[6], lightColor[6];
-  uniform vec2 lightDir[6];
+  uniform vec4 lightPos[9], lightColor[9];
+  uniform vec2 lightDir[9];
   void main() {
     if (mode == 3) {
       float shadow = 1.-smoothstep(.25,.5,length(local-.5));
@@ -74,9 +86,13 @@
     }
     n = normalize(vec3(n.xy,max(.43,n.z)));
     float sun = max(.15,dot(n,normalize(vec3(-.62,-.45,.82))));
-    vec3 ambient = mix(vec3(1.12,.98,.93),vec3(.71,.78,.99),dusk);
-    vec3 lit = color*(ambient+sun*vec3(.08,.052,.035));
-    for (int i=0; i<6; i++) {
+    vec3 ambient = mix(vec3(1.07,.83,.78),vec3(.38,.47,.78),dusk);
+    vec3 lit = color*(ambient+sun*mix(vec3(.23,.14,.065),vec3(.045,.067,.12),dusk));
+    if (mode == 0) {
+      float coast = smoothstep(.22,.95,uv.x);
+      lit += color*mix(vec3(.24,.09,.021),vec3(.025,.11,.22),dusk)*coast;
+    }
+    for (int i=0; i<9; i++) {
       if (i>=count) break;
       vec2 delta = lightPos[i].xy-world;
       float dist = length(delta);
@@ -185,10 +201,10 @@
       gl.uniform1f(u.alpha,opacity);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }
-    lighting(race) {
+    lighting(race, props, dusk) {
       const pos=[], color=[], dir=[];
       const add = (x,y,r,rgb,a,cone=0,theta=0) => {
-        if (pos.length >= 24) return;
+        if (pos.length >= 36) return;
         pos.push(x,y,r,cone); color.push(...rgb,a);
         dir.push(Math.cos(theta),Math.sin(theta));
       };
@@ -202,6 +218,11 @@
       }
       const fx = race.effects.at(-1);
       if (fx) add(fx.x,fx.y,155,fx.kind===3 ? [1,.55,.19] : [.2,.62,1],(1-t+fx.start)*3.4);
+      const lamps = props.filter(prop => prop.kind===2 || prop.kind===4).sort((a,b)=>
+        Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y));
+      for (const lamp of lamps.slice(0,3)) {
+        add(lamp.x,lamp.y,165,lamp.kind===2 ? [1,.56,.21] : [.13,1,.84],.35+dusk*2.4);
+      }
       this.gl.uniform1i(this.u.count,dir.length/2);
       this.gl.uniform4fv(this.u.lightPos,pos);
       this.gl.uniform4fv(this.u.lightColor,color);
@@ -228,33 +249,50 @@
       const kick = race.shake*24;
       const eye = { x:p.x+Math.sin(race.t*97)*kick, y:p.y+Math.cos(race.t*67)*kick };
       const v = Renderer.camera(w,h,eye,this.angle,lead);
-      this.lighting(race);
+      const depth = c => c.x*v.dx+c.y*v.dy;
+      const visible = (c,margin = 84) => Math.abs((c.x-v.x)*v.rx+(c.y-v.y)*v.ry)<v.width/2+margin &&
+                           Math.abs((c.x-v.x)*v.dx+(c.y-v.y)*v.dy)<v.height/2+margin;
+      const props = street.filter(prop => visible(prop,prop.size/squash));
+      const dusk = clamp((race.lap-1)*.29+race.t*.005,0,.92);
+      this.lighting(race,props,dusk);
       gl.uniform2f(u.camera,v.x,v.y);
       gl.uniform2f(u.right,v.rx,v.ry);
       gl.uniform2f(u.down,v.dx,v.dy);
       gl.uniform2f(u.viewport,v.width,v.height);
-      gl.uniform1f(u.dusk,clamp((race.lap-1)*.26+race.t*.004,0,.72));
+      gl.uniform1f(u.dusk,dusk);
       this.bind(0,"coast"); this.bind(1,"land");
       gl.uniform1i(u.mode,0); gl.uniform1f(u.alpha,1);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
-      const visible = c => Math.abs((c.x-v.x)*v.rx+(c.y-v.y)*v.ry)<v.width/2+84 &&
-                           Math.abs((c.x-v.x)*v.dx+(c.y-v.y)*v.dy)<v.height/2+84;
-      const cars = [...race.rivals,...race.police,p].filter(visible).sort((a,b)=>
-        (a.x-b.x)*v.dx+(a.y-b.y)*v.dy);
+      const cars = [...race.rivals,...race.police,p].filter(car => visible(car));
       gl.uniform1i(u.mode,3);
+      for (const prop of props) {
+        this.quad(prop.x+prop.size*.19,prop.y+prop.size*.14,prop.size*.8,prop.size*.34,.61-dusk*.25);
+        this.quad(prop.x,prop.y,prop.size*.40,prop.size*.20,.51);
+      }
       for (const car of cars) this.quad(car.x+8,car.y+7,80,48,.66);
       gl.uniform1i(u.mode,2); this.bind(0,"icons");
       for (const box of race.boxes) if (box.ready <= race.t && visible(box)) {
         this.quad(box.x,box.y+Math.sin(race.t*8+box.x)*5,58,58,.96,2,1,3,2);
       }
       for (const drop of race.drops) if (visible(drop)) this.quad(drop.x,drop.y,56,56,1,1,1,3,2);
-      gl.uniform1i(u.mode,1); this.bind(0,"karts"); this.bind(1,"kartNormals");
-      for (const car of cars) {
-        const a = car.angle;
+      let spriteMode = 0;
+      for (const sprite of [...cars,...props].sort((a,b)=>depth(a)-depth(b))) {
+        const mode = sprite.kind === undefined ? 1 : 4;
+        if (spriteMode !== mode) {
+          spriteMode = mode;
+          gl.uniform1i(u.mode,mode);
+          this.bind(0,mode===4 ? "street" : "karts");
+          this.bind(1,mode===4 ? "streetNormals" : "kartNormals");
+        }
+        if (mode === 4) {
+          this.quad(sprite.x,sprite.y,sprite.size,sprite.size,1,sprite.kind%3,Math.floor(sprite.kind/3),3,2);
+          continue;
+        }
+        const a = sprite.angle;
         const facing = Math.atan2(Math.cos(a)*v.dx+Math.sin(a)*v.dy,Math.cos(a)*v.rx+Math.sin(a)*v.ry);
         const frame = (Math.round(facing/(Math.PI/4))+8)%8;
-        this.quad(car.x,car.y,car===p ? 90 : 82,car===p ? 90 : 82,1,frame%4,
-          2*car.skin+(frame>>2),4,10);
+        const size = sprite===p ? 90 : 82;
+        this.quad(sprite.x,sprite.y,size,size,1,frame%4,2*sprite.skin+(frame>>2),4,10);
       }
       gl.uniform1i(u.mode,1); this.bind(0,"fx"); this.bind(1,"fxNormals");
       for (const fx of race.effects) if (visible(fx)) {

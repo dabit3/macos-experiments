@@ -194,6 +194,22 @@ warm sepia shadows and cyan highlights, rich color gradations, no writing or bad
         PROCESSED / "sunset-title.webp", quality=93)
 
 
+def street_props():
+    raw = RAW / "sunset-street.png"
+    edit("""Game sprite sheet of six freestanding Ocean Drive street props matching the
+illustrated tropical style key. EXACT 3 columns and 2 rows, centered single sprite per
+cell, generous padding. Top row: tall lush royal palm, short windswept palm, tall art deco
+streetlight with warm amber glass. Bottom row: coral lifeguard tower on stilts, geometric
+neon turquoise and coral abstract marquee on a single post (no text), flowering bougainvillea
+in a round ivory planter. See each subject from a high three-quarter aerial angle with a
+readable upright silhouette, top and front both visible. Strong amber lighting from upper
+left, deep indigo shadows on the subject itself, saturated clean silhouettes. Entire
+subject from base to crown in each cell, do not crop. Outside silhouettes use exact flat
+chroma #FF00FF, no ground, no drop shadows, no grid, no text.""", raw, "3:2", 230)
+    art = solid_atlas(Image.open(raw), 3, 2, 192, PROCESSED / "sunset-street.webp")
+    studio.normal(art, NORMALS / "sunset-street.webp", art.size)
+
+
 if __name__ == "__main__":
     call("generate", {"prompt": """Canonical painterly art bible for a premium coastal arcade
 racing game, no letters. In overhead 60-degree camera a glossy turquoise short-wheelbase
@@ -206,7 +222,7 @@ weathering, luxurious illustration, detailed material transitions without clutte
                       "num_images": 1, "output_format": "png"}, STYLE)
     world.build_plan()
     with ThreadPoolExecutor(max_workers=6) as pool:
-        jobs = [pool.submit(job) for job in (landscape, racers, pickups, title, driver_cast)]
+        jobs = [pool.submit(job) for job in (landscape, racers, pickups, title, driver_cast, street_props)]
         for job in jobs:
             job.result()
         vfx()
