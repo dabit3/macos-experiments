@@ -44,6 +44,7 @@ globalThis.renderTier = () => {
 
 def desktop(browser, url, save, errors):
     page = browser.new_page(viewport={"width": 1280, "height": 720})
+    page.add_init_script("delete Array.prototype.findLast")
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
     page.route("**/main.js", lambda route: route.fulfill(

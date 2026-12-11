@@ -110,7 +110,12 @@ export class ArenaView {
     gl.uniform2f(p.uPixel, 1 / this.canvas.width, 1 / this.canvas.height);
     const lamp = m.stage >= 2 ? m.medbay : m.gates[1];
     gl.uniform2f(p.uLamp, (lamp.x - v.x) / v.width, 1 - (lamp.y - v.y) / v.height);
-    const rail = m.fx.findLast(f => f.index === 1);
+    let rail;
+    for (let i = m.fx.length - 1; i >= 0; i--) {
+      if (m.fx[i].index !== 1) continue;
+      rail = m.fx[i];
+      break;
+    }
     if (rail) gl.uniform4f(p.uPlasma, (rail.x - v.x) / v.width, 1 - (rail.y - v.y) / v.height, rail.ttl / rail.life, 0);
     else gl.uniform4f(p.uPlasma, 0, 0, 0, 0);
     gl.uniform1f(p.uWard, clamp((m.hero.x - 880) / 310, 0, 1));
