@@ -64,7 +64,7 @@ void main(){
     float sheen=smoothstep(.26,.89,.45+.32*ripple.x+.18*ripple.y);
     vec3 bottom=mix(tex.rgb*.31+vec3(.045,.104,.103),vec3(.012,.047,.073),depth);
     tex.rgb=mix(tex.rgb,bottom+reflected*mix(.16,.065,depth)+vec3(.034,.068,.08)*sheen,water);
-    reflection=water*pow(sheen,5.0)*(.36+.64*depth);
+    reflection=water*pow(sheen,6.0)*(.24+.46*depth);
     float tread=.52+.011*sin(swell.x)+.007*cos(swell.y*.6);
     foam=(1.0-smoothstep(.004,.026,abs(s-tread)))*smoothstep(-.16,.84,ripple.x+.32*ripple.y);
   }
@@ -95,6 +95,11 @@ void main(){
   lit=mix(lit,vec3(0.052,0.115,0.145),fog);
   lit+=vec3(1.0,0.45,0.14)*bloom+vec3(0.25,0.40,0.37)*foam*(1.0-dusk*0.58);
   lit+=vec3(.085,.15,.18)*reflection*(1.0-dusk*.54);
+  if(vFace<3.0){
+    vec2 edge=min(vWorld.xy+.5,vec2(25.5,23.5)-vWorld.xy);
+    float border=min(edge.x,edge.y)+.18*sin(vWorld.x*4.3+vWorld.y*2.8)*min(max(min(edge.x,edge.y),0.0),1.0);
+    lit=mix(vec3(.023,.038,.046),lit,smoothstep(.035,1.24,border));
+  }
   color=vec4(lit,tex.a);
 }`;
 
@@ -141,15 +146,16 @@ vec3 blur(vec2 dir){
 }
 void main(){
   if(extract){color=vec4(blur(vec2(4.0/resolution.x,0.0)),1.0);return;}
-  vec3 base=texture(scene,uv).rgb, bloom=blur(vec2(0.0,4.0/resolution.y));
+  vec4 plate=texture(scene,uv);
+  vec3 base=plate.rgb, bloom=blur(vec2(0.0,4.0/resolution.y));
   vec3 lit=base+bloom*(.19+dusk*.31);
   if(dusk>.01){
     vec2 r=(uv-moon)*vec2(resolution.x/resolution.y,1.0);
-    float a=atan(r.y,r.x), ray=pow(.5+.5*cos(a*24.0+.43*sin(a*9.0)),6.0);
+    float a=atan(r.y,r.x), ray=pow(.5+.5*cos(a*19.0+1.71*sin(a*5.0)),4.0);
     float mist=.39+.30*sin(uv.x*10.0+uv.y*13.0+clock*.08)+.16*cos(uv.y*27.0-uv.x*11.0-clock*.12);
     float shaft=ray*exp(-length(r)*1.58)*smoothstep(.06,.22,length(r));
     float shadow=1.0-smoothstep(.07,.45,dot(base,vec3(.25,.63,.12)));
-    lit+=vec3(.063,.16,.19)*(mist*.28+shaft*.41)*dusk*shadow;
+    lit+=vec3(.063,.16,.19)*(mist*.26+shaft*.35)*dusk*shadow*plate.a;
   }
   float falloff=smoothstep(.28,.73,length((uv-.5)*vec2(1.02,.97)));
   color=vec4(lit*(1.0-falloff*(.09+dusk*.12)),1.0);
@@ -334,7 +340,7 @@ export async function makeRenderer(canvas) {
     kickX=Math.sin(clock*67)*shake; kickY=Math.cos(clock*89)*shake*.6;
     const dusk=s.stage==='won'?.33:s.stage==='lost'||s.stage==='night'?1:Math.min(.72,Math.max(0,(s.elapsed/s.time.day-.65)*1.8));
     post?.begin(w,h);
-    gl.clearColor(.043,.065,.069,1);
+    gl.clearColor(.023,.038,.046,0);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     batches={flat:[],strata:[],shadow:[]};
     const camp=s.camp, lights=[[camp.x,camp.y,.83,(1.52+Math.sin(clock*15)*.15)*(s.fire/100+.12)]];
@@ -354,9 +360,10 @@ export async function makeRenderer(canvas) {
         const east=cliffHeight(row[x+1]), south=cliffHeight(s.world[y+1]?.[x]);
         if(east<z) quad('strata',0,[b,c,vertex(x+r,y+r,east),vertex(x+r,y-r,east)],[.64,.74,.74],1);
         if(south<z) quad('strata',0,[d,c,vertex(x+r,y+r,south),vertex(x-r,y+r,south)],[.69,.75,.74],2);
-        if(south<z && (x+y)%2===0)
+        const interior=x>0&&y>0&&x<row.length-1&&y<s.world.length-1;
+        if(interior && south<z && (x+y)%2===0)
           sprite('cliff-bank',seed%4,x-.12,y+.49,south+.015,2.9+seed*.018,(z-south)*1.12+.39,[.72,.83,.81],0,seed%3===0);
-        if(east<z && (x+y)%2!==0)
+        if(interior && east<z && (x+y)%2!==0)
           sprite('cliff-bank',seed%4,x+.49,y-.12,east+.015,2.7+seed*.016,(z-east)*1.12+.38,[.69,.79,.8],0,seed%3===0);
       }
       if(t.hits && t.kind==='forest'){
