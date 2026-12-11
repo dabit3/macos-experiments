@@ -24,10 +24,12 @@ button:focus-visible{outline:1px solid var(--mint);outline-offset:4px}
 .title-era{padding-top:.35em;font-size:clamp(10px,1.55vw,20px);letter-spacing:.36em;color:var(--bone)}
 .title-era span{color:var(--copper)}
 .title-menu{position:relative;margin-top:clamp(22px,7vh,74px);display:grid;justify-items:start;gap:5px}
-.menu-action{display:flex;align-items:center;gap:24px;justify-content:space-between;min-width:15ch;min-height:44px;padding:0 14px 0 12px;border-left:2px solid currentColor;background:linear-gradient(85deg,#202b25c2,transparent);text-align:left;font-weight:700;font-size:clamp(13px,1.35vw,19px);letter-spacing:.14em;color:var(--mint)}
-.menu-action span{font-size:10px;opacity:.7}
-.menu-action.minor{color:var(--bone);font-size:12px;background:linear-gradient(85deg,#202b2588,transparent)}
-.menu-action:hover,.menu-action[aria-expanded=true]{color:var(--ink);background:var(--mint)}
+.menu-action{--accent:var(--mint);position:relative;display:flex;align-items:center;min-width:15ch;min-height:44px;padding:0 10px 0 41px;text-align:left;font-weight:700;font-size:clamp(13px,1.35vw,19px);letter-spacing:.14em;color:var(--accent);text-shadow:0 1px 6px #080b0a}
+.menu-action svg{position:absolute;left:0;width:30px;height:18px;opacity:.85;pointer-events:none}
+.menu-action.minor{color:var(--bone);font-size:12px}
+.menu-action.minor svg{opacity:0}
+.menu-action:hover,.menu-action:focus-visible,.menu-action[aria-expanded=true]{color:var(--accent);text-shadow:0 0 12px var(--accent),0 1px 6px #080b0a}
+.menu-action:hover svg,.menu-action:focus-visible svg,.menu-action[aria-expanded=true] svg{opacity:1}
 .menu-action:disabled{cursor:wait;opacity:.5}
 #bindings{position:absolute;z-index:1;top:0;left:max(194px,16vw);background:linear-gradient(90deg,#101713e8,#1017135e);border-left:1px solid #9ef9d2a6;padding:9px 14px}
 #bindings dl{margin:0;font-size:clamp(11px,1vw,16px);line-height:1.25}
@@ -91,9 +93,8 @@ button:focus-visible{outline:1px solid var(--mint);outline-offset:4px}
 .result p{margin:12px 0 6px;font-size:clamp(11px,1.4vw,15px);letter-spacing:.20em;color:var(--bone)}
 #results{color:var(--muted);font-size:10px;letter-spacing:.06em}
 .result-actions{display:grid;justify-content:center;gap:4px;margin-top:clamp(20px,5vh,42px)}
-.result-actions .menu-action{color:var(--result);min-height:38px}
+.result-actions .menu-action{--accent:var(--result);min-height:38px}
 .result-actions .menu-action.minor{color:var(--bone);font-size:11px}
-.result-actions .menu-action:hover{background:var(--result);color:var(--ink)}
 @keyframes band-in{from{opacity:0;clip-path:inset(47% 15%)}to{opacity:1;clip-path:inset(0)}}
 .mobile,#touch{display:none}
 .touch-mode .desktop{display:none}

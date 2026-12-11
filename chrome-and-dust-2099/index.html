@@ -11,6 +11,10 @@
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
     <symbol id="mark" viewBox="0 0 56 48"><path d="M2 3h13l13 22L41 3h13L28 46z M19 3h18l-9 15z" fill="currentColor"/></symbol>
+    <symbol id="brush-selector" viewBox="0 0 32 20">
+      <path fill="currentColor" d="M1 9l9-1 4-2 14-1-6 3 9 1-10 3-6 1-4 2-5-1 6-3-10 1zm6 7 12-3-4 4-10 1z"/>
+      <path fill="currentColor" opacity=".45" d="M0 7l16-4 5 1-9 2zm18 9 7-2-5 3z"/>
+    </symbol>
     <symbol id="rotor" viewBox="0 0 32 32"><path d="M16 3l8 3 5 10-5 10-8 3-8-3-5-10L8 6z M16 10l6 6-6 6-6-6z" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
     <symbol id="visor-icon" viewBox="0 0 32 32"><path d="M3 10h26v12H3z M8 16h6m4 0h6" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
     <symbol id="plasma-icon" viewBox="0 0 32 32"><path d="m17 2-9 16h7l-1 12 11-18h-8z" fill="currentColor"/></symbol>
@@ -80,8 +84,8 @@
         </h1>
         <div class="title-era">FRONTIER <span>2099</span></div>
         <div class="title-menu">
-          <button id="start" class="menu-action" type="button" disabled>LINKING<span aria-hidden="true">▰</span></button>
-          <button id="controls" class="menu-action minor" type="button" aria-expanded="false" aria-controls="bindings">CONTROLS<span aria-hidden="true">▰</span></button>
+          <button id="start" class="menu-action" type="button" disabled>LINKING<svg aria-hidden="true"><use href="#brush-selector"/></svg></button>
+          <button id="controls" class="menu-action minor" type="button" aria-expanded="false" aria-controls="bindings">CONTROLS<svg aria-hidden="true"><use href="#brush-selector"/></svg></button>
           <div id="bindings" hidden>
             <dl class="desktop"><div><dt>WASD</dt><dd>Move</dd></div><div><dt>MOUSE</dt><dd>Aim / fire</dd></div><div><dt>SHIFT</dt><dd>Sprint</dd></div><div><dt>1 / 2</dt><dd>Swap</dd></div><div><dt>R</dt><dd>Reload</dd></div><div><dt>G / Q</dt><dd>Plasma / thermal</dd></div></dl>
             <dl class="mobile"><div><dt>LEFT STICK</dt><dd>Move</dd></div><div><dt>DRAG RIGHT</dt><dd>Aim</dd></div><div><dt>RETICLE</dt><dd>Fire</dd></div></dl>
@@ -98,8 +102,8 @@
         <p id="result-copy"></p>
         <div id="results"></div>
         <nav class="result-actions" aria-label="Contract actions">
-          <button id="again" class="menu-action" type="button">REDEPLOY<span aria-hidden="true">▰</span></button>
-          <button id="home" class="menu-action minor" type="button">EXIT TO TITLE<span aria-hidden="true">▰</span></button>
+          <button id="again" class="menu-action" type="button">REDEPLOY<svg aria-hidden="true"><use href="#brush-selector"/></svg></button>
+          <button id="home" class="menu-action minor" type="button">EXIT TO TITLE<svg aria-hidden="true"><use href="#brush-selector"/></svg></button>
         </nav>
       </div>
     </section>
