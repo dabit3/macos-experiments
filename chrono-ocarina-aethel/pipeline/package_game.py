@@ -14,8 +14,8 @@ def data(path):
 if __name__ == "__main__":
     game = ROOT / "game"
     assets = ROOT / "assets"
-    style = data(assets / "processed/title.webp")
-    css = (game / "style.css").read_text(encoding="utf-8").replace("../assets/processed/title.webp", style)
+    css = (game / "style.css").read_text(encoding="utf-8")
+    css = re.sub(r"url\('\.\./(assets/[^']+)'\)", lambda match: f"url('{data(ROOT / match[1])}')", css)
     packed = {
         "../" + path.relative_to(ROOT).as_posix(): data(path)
         for folder, pattern in (("processed", "*.png"), ("normals", "*.png"), ("audio", "*.wav"))

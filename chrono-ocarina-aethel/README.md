@@ -22,6 +22,8 @@ On touchscreens, drag the left joystick and tap the item buttons. You can hold t
 
 ## Art and audio
 
+The pixel-art revision adds a second canonical style key, `assets/style/pixel_key.png`. Its locked-palette temple, painted logo and controls, and directional hero atlases are built by `python3 pipeline/pixel_assets.py all`. Start with `python3 pipeline/pixel_assets.py style` only if the canonical key is missing. The new temple and hero still use paired dense-perception normals; the earlier enemy and ability atlases remain in use for now. The pixel UI uses the SIL OFL-licensed Pixelify Sans, bundled with its license. The standalone packager embeds the font and all HUD artwork.
+
 `assets/style/style_key.png` is the canonical 2K fal Nano Banana 3 painting. The pipeline conditions each subsequent paint edit on that key and uses the semantic color plan to derive both the temple painting and the collision / spawn grid. The entire temple fits in one generation, so it does not need stitched chunks. Per-character turnarounds and procedural pose strips guide the directional walking atlases; dense-perception outputs supply paired surface normals. The four VFX atlases were painted from tiled static references. Their lower spectrogram strips are cropped and rebuilt into WAVs with seeded Griffin–Lim phase reconstruction.
 
 The processed PNGs, normal maps, and WAVs are checked in, so only **regeneration** needs Python packages and a fal credential. Raw production files are cached locally in `assets/raw/`.

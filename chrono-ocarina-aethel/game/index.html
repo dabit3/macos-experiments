@@ -8,19 +8,20 @@
 <main id="game" aria-label="Chrono Ocarina: Ruins of Aethel">
   <canvas id="world"></canvas><canvas id="ink"></canvas>
   <section id="hud" hidden>
-    <div class="mast">
-      <div class="wordmark"><b>◈</b> RUINS OF AETHEL</div>
+    <div class="vitals">
       <div id="hearts" aria-label="Health"></div>
-      <div id="phase"></div>
+      <div class="inventory"><i class="relic rupee"></i><span id="rupees">00</span><i class="relic key"></i><span id="keys">0</span></div>
+      <div id="phase" data-era="day"></div>
     </div>
-    <div class="quest"><span id="area"></span><strong id="objective"></strong><small id="hint"></small></div>
+    <figure class="cartography"><canvas id="minimap" width="144" height="90" aria-label="Temple map"></canvas><figcaption id="area"></figcaption></figure>
+    <div class="dialog"><strong id="objective"></strong><span id="hint"></span><span id="notice" aria-live="polite"></span><i aria-hidden="true">▾</i></div>
     <div id="boss" hidden><div>THE STONE WARDEN</div><progress max="8" value="8"></progress></div>
     <div class="loadout" aria-label="Abilities">
-      <button data-action="sword"><b>⚔</b><span>Sword <kbd>J</kbd></span></button>
-      <button data-action="shield"><b>⬟</b><span>Shield <kbd>K</kbd></span></button>
-      <button data-action="bow"><b>➶</b><span>Bow <kbd>L</kbd></span></button>
-      <button data-action="hook"><b>⌁</b><span>Hookshot <kbd>I</kbd></span></button>
-      <button data-action="ocarina"><b>♫</b><span>Ocarina <kbd>O</kbd></span></button>
+      <button data-action="sword" aria-label="Sword" title="Sword"><i class="relic sword"></i><kbd>J</kbd></button>
+      <button data-action="shield" aria-label="Shield" title="Shield"><i class="relic shield"></i><kbd>K</kbd></button>
+      <button data-action="bow" aria-label="Bow" title="Bow"><i class="relic bow"></i><kbd>L</kbd></button>
+      <button data-action="hook" aria-label="Hookshot" title="Hookshot"><i class="relic hook"></i><kbd>I</kbd></button>
+      <button data-action="ocarina" aria-label="Ocarina" title="Ocarina"><i class="relic ocarina"></i><kbd>O</kbd></button>
     </div>
     <div id="notes" hidden><small>MELODY OF TWILIGHT</small><div id="sequence"></div>
       <button data-action="note0">◇ <kbd>1</kbd></button>
@@ -29,20 +30,18 @@
     </div>
     <div id="joystick" aria-label="Movement joystick"><div></div></div>
     <button id="mute" aria-label="Toggle sound" title="Toggle sound">♪</button>
-    <div id="notice" aria-live="polite"></div>
   </section>
   <section id="cover">
-    <div class="brand"> <span>◈</span> &nbsp; THE AETHEL CHRONICLES &nbsp; <span>◈</span> </div>
+    <h1 class="sr-only">Chrono Ocarina: Ruins of Aethel</h1>
     <div class="hero-copy">
-      <div class="eyebrow" id="eyebrow">✧ &nbsp; CHAPTER I · THE FORGOTTEN TEMPLE</div>
-      <h1 id="headline">Chrono<br>Ocarina<span>.</span></h1>
-      <div id="subtitle">R U I N S &nbsp; O F &nbsp; A E T H E L</div>
-      <p id="story">An ancient song sleeps beneath the ruins. Cross the twilight veil and awaken the temple’s last guardian.</p>
-      <button id="play">Enter the ruins <span>→</span></button>
-      <p class="start-hint">WASD / ARROWS TO MOVE <i>·</i> CONTROLLER &amp; TOUCH READY</p>
+      <div id="eyebrow"></div>
+      <div id="headline" aria-hidden="true"></div>
+      <div id="subtitle">RUINS OF AETHEL</div>
+      <p id="story"></p>
+      <button id="play">Press Start</button>
       <p id="best"></p>
     </div>
-    <div class="plate"><span>01 / 01</span><div></div> A TEMPLE ADVENTURE</div>
+    <div class="chapter">I &nbsp; / &nbsp; THE FORGOTTEN TEMPLE</div>
   </section>
   <aside id="fatal" hidden role="alert"></aside>
 </main>

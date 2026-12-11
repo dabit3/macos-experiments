@@ -1,5 +1,5 @@
 import {makeRun,act,step,objective,SONG,GLYPHS} from './temple.js';
-import {makePainter} from './paint.js';
+import {makePainter,drawMinimap} from './paint.js';
 
 const byId=id=>document.getElementById(id);
 const [world,ink,cover,hud,play,notes,joystick]=['world','ink','cover','hud','play','notes','joystick'].map(byId);
@@ -61,12 +61,12 @@ function end() {
   }
   view='ending';endingAt=performance.now();hud.hidden=true;cover.hidden=false;
   cover.classList.add('ending');
-  byId('eyebrow').textContent=win?'✧  CHAPTER I · COMPLETE':'✧  CHAPTER I · JOURNEY ENDED';
-  byId('headline').innerHTML=win?'Dawn<br>returns<span>.</span>':'The ruins<br>remain<span>.</span>';
+  byId('eyebrow').textContent=win?'TEMPLE CLEARED':'JOURNEY ENDED';
+  byId('headline').textContent=win?'Victory':'Defeated';
   byId('subtitle').textContent=win?'THE STONE WARDEN FALLS':'THE TEMPLE KEEPS ITS SECRET';
   byId('story').textContent=win?`You restored the song of Aethel. Score: ${state.score.toLocaleString()} · ${Math.floor(state.elapsed)} seconds.`:
     'The ruins have not heard the last of you. Keep your shield raised through the enemy’s strike, then answer.';
-  play.innerHTML='Play again <span>↻</span>'; showBest();
+  play.textContent='Play again'; showBest();
 }
 
 function showBest() { byId('best').textContent=best?'BEST SCORE · '+best.toLocaleString():''; }
@@ -141,15 +141,18 @@ function controller() {
 }
 
 function updateHud() {
-  const values=[state.hero.hp,state.phase,state.cleared,state.shrine,state.hero.x>990,state.tune,state.note,
+  const values=[state.hero.hp,state.phase,state.cleared,state.shrine,state.hero.x>990,state.tune,state.note,state.kills,
     state.enemies[2].hp,state.hero.guard,state.noticeTime>0?state.notice:''];
   const key=values.join('|');
   if(key===serial) return;serial=key;
   const [area,goal,hint]=objective(state);
   byId('area').textContent=area;byId('objective').textContent=goal;byId('hint').textContent=hint;
-  byId('hearts').innerHTML=Array.from({length:5},(_,i)=>i<state.hero.hp?'♥':'<span class="empty">♥</span>').join('');
+  byId('hearts').innerHTML=Array.from({length:5},(_,i)=>`<i class="relic ${i<state.hero.hp?'life':'empty'}"></i>`).join('');
   byId('hearts').setAttribute('aria-label',`Health: ${state.hero.hp} of 5`);
-  byId('phase').textContent=state.phase==='day'?'☀  Daylight':'☾  Twilight';
+  byId('phase').textContent=state.phase==='day'?'Daylight':'Twilight';
+  byId('phase').dataset.era=state.phase;
+  byId('rupees').textContent=String(state.kills*5).padStart(2,'0');
+  byId('keys').textContent=state.cleared?'1':'0';
   byId('boss').hidden=state.hero.x<=990;
   byId('boss').querySelector('progress').value=state.enemies[2].hp;
   byId('notice').textContent=state.noticeTime>0?state.notice:'';
@@ -174,7 +177,7 @@ function frame(now) {
     dt-=.04;
   }
   for(const [name,pitch] of state.sounds.splice(0)) sound(name,pitch);
-  painter.draw(state);updateHud();
+  painter.draw(state);updateHud();drawMinimap(byId('minimap'),state);
   if(state.mode!=='play') end();
 }
 
