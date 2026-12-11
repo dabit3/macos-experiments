@@ -1,0 +1,153 @@
+"""Real Chrome input and screenshot smoke test. Run against a local static server."""
+import argparse
+from os import environ
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def run(browser, url, evidence):
+    page = browser.new_page(viewport={"width": 1280, "height": 720})
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.add_init_script("""(() => {
+      let frame, now = 1;
+      window.requestAnimationFrame = callback => { frame = callback; };
+      window.advanceGame = ms => {
+        for (let left = ms; left > 0; left -= 40) {
+          now += Math.min(40, left);
+          const callback = frame;
+          frame = undefined;
+          callback?.(now);
+        }
+      };
+    })()""")
+    page.goto(url)
+    expect(page.locator("#play")).to_be_enabled(timeout=20000)
+    page.screenshot(path=evidence / "title-1280x720.png")
+
+    def pause(ms):
+        page.evaluate("ms => window.advanceGame(ms)", ms)
+
+    def key(key, ms):
+        page.keyboard.down(key)
+        pause(ms)
+        page.keyboard.up(key)
+
+    def goal(text):
+        expect(page.locator("#objective")).to_have_text(text, timeout=3000)
+
+    page.keyboard.press("Enter")
+    pause(80)
+    expect(page.locator("#world")).to_have_attribute("data-renderer", "webgl2")
+    goal("Defeat the moss sentry")
+    pause(230)
+    page.screenshot(path=evidence / "courtyard-1280x720.png")
+    page.locator("#mute").focus()
+    page.keyboard.press("Space")
+    expect(page.locator("#mute")).to_have_text("♪")
+    key("d", 670)
+    page.keyboard.down("k")
+    pause(1250)
+    expect(page.locator("#notice")).to_have_text("Blocked!", timeout=6500)
+    expect(page.locator("#hearts")).to_have_attribute("aria-label", "Health: 5 of 5")
+    page.screenshot(path=evidence / "shield-1280x720.png")
+    for _ in range(6):
+        if page.locator("#objective").inner_text() != "Defeat the moss sentry":
+            break
+        page.keyboard.press("j")
+        pause(380)
+    goal("Shoot the crimson seal")
+    page.keyboard.up("k")
+    key("d", 2020)
+    key("w", 145)
+    page.keyboard.press("l")
+    pause(620)
+    goal("Play the shrine melody")
+    pause(270)
+    page.keyboard.press("o")
+    pause(40)
+    expect(page.locator("#notes")).to_be_visible()
+    page.screenshot(path=evidence / "shrine-1280x720.png")
+    page.keyboard.press("3")
+    pause(40)
+    expect(page.locator("#notice")).to_contain_text("melody slipped")
+    for glyph in "1321":
+        page.keyboard.press(glyph)
+    pause(40)
+    goal("Grapple across the chasm")
+    expect(page.locator("#phase")).to_contain_text("Twilight")
+    page.screenshot(path=evidence / "twilight-1280x720.png")
+    pause(250)
+    page.keyboard.press("i")
+    pause(500)
+    goal("Defeat the Stone Warden")
+    expect(page.locator("#boss")).to_be_visible()
+    key("d", 100)
+    page.keyboard.down("k")
+    pause(450)
+    page.screenshot(path=evidence / "warden-1280x720.png")
+    for _ in range(47):
+        if page.locator("#cover").is_visible():
+            break
+        page.keyboard.press("j")
+        pause(380)
+    expect(page.locator("#subtitle")).to_have_text("THE STONE WARDEN FALLS", timeout=1500)
+    page.keyboard.up("k")
+    expect(page.locator("#best")).to_contain_text("BEST SCORE")
+    best = page.evaluate("Number(localStorage.getItem('aethel.best.v1'))")
+    assert best > 0
+    page.screenshot(path=evidence / "victory-1280x720.png")
+    page.wait_for_timeout(430)
+    page.locator("#play").click()
+    pause(11100)
+    expect(page.locator("#subtitle")).to_have_text("THE TEMPLE KEEPS ITS SECRET", timeout=20000)
+    assert page.evaluate("Number(localStorage.getItem('aethel.best.v1'))") == best
+    page.screenshot(path=evidence / "defeat-1280x720.png")
+    assert not errors, errors
+    print("Chrome 1280×720: title, keyboard start, focused HUD key suppression, sword, shield block, bow, wrong/correct notes, twilight grapple, Warden victory, retry, loss, and best score")
+    page.close()
+
+    mobile = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
+                              device_scale_factor=1)
+    mobile.add_init_script("Object.defineProperty(window, 'localStorage', {get(){throw new Error('blocked')}})")
+    mobile.goto(url)
+    expect(mobile.locator("#play")).to_be_enabled(timeout=20000)
+    mobile.screenshot(path=evidence / "title-390x844.png")
+    mobile.locator("#play").tap()
+    expect(mobile.locator("#world")).to_have_attribute("data-renderer", "webgl2")
+    assert mobile.locator("#world").evaluate("c => c.width === 390 && c.height === 844")
+    expect(mobile.locator("#objective")).to_be_visible()
+    expect(mobile.locator(".loadout")).to_be_visible()
+    expect(mobile.locator("#joystick")).to_be_visible()
+    shield = mobile.locator('[data-action="shield"]')
+    stick = mobile.locator("#joystick").bounding_box()
+    button = shield.bounding_box()
+    first = {"x": stick["x"]+70, "y": stick["y"]+46, "id": 0}
+    second = {"x": button["x"]+20, "y": button["y"]+15, "id": 1}
+    cdp = mobile.context.new_cdp_session(mobile)
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [first]})
+    thumb = mobile.locator("#joystick div")
+    expect(thumb).to_have_attribute("style", "transform: translate(22.4px, 0px);")
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [first, second]})
+    expect(shield).to_have_class("active")
+    moved = dict(first, x=first["x"]+8)
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [moved, second]})
+    expect(thumb).to_have_attribute("style", "transform: translate(28px, 0px);")
+    mobile.screenshot(path=evidence / "two-touch-390x844.png")
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    expect(shield).not_to_have_class("active")
+    print("Chrome 390×844: title and HUD visible, 1× canvas, tap start, simultaneous movement + shield, blocked localStorage")
+    mobile.close()
+
+
+if __name__ == "__main__":
+    args = argparse.ArgumentParser()
+    args.add_argument("--url", default="http://127.0.0.1:8765/game/")
+    args.add_argument("--evidence", type=Path, required=True)
+    options = args.parse_args()
+    options.evidence.mkdir(exist_ok=True)
+    with sync_playwright() as pw:
+        chrome = pw.chromium.launch(executable_path=environ.get("CHROME_PATH"),
+                                    args=["--enable-unsafe-swiftshader"])
+        run(chrome, options.url, options.evidence)

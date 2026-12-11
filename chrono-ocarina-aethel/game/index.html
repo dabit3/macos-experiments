@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Chrono Ocarina: Ruins of Aethel</title>
+<link rel="stylesheet" href="style.css">
+<body>
+<main id="game" aria-label="Chrono Ocarina: Ruins of Aethel">
+  <canvas id="world"></canvas><canvas id="ink"></canvas>
+  <section id="hud" hidden>
+    <div class="mast">
+      <div class="wordmark"><b>◈</b> RUINS OF AETHEL</div>
+      <div id="hearts" aria-label="Health"></div>
+      <div id="phase"></div>
+    </div>
+    <div class="quest"><span id="area"></span><strong id="objective"></strong><small id="hint"></small></div>
+    <div id="boss" hidden><div>THE STONE WARDEN</div><progress max="8" value="8"></progress></div>
+    <div class="loadout" aria-label="Abilities">
+      <button data-action="sword"><b>⚔</b><span>Sword <kbd>J</kbd></span></button>
+      <button data-action="shield"><b>⬟</b><span>Shield <kbd>K</kbd></span></button>
+      <button data-action="bow"><b>➶</b><span>Bow <kbd>L</kbd></span></button>
+      <button data-action="hook"><b>⌁</b><span>Hookshot <kbd>I</kbd></span></button>
+      <button data-action="ocarina"><b>♫</b><span>Ocarina <kbd>O</kbd></span></button>
+    </div>
+    <div id="notes" hidden><small>MELODY OF TWILIGHT</small><div id="sequence"></div>
+      <button data-action="note0">◇ <kbd>1</kbd></button>
+      <button data-action="note1">○ <kbd>2</kbd></button>
+      <button data-action="note2">△ <kbd>3</kbd></button>
+    </div>
+    <div id="joystick" aria-label="Movement joystick"><div></div></div>
+    <button id="mute" aria-label="Toggle sound" title="Toggle sound">♪</button>
+    <div id="notice" aria-live="polite"></div>
+  </section>
+  <section id="cover">
+    <div class="brand"> <span>◈</span> &nbsp; THE AETHEL CHRONICLES &nbsp; <span>◈</span> </div>
+    <div class="hero-copy">
+      <div class="eyebrow" id="eyebrow">✧ &nbsp; CHAPTER I · THE FORGOTTEN TEMPLE</div>
+      <h1 id="headline">Chrono<br>Ocarina<span>.</span></h1>
+      <div id="subtitle">R U I N S &nbsp; O F &nbsp; A E T H E L</div>
+      <p id="story">An ancient song sleeps beneath the ruins. Cross the twilight veil and awaken the temple’s last guardian.</p>
+      <button id="play">Enter the ruins <span>→</span></button>
+      <p class="start-hint">WASD / ARROWS TO MOVE <i>·</i> CONTROLLER &amp; TOUCH READY</p>
+      <p id="best"></p>
+    </div>
+    <div class="plate"><span>01 / 01</span><div></div> A TEMPLE ADVENTURE</div>
+  </section>
+  <aside id="fatal" hidden role="alert"></aside>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>

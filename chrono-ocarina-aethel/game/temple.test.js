@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {act,makeRun,SONG,step} from './temple.js';
+
+const neutral={x:0,y:0,guard:false};
+function advance(s, seconds, input=neutral) {
+  for(let i=0;i<Math.ceil(seconds*50);i++) step(s,.02,input);
+}
+
+test('starts seeded and caps a suspended frame',()=>{
+  const a=makeRun(), b=makeRun();
+  act(a,'sword');act(b,'sword');
+  assert.deepEqual(a.particles,b.particles);
+  step(a,15,neutral);
+  assert.equal(a.elapsed,.04);
+});
+
+test('shield blocks; an undefended run ends without scoring',()=>{
+  const s=makeRun();
+  advance(s,5,{...neutral,guard:true});
+  assert.equal(s.hero.hp,5);
+  assert.equal(s.flags.shield,true);
+  advance(s,12);
+  assert.equal(s.mode,'loss');
+  assert.equal(s.score,0);
+});
+
+test('sentry gate, bow switch, ordered song, grapple, and exposed Warden',()=>{
+  const s=makeRun(), p=s.hero;
+  const [sentry,,boss]=s.enemies;
+  advance(s,1.4,{x:1,y:0,guard:false});
+  assert.ok(p.x<450,'closed gate stops movement');
+  p.x=sentry.x-54;p.y=sentry.y;p.face={x:1,y:0};
+  for(let i=0;i<3;i++) {
+    act(s,'sword');advance(s,.36,{...neutral,guard:true});
+  }
+  assert.ok(s.cleared);
+  const sw=s.markers.b[0];
+  p.x=sw.x;p.y=sw.y+180;p.face={x:0,y:-1};
+  act(s,'bow');advance(s,.55);
+  assert.ok(s.shrine);
+  Object.assign(p,s.markers.o[0]);
+  act(s,'hook');assert.equal(s.rope,null);
+  advance(s,.6);act(s,'ocarina');
+  act(s,'note2');assert.equal(s.note,0);
+  for(const n of SONG) act(s,'note'+n);
+  assert.equal(s.phase,'twilight');
+  advance(s,.22);act(s,'hook');
+  assert.ok(s.rope);
+  advance(s,.6,{...neutral,guard:true});
+  assert.ok(p.x>=s.markers.a[0].x);
+  p.x=boss.x-106;p.y=boss.y;p.face={x:1,y:0};
+  act(s,'sword');assert.equal(boss.hp,8);
+  for(let i=0;i<850 && s.mode==='play';i++) {
+    step(s,.02,{...neutral,guard:true});
+    if(boss.mode==='recover') act(s,'sword');
+  }
+  assert.equal(s.mode,'win');
+  assert.ok(s.score>0);
+});

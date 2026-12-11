@@ -1,0 +1,7 @@
+{
+  "generate": "google/nano-banana-3",
+  "edit": "google/nano-banana-3/edit",
+  "normals": "google/nano-banana-3/dense-perception",
+  "resolution": "2K",
+  "frequency": [80, 14000]
+}

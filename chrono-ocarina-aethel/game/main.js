@@ -1,0 +1,178 @@
+import {makeRun,act,step,objective,SONG,GLYPHS} from './temple.js';
+import {makePainter} from './paint.js';
+
+const byId=id=>document.getElementById(id);
+const [world,ink,cover,hud,play,notes,joystick]=['world','ink','cover','hud','play','notes','joystick'].map(byId);
+const code={
+  KeyW:'up',ArrowUp:'up',KeyS:'down',ArrowDown:'down',KeyA:'left',ArrowLeft:'left',
+  KeyD:'right',ArrowRight:'right',KeyJ:'sword',Space:'sword',KeyK:'shield',KeyL:'bow',
+  KeyI:'hook',KeyO:'ocarina',Digit1:'note0',Digit2:'note1',Digit3:'note2',Enter:'start'
+};
+const keys=new Set(), shieldPointers=new Set();
+const saveKey='aethel.best.v1';
+let best=0, painter, state, view='title', previous=0, lastPad=[], serial='', endingAt=0;
+let jsPointer=null, direction={x:0,y:0}, muted=false, ac, soundFiles;
+const samples={};
+try { best=Math.max(0,Number(localStorage.getItem(saveKey))||0); } catch {}
+
+function audio() {
+  if(!ac) {
+    const Context=window.AudioContext||window.webkitAudioContext;
+    if(!Context) return;
+    ac=new Context();
+    for(const [name,data] of Object.entries(soundFiles??{}))
+      ac.decodeAudioData(data.slice(0)).then(b=>samples[name]=b).catch(()=>{});
+  }
+  if(ac.state==='suspended') ac.resume().catch(()=>{});
+}
+
+function sound(name,pitch) {
+  if(muted||!ac||ac.state!=='running'||!samples[name]) return;
+  const src=ac.createBufferSource(), gain=ac.createGain();
+  src.buffer=samples[name];src.playbackRate.value=pitch;gain.gain.value=name==='ocarina'?.35:.24;
+  src.connect(gain).connect(ac.destination);src.start();
+}
+
+function start() {
+  if(!painter || performance.now()<endingAt+400 && endingAt) return;
+  audio(); state=makeRun(); view='playing'; serial=''; painter.reset();
+  cover.hidden=true; hud.hidden=false; play.blur();
+}
+
+function end() {
+  const win=state.mode==='win';
+  if(win && state.score>best) {
+    best=state.score;
+    try { localStorage.setItem(saveKey,String(best)); } catch {}
+  }
+  view='ending';endingAt=performance.now();hud.hidden=true;cover.hidden=false;
+  cover.classList.add('ending');
+  byId('eyebrow').textContent=win?'✧  CHAPTER I · COMPLETE':'✧  CHAPTER I · JOURNEY ENDED';
+  byId('headline').innerHTML=win?'Dawn<br>returns<span>.</span>':'The ruins<br>remain<span>.</span>';
+  byId('subtitle').textContent=win?'THE STONE WARDEN FALLS':'THE TEMPLE KEEPS ITS SECRET';
+  byId('story').textContent=win?`You restored the song of Aethel. Score: ${state.score.toLocaleString()} · ${Math.floor(state.elapsed)} seconds.`:
+    'The ruins have not heard the last of you. Keep your shield raised through the enemy’s strike, then answer.';
+  play.innerHTML='Play again <span>↻</span>'; showBest();
+}
+
+function showBest() { byId('best').textContent=best?'BEST SCORE · '+best.toLocaleString():''; }
+function trigger(action) {
+  if(view!=='playing') { start();return; }
+  if(action!=='start') act(state,action);
+}
+
+window.addEventListener('keydown',e=>{
+  const action=code[e.code];
+  if(!action || e.altKey||e.metaKey||e.ctrlKey) return;
+  e.preventDefault();
+  const fresh=!keys.has(e.code);
+  keys.add(e.code);
+  if(fresh) { audio(); trigger(action); }
+});
+window.addEventListener('keyup',e=>{keys.delete(e.code);});
+window.addEventListener('blur',()=>{keys.clear();shieldPointers.clear();resetJoystick();});
+play.disabled=true;
+play.addEventListener('click',start);
+byId('mute').addEventListener('click',e=>{
+  audio(); muted=!muted; e.currentTarget.textContent=muted?'×':'♪';
+  e.currentTarget.setAttribute('aria-pressed',String(muted)); e.currentTarget.blur();
+});
+for(const b of document.querySelectorAll('[data-action]')) {
+  const action=b.dataset.action;
+  b.addEventListener('pointerdown',e=>{
+    if(e.button!==0) return;
+    e.preventDefault(); audio();
+    if(action==='shield') { shieldPointers.add(e.pointerId);b.setPointerCapture(e.pointerId); }
+    else trigger(action);
+  });
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])
+    b.addEventListener(type,e=>shieldPointers.delete(e.pointerId));
+  b.addEventListener('click',e=>{if(e.detail===0) trigger(action);});
+}
+
+function resetJoystick() {
+  jsPointer=null; direction={x:0,y:0};joystick.firstElementChild.style.transform='';
+}
+function position(e) {
+  const b=joystick.getBoundingClientRect();
+  const x=e.clientX-b.left-b.width/2,y=e.clientY-b.top-b.height/2;
+  const m=Math.hypot(x,y), n=Math.max(30,m);
+  direction=m<8?{x:0,y:0}:{x:x/n,y:y/n};
+  joystick.firstElementChild.style.transform=`translate(${direction.x*28}px,${direction.y*28}px)`;
+}
+joystick.addEventListener('pointerdown',e=>{
+  if(jsPointer!==null||e.button!==0) return;
+  e.preventDefault(); audio(); jsPointer=e.pointerId; joystick.setPointerCapture(e.pointerId);position(e);
+});
+joystick.addEventListener('pointermove',e=>{if(e.pointerId===jsPointer) position(e);});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])
+  joystick.addEventListener(type,e=>{if(e.pointerId===jsPointer) resetJoystick();});
+
+function controller() {
+  const p=Array.from(navigator.getGamepads?.()??[]).find(Boolean);
+  if(!p) { lastPad=[]; return {x:0,y:0,guard:false}; }
+  const pressed=i=>!!p.buttons[i]?.pressed;
+  const prev=lastPad; lastPad=p.buttons.map(b=>b.pressed);
+  const newPress=i=>pressed(i)&&!prev[i];
+  const axis=i=>Math.abs(p.axes[i]||0)>.24?p.axes[i]:0;
+  const x=axis(0)+Number(pressed(15))-Number(pressed(14)), y=axis(1)+Number(pressed(13))-Number(pressed(12));
+  if(view!=='playing' && (lastPad.some((b,i)=>b&&!prev[i])||view==='title'&&(x||y))) start();
+  else if(view==='playing') {
+    const actions=state.tune?{0:'note0',2:'note1',3:'note2',5:'ocarina'}:
+      {0:'sword',2:'bow',3:'hook',5:'ocarina'};
+    for(const [button,action] of Object.entries(actions)) if(newPress(Number(button))) trigger(action);
+  }
+  return {x,y,guard:pressed(1)||pressed(4)};
+}
+
+function updateHud() {
+  const values=[state.hero.hp,state.phase,state.cleared,state.shrine,state.hero.x>990,state.tune,state.note,
+    state.enemies[2].hp,state.hero.guard,state.noticeTime>0?state.notice:''];
+  const key=values.join('|');
+  if(key===serial) return;serial=key;
+  const [area,goal,hint]=objective(state);
+  byId('area').textContent=area;byId('objective').textContent=goal;byId('hint').textContent=hint;
+  byId('hearts').innerHTML=Array.from({length:5},(_,i)=>i<state.hero.hp?'♥':'<span class="empty">♥</span>').join('');
+  byId('hearts').setAttribute('aria-label',`Health: ${state.hero.hp} of 5`);
+  byId('phase').textContent=state.phase==='day'?'☀  Daylight':'☾  Twilight';
+  byId('boss').hidden=state.hero.x<=990;
+  byId('boss').querySelector('progress').value=state.enemies[2].hp;
+  byId('notice').textContent=state.noticeTime>0?state.notice:'';
+  notes.hidden=!state.tune;
+  byId('sequence').textContent=SONG.map((n,i)=>i<state.note?'✓':GLYPHS[n]).join(' ');
+  document.querySelector('[data-action="shield"]').classList.toggle('active',state.hero.guard);
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  let dt=Math.min(.12,(now-(previous||now))/1000);previous=now;
+  const pad=controller();
+  if(view!=='playing') return;
+  const down=action=>[...keys].some(k=>code[k]===action);
+  const input={
+    x:Number(down('right'))-Number(down('left'))+direction.x+pad.x,
+    y:Number(down('down'))-Number(down('up'))+direction.y+pad.y,
+    guard:pad.guard||down('shield')||shieldPointers.size>0
+  };
+  while(dt>0) {
+    step(state,Math.min(dt,.04),input);
+    dt-=.04;
+  }
+  for(const [name,pitch] of state.sounds.splice(0)) sound(name,pitch);
+  painter.draw(state);updateHud();
+  if(state.mode!=='play') end();
+}
+
+showBest();
+try {
+  const audioFiles=Promise.all(['sword','bow','hook','ocarina'].map(async name=>{
+    const url=new URL('../assets/audio/'+name+'.wav',import.meta.url);
+    const r=await fetch(url);if(!r.ok) throw new Error('Could not load '+url.pathname);
+    return [name,await r.arrayBuffer()];
+  }));
+  [painter,soundFiles]=await Promise.all([makePainter(world,ink),audioFiles.then(Object.fromEntries)]);
+  play.disabled=false;requestAnimationFrame(frame);
+} catch(error) {
+  byId('fatal').textContent=error.message+'. Serve the project over HTTP or open the standalone build.';
+  byId('fatal').hidden=false;
+}
