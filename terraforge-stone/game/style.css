@@ -107,7 +107,7 @@ button:hover:not(:disabled):not(.primary){border-color:#e7b372a5}
 .stats small{font:10px var(--tech);color:#c5b294;letter-spacing:.13em}
 .stats b{font:26px var(--tech);color:var(--gold)}
 @media(pointer:coarse),(max-width:650px){
-  .touch-move{position:absolute;bottom:max(106px,calc(env(safe-area-inset-bottom) + 100px));left:11px;display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(2,39px);gap:3px}
+  .touch-move{position:absolute;bottom:calc(130px + env(safe-area-inset-bottom));left:11px;display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(2,39px);gap:3px}
   .touch-move button{background:#101918e8;border:1px solid #d2b99470;border-radius:5px;color:#f3cd9c;font-size:15px;touch-action:none;user-select:none}
   .touch-move button:active{background:#744e32}
   [data-motion=up]{grid-column:2}
@@ -116,7 +116,7 @@ button:hover:not(:disabled):not(.primary){border-color:#e7b372a5}
   [data-motion=right]{grid-row:2;grid-column:3}
   .controls{display:none}
   .actions button{min-height:38px}
-  #message{bottom:105px;left:auto;right:10px;translate:none;max-width:57%}
+  #message{bottom:calc(130px + env(safe-area-inset-bottom));left:auto;right:10px;translate:none;max-width:57%}
 }
 @media(max-width:650px){
   #title{padding:24px 19px;background:linear-gradient(90deg,#0d1615e0,#0d16154d),linear-gradient(0deg,#0b1515e0,transparent 43%),url("../assets/processed/cover.webp") 63% 48%/cover}
