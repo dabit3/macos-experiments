@@ -219,6 +219,21 @@ One mechanically expressive pose throughout this sheet: {motions[pose]}""",
             art.save(PROCESSED / f"ocean-kart-{car}.webp", "WEBP", lossless=True)
 
 
+def film_end_card():
+    raw = RAW / "ocean-film-end.png"
+    edit("""Paint a clean cinematic end-card background for a hand-painted arcade kart racing
+commercial, matching the second reference's title illustration. A single turquoise open
+cockpit kart with ivory racing stripes, viewed from the rear three quarters, accelerating
+away down a wet Ocean Drive at deep blue hour. Hero kart and coral hotel lights occupy the
+right third; cyan headlight reflections and blurred palms lead to a glowing horizon.
+Left half is dark violet empty road and night air with clean negative space for title typography.
+No text, logo, letters, numbers, borders, inset or any interface; full bleed illustrated key art.""",
+         raw, "16:9", 742, [PROCESSED / "sunset-title.webp"])
+    art = Image.open(raw).convert("RGB")
+    art.thumbnail((1920,1080), Image.Resampling.LANCZOS)
+    art.save(PROCESSED / "ocean-film-end.webp", quality=93)
+
+
 def release_stage():
     raw = RAW / "ocean-awards.png"
     edit("""One isolated in-world coastal racing winners' stage, hand-painted game asset.
@@ -387,7 +402,7 @@ weathering, luxurious illustration, detailed material transitions without clutte
         if not (RAW / "sunset-lineup.png").exists():
             racers()
         jobs = [pool.submit(job) for job in (oblique_circuit, articulated_karts, pickups, title, driver_cast,
-                                             release_stage, release_hud, release_street)]
+                                             release_stage, release_hud, release_street, film_end_card)]
         for job in jobs:
             job.result()
         vfx()

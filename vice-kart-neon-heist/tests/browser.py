@@ -27,6 +27,18 @@ window.frameStamps = [];
 window.trustedKeys = new Set();
 window.podiumFrames = 0;
 window.releaseTextures = new Set();
+window.renderedKartSkins = new Set();
+Object.defineProperty(globalThis, "ViceKartMeshes", {
+  configurable: true,
+  set(meshes) {
+    Object.defineProperty(globalThis, "ViceKartMeshes", {value:meshes, configurable:true});
+    const draw = meshes.prototype.draw;
+    meshes.prototype.draw = function(car,...args) {
+      window.renderedKartSkins.add(car.skin);
+      return draw.call(this,car,...args);
+    };
+  }
+});
 Object.defineProperty(globalThis, "ViceRenderer", {
   configurable: true,
   set(renderer) {
@@ -163,6 +175,8 @@ def desktop(browser):
     assert all(":" in result for result in page.locator("#standings time").all_text_contents())
     page.wait_for_function("window.podiumFrames > 1")
     assert {"stage","stageNormals","street"} <= set(page.evaluate("[...releaseTextures]"))
+    assert set(page.evaluate("[...renderedKartSkins]")) == set(range(5))
+    assert page.locator("#world").evaluate("(canvas) => canvas.getContext('webgl2').getError()") == 0
     assert "ocean-roulette.webp" in page.locator(".item-dial").evaluate("(el) => getComputedStyle(el).backgroundImage")
     assert "Personal best" in page.locator("#record").text_content()
     assert int(page.locator("#standings .you strong").inner_text()) == state["position"]
@@ -197,6 +211,9 @@ def portrait(browser):
     page = browser.new_page(viewport={"width":390,"height":844},has_touch=True,is_mobile=True)
     load(page)
     assert page.evaluate("""() => {
+      const player = {x: Vice.track.width/2, y: Vice.track.height/2, angle: 0};
+      const zoom = speed => ViceRenderer.camera(1280,720,{...player,speed}).zoom;
+      if (zoom(0) !== zoom(365) || zoom(510) >= zoom(365)) return false;
       const { width, height, route } = Vice.track;
       const points = [...route, [0,0], [width,0], [0,height], [width,height]];
       return [[390,844],[1280,720],[320,960],[2560,560]].every(([w,h]) =>

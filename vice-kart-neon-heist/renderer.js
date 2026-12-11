@@ -5,8 +5,6 @@
   const images = {
     coast: "processed/ocean-drive-oblique.webp", land: "normals/ocean-drive-oblique.webp",
     plan: "plan/map_plan.png",
-    kart0: "processed/ocean-kart-0.webp", kart1: "processed/ocean-kart-1.webp",
-    kart2: "processed/ocean-kart-2.webp", kart3: "processed/ocean-kart-3.webp", kart4: "processed/ocean-kart-4.webp",
     icons: "processed/sunset-gear.webp", fx: "processed/sunset-fx.webp", fxNormals: "normals/sunset-fx.webp",
     canopy: "processed/ocean-canopies.png",
     stage: "processed/ocean-awards.webp", stageNormals: "normals/ocean-awards.webp",
@@ -39,7 +37,6 @@
   uniform vec4 rect;
   uniform int mode;
   uniform vec2 facing;
-  uniform vec4 chassis;
   out vec2 local;
   out vec2 world;
   void main() {
@@ -50,12 +47,6 @@
       gl_Position = vec4(local.x*2.-1., 1.-local.y*2., 0., 1.);
     } else {
       vec2 p = (local - .5) * rect.zw;
-      if (mode == 10) {
-        vec2 pixels = p;
-        pixels += vec2(chassis.x*pixels.y, chassis.y*pixels.x);
-        pixels.y = pixels.y*chassis.z-chassis.w;
-        p = pixels;
-      }
       vec2 axis = facing;
       world = rect.xy + (mode == 5 || mode == 6 || mode == 9 || mode == 12 || mode == 14 ? axis*p.x+vec2(-axis.y,axis.x)*p.y : right*p.x+down*p.y);
       vec2 q = world - camera;
@@ -73,27 +64,10 @@
   uniform vec2 worldSize, right, down;
   uniform vec4 atlas;
   uniform vec4 motion;
-  uniform vec4 poses;
   uniform int mode, count;
   uniform float alpha, dusk;
   uniform vec4 lightPos[9], lightColor[9];
   uniform vec2 lightDir[9];
-  vec4 kartFrame(float h, float pose, float adjust) {
-    vec2 origin = vec2(mod(h,4.)+mod(pose,2.)*4.,floor(h/4.)+floor(pose/2.)*4.);
-    float ca = cos(adjust), sa = sin(adjust);
-    vec2 q = (local-.5)*vec2(1.,1.24);
-    q = mat2(ca,-sa,sa,ca)*q / vec2(1.,1.24)+.5;
-    vec4 ink = texture(albedo,(origin+clamp(q,0.,1.))/8.);
-    ink.a *= float(all(greaterThanEqual(q,vec2(0.))) && all(lessThanEqual(q,vec2(1.))));
-    return vec4(ink.rgb*ink.a,ink.a);
-  }
-  vec4 kartPaint(float pose) {
-    float lo = floor(poses.x), part = fract(poses.x);
-    const float arc = .3926990817;
-    vec4 a = kartFrame(lo,pose,part*arc);
-    vec4 b = kartFrame(mod(lo+1.,16.),pose,(part-1.)*arc);
-    return mix(a,b,smoothstep(.16,.84,part));
-  }
   void main() {
     if (mode == 3) {
       float shadow = 1.-smoothstep(.25,.5,length(local-.5));
@@ -131,18 +105,12 @@
     }
     bool terrain = mode == 0 || mode == 8;
     vec2 uv = terrain ? world/worldSize : atlas.xy + local*atlas.zw;
-    vec4 texel;
-    if (mode == 10) {
-      vec4 base = kartPaint(0.);
-      texel = poses.z>.001 ? mix(base,kartPaint(poses.y),poses.z) : base;
-      if (poses.w>.001) texel = mix(texel,kartPaint(3.),poses.w);
-      texel.rgb /= max(.01,texel.a);
-    } else texel = texture(albedo, uv);
+    vec4 texel = texture(albedo, uv);
     if (mode == 8) {
       texel.a = texture(canopyMask,uv).r;
       if (texel.a < .04) discard;
     }
-    if (mode != 0 && (mode == 10 ? texel.a <= 0. : texel.a < .02)) discard;
+    if (mode != 0 && texel.a < .02) discard;
     if (mode == 2) {
       outColor = vec4(texel.rgb*1.25,texel.a*alpha);
       return;
@@ -153,17 +121,7 @@
       return;
     }
     vec3 color = texel.rgb;
-    vec3 n = mode == 10 ? vec3((local-.5)*.65,1.) : texture(normals, uv).xyz*2.-1.;
-    if (mode == 10) {
-      vec2 axis = vec2(cos(motion.z),sin(motion.z));
-      vec2 q = local-.5;
-      vec2 body = vec2(dot(q,axis),dot(q,vec2(-axis.y,axis.x)));
-      float front = smoothstep(0.,.18,body.x);
-      float tire = smoothstep(.19,.29,abs(body.y)) * smoothstep(.13,.27,abs(body.x));
-      float black = 1.-smoothstep(.13,.30,max(color.r,max(color.g,color.b)));
-      float tread = sin((body.x+front*body.y*motion.y)*185. - motion.x);
-      color += vec3(.10,.13,.17)*tire*black*motion.w*(.25+.75*max(tread,0.));
-    }
+    vec3 n = texture(normals, uv).xyz*2.-1.;
     float wet = 0., pooling = 0.;
     if (terrain) {
       vec3 zone = texture(plan, uv).rgb;
@@ -278,12 +236,14 @@
   }
 
   class Renderer {
-    static camera(w,h,player,angle = -Math.PI/2, lead = 0, heading = player.angle) {
+    static camera(w,h,player,angle = -Math.PI/2, lead = 0, heading = player.angle, ceremony=false) {
       const rx = -Math.sin(angle), ry = Math.cos(angle), dx = -ry, dy = rx;
       const minZoom = Math.max((Math.abs(rx)*w+Math.abs(dx)*h/squash)/track.width,
         (Math.abs(ry)*w+Math.abs(dy)*h/squash)/track.height);
       const speed = clamp((player.speed || 0)/510,0,1);
-      const zoom = Math.max(minZoom, Math.min(w/(w<h ? 218 : 520),h/282,3.8)*(1-.18*speed));
+      const retreat = ceremony ? speed : Math.pow(clamp((speed-.73)/.27,0,1),2);
+      const base = ceremony ? Math.min(w/(w<h ? 218 : 520),h/282,3.8) : Math.min(w/(w<h ? 186 : 420),h/234,4.7);
+      const zoom = Math.max(minZoom,base*(1-.16*retreat));
       const width = w/zoom, height = h/(zoom*squash);
       const ex = (Math.abs(rx)*width+Math.abs(dx)*height)/2;
       const ey = (Math.abs(ry)*width+Math.abs(dy)*height)/2;
@@ -295,7 +255,7 @@
       this.surface = surface;
       this.ink = ink;
       this.ctx = ink.getContext("2d");
-      const gl = this.gl = surface.getContext("webgl2",{alpha:false,antialias:false});
+      const gl = this.gl = surface.getContext("webgl2",{alpha:false,antialias:false,depth:true});
       if (!gl) throw Error("Graphics acceleration is required to race.");
       const info = gl.getExtension("WEBGL_debug_renderer_info");
       this.software = info && /swiftshader|llvmpipe|software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
@@ -304,11 +264,12 @@
       if (this.hdr) {
         this.bloom = this.postProgram(bloomFragment,["scene","stepUV"]);
         this.composite = this.postProgram(compositeFragment,["scene","bloom","stepUV","flare"]);
-        this.scene = this.target();
+        this.scene = this.target(true);
         this.glow = this.target();
       }
+      this.meshes=new ViceKartMeshes(gl,compile);
       gl.useProgram(program);
-      this.u = Object.fromEntries(("camera viewport worldSize right down rect mode atlas count alpha facing chassis motion poses " +
+      this.u = Object.fromEntries(("camera viewport worldSize right down rect mode atlas count alpha facing motion " +
         "albedo normals plan canopyMask lightPos lightColor lightDir dusk").split(" ").map(key=>[key,gl.getUniformLocation(program,key)]));
       gl.uniform2f(this.u.worldSize,track.width,track.height);
       gl.uniform1i(this.u.albedo,0);
@@ -343,7 +304,7 @@
       const program = compile(gl,postVertex,source);
       return {program,...Object.fromEntries(names.map(name=>[name,gl.getUniformLocation(program,name)]))};
     }
-    target() {
+    target(withDepth=false) {
       const gl = this.gl;
       const texture = gl.createTexture(), fb = gl.createFramebuffer();
       gl.activeTexture(gl.TEXTURE0);
@@ -352,8 +313,13 @@
       for (const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE);
       gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
       gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
+      const depth=withDepth ? gl.createRenderbuffer() : null;
+      if (depth) {
+        gl.bindRenderbuffer(gl.RENDERBUFFER,depth);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
+      }
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-      return {texture,fb,width:0,height:0};
+      return {texture,fb,depth,width:0,height:0};
     }
     resizeTarget(target,width,height) {
       if (target.width===width && target.height===height) return true;
@@ -362,6 +328,10 @@
       gl.bindTexture(gl.TEXTURE_2D,target.texture);
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,width,height,0,gl.RGBA,gl.HALF_FLOAT,null);
       gl.bindFramebuffer(gl.FRAMEBUFFER,target.fb);
+      if (target.depth) {
+        gl.bindRenderbuffer(gl.RENDERBUFFER,target.depth);
+        gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,width,height);
+      }
       const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
       target.width=width; target.height=height;
       return complete;
@@ -422,11 +392,9 @@
       gl.uniform2f(u.facing,Math.cos(p.angle),Math.sin(p.angle));
       this.quad(p.x,p.y,w,h*squash,1);
     }
-    vehicle(car,race,v,dt,size=car===race.player ? 105 : 88) {
+    vehicle(car,race,dt,size=car===race.player ? 43 : 33) {
       const {gl,u}=this, player=car===race.player;
-      const rel=Math.atan2(Math.cos(car.angle)*v.dx+Math.sin(car.angle)*v.dy,
-        Math.cos(car.angle)*v.rx+Math.sin(car.angle)*v.ry);
-      const old=this.suspension.get(car) || {angle:car.angle,speed:car.speed,phase:0,roll:0,pitch:0,hit:0,clock:0,drift:0};
+      const old=this.suspension.get(car) || {angle:car.angle,speed:car.speed,phase:0,roll:0,pitch:0,hit:0,clock:0,drift:0,steer:0};
       const moving=clamp(Math.abs(car.speed)/100,0,1);
       const turn=clamp(angleDelta(old.angle,car.angle)/Math.max(.001,dt)*.44,-1,1)*moving;
       const impact=player ? race.shake>old.hit : car.stun>Math.max(.15,old.hit);
@@ -435,15 +403,16 @@
       const strength=1-Math.exp(-dt*14);
       old.roll+=(clamp(turn+drift*.62,-1,1)-old.roll)*strength;
       old.pitch+=(acceleration-old.pitch)*strength;
-      old.drift+=(Number(!!drift)-old.drift)*strength;
-      old.phase=(old.phase+car.speed*dt*.082)%TAU;
+      old.drift+=(drift-old.drift)*strength;
+      old.steer+=(clamp(turn-drift*.8,-1,1)*.58-old.steer)*strength;
+      old.phase=(old.phase+car.speed*dt/(size*.181))%TAU;
       old.clock=impact ? .48 : Math.max(0,old.clock-dt);
       old.hit=player ? race.shake : car.stun;
       old.angle=car.angle; old.speed=car.speed;
       this.suspension.set(car,old);
       const kick=old.clock/.48*Math.sin((.48-old.clock)*22);
       const stun=!player && car.stun>0 ? .19*Math.sin(car.stun*10)*Math.min(1,car.stun*3) : 0;
-      const yaw=kick*.22+stun;
+      const yaw=kick*.22+stun+old.drift*.16;
       if ((player ? race.boost : car.boost)>0) {
         const x=Math.cos(car.angle),y=Math.sin(car.angle);
         const flicker=Math.sin(old.phase*3)*.6+Math.sin(race.t*80)*.4;
@@ -452,15 +421,12 @@
         gl.uniform4f(u.motion,race.t*57,0,0,0);
         this.quad(car.x-x*(43+flicker*5),car.y-y*(43+flicker*5),40+flicker*9,15,.85);
       }
-      gl.uniform1i(u.mode,10);
-      this.bind(0,"kart"+car.skin);
-      gl.uniform4f(u.chassis,-yaw-old.roll*.14,yaw-old.roll*.08,
-        1+old.pitch*.05-Math.abs(kick)*.09,
-        1+Math.abs(car.speed)*.007*Math.sin(old.phase*1.6)+kick*7);
-      gl.uniform4f(u.motion,old.phase*7,old.roll,rel,moving);
-      gl.uniform4f(u.poses,((rel/TAU+1)%1)*16,old.roll<0 ? 1 : 2,
-        Math.min(1,Math.abs(old.roll)*1.6),old.drift);
-      this.quad(car.x,car.y,size,size,1);
+      this.meshes.draw(car,size,yaw,{
+        roll:-old.roll*.25,pitch:old.pitch*.11+kick*.09,
+        bounce:moving*.029*Math.sin(old.phase*1.6)+Math.abs(kick)*.11,
+        steer:old.steer,spin:old.phase
+      });
+      gl.useProgram(this.program);
     }
     awardStage(v,portrait) {
       const x=v.x-(portrait ? 0 : v.width*.255), y=v.y-v.height*(portrait ? .275 : .02);
@@ -473,7 +439,6 @@
         speed:0,skin:row.skin,angle:0,stun:0
       }));
       const tiers=[[-1,1],[0,0],[1,2]];
-      const kartView={...v,rx:1,ry:0,dx:0,dy:1};
       gl.uniform1i(u.mode,3);
       this.quad(x,y+42,span*3.55,span*1.26,.8);
       gl.uniform1i(u.mode,11);
@@ -485,7 +450,7 @@
         gl.uniform1i(u.mode,3);
         this.quad(cx,cy+5,span*.78,span*.37,.65);
         Object.assign(car,{x:cx,y:cy-12,angle:Math.PI/2+side*TAU/16});
-        this.vehicle(car,race,kartView,dt,span*.83);
+        this.vehicle(car,race,dt,span*.39);
       }
     }
     celebration(ctx,{x,y,span}) {
@@ -561,10 +526,7 @@
       for (const [lx,ly,rgb] of nearby.slice(0,3)) {
         add(lx,ly,216,rgb,1.3+dusk*2.8);
       }
-      this.gl.uniform1i(this.u.count,dir.length/2);
-      this.gl.uniform4fv(this.u.lightPos,pos);
-      this.gl.uniform4fv(this.u.lightColor,color);
-      this.gl.uniform2fv(this.u.lightDir,dir);
+      return {pos,color,dir};
     }
     render(race,dt,ceremony=false) {
       const {gl,u,ctx,surface,ink} = this;
@@ -580,6 +542,7 @@
         this.resizeTarget(this.glow,Math.max(1,pw>>2),Math.max(1,ph>>2));
       gl.bindFramebuffer(gl.FRAMEBUFFER,this.hdr ? this.scene.fb : null);
       gl.viewport(0,0,pw,ph);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(this.program);
       const iw=Math.round(w*dpr), ih=Math.round(h*dpr);
       if (ink.width !== iw || ink.height !== ih) { ink.width=iw; ink.height=ih; }
@@ -587,12 +550,12 @@
       const heading = p.move;
       if (this.angle === null) this.angle = heading;
       this.angle += angleDelta(this.angle,heading)*(1-Math.exp(-dt*3.8));
-      const lead = 24+Math.max(0,p.speed)*.12;
+      const lead = 21+Math.max(0,p.speed)*.065;
       const kick = race.shake*24;
       const eye = { x:p.x+Math.sin(race.t*97)*kick, y:p.y+Math.cos(race.t*67)*kick, speed:p.speed };
       if (ceremony) this.podiumTime+=dt;
       const push=ceremony ? Math.min(1,this.podiumTime/1.6) : 0;
-      const v = ceremony ? Renderer.camera(w,h,{x:p.x,y:p.y,angle:0,speed:510*(1-push)}) :
+      const v = ceremony ? Renderer.camera(w,h,{x:p.x,y:p.y,angle:0,speed:510*(1-push)},-Math.PI/2,0,0,true) :
         Renderer.camera(w,h,eye,-Math.PI/2,lead,this.angle);
       const stage=ceremony ? this.awardStage(v,w<h) : null;
       const depth = c => c.x*v.dx+c.y*v.dy;
@@ -600,7 +563,13 @@
                            Math.abs((c.x-v.x)*v.dx+(c.y-v.y)*v.dy)<v.height/2+margin;
       const props = canopies.filter(prop => visible(prop));
       const dusk = clamp(.53+(race.lap-1)*.19+race.t*.004,0,.98);
-      this.lighting(race,dusk,stage);
+      const lights=this.lighting(race,dusk,stage);
+      this.meshes.lights(v,dusk,lights);
+      gl.useProgram(this.program);
+      gl.uniform1i(u.count,lights.dir.length/2);
+      gl.uniform4fv(u.lightPos,lights.pos);
+      gl.uniform4fv(u.lightColor,lights.color);
+      gl.uniform2fv(u.lightDir,lights.dir);
       gl.uniform2f(u.camera,v.x,v.y);
       gl.uniform2f(u.right,v.rx,v.ry);
       gl.uniform2f(u.down,v.dx,v.dy);
@@ -633,11 +602,11 @@
       let spriteMode = 0;
       const layers = {2:["icons","icons"],8:["coast","land"],13:["street","street"]};
       for (const sprite of [...cars,...props,...boxes,...activity].sort((a,b)=>(a.anchor??depth(a))-(b.anchor??depth(b)))) {
-        const mode = sprite.actor ? 13 : sprite.anchor!==undefined ? 8 : sprite.ready!==undefined ? 2 : 10;
+        const mode = sprite.actor ? 13 : sprite.anchor!==undefined ? 8 : sprite.ready!==undefined ? 2 : null;
         if (spriteMode !== mode) {
           spriteMode = mode;
-          gl.uniform1i(u.mode,mode);
           if (layers[mode]) {
+            gl.uniform1i(u.mode,mode);
             this.bind(0,layers[mode][0]);
             this.bind(1,layers[mode][1]);
           }
@@ -656,7 +625,7 @@
           this.quad(sprite.x-v.dx*lift,sprite.y-v.dy*lift,38+Math.abs(Math.cos(phase))*11,47,1,2,1,3,2);
           continue;
         }
-        this.vehicle(sprite,race,v,dt);
+        this.vehicle(sprite,race,dt);
       }
       gl.uniform1i(u.mode,1); this.bind(0,"fx"); this.bind(1,"fxNormals");
       if (!ceremony) for (const fx of race.effects) if (visible(fx)) {

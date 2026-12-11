@@ -89,7 +89,7 @@ ScaledBorderAndShadow: yes
 Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding
 Style: Vice,Barlow Condensed Black,54,&H00DBF0FF,&H00DBF0FF,&H00261530,&H90261530,-1,-1,0,0,100,100,2,0,1,4,4,2,180,180,52,1
 Style: Card,Barlow Condensed Black,82,&H00DBF0FF,&H00DBF0FF,&H00261530,&H90261530,-1,-1,0,0,100,100,5,0,1,5,6,2,180,180,132,1
-Style: End,Barlow Condensed Black,96,&H00DBF0FF,&H00DBF0FF,&H00261530,&H90261530,-1,-1,0,0,100,100,5,0,1,5,6,5,180,180,0,1
+Style: End,Barlow Condensed Black,106,&H00DBF0FF,&H00DBF0FF,&H00261530,&H90261530,-1,-1,0,0,100,100,3,0,1,4,5,4,136,136,0,1
 
 [Events]
 Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
@@ -113,7 +113,7 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
         for i,(key,start) in enumerate(featured.items()):
             end=min(start+3.25,chapters[i+3][0])
             caption(start,end,"Vice",labels[key][1])
-        caption(end_card,total,"End",r"VICE KART: NEON HEIST\N{\fs49\c&H8EF4EC&}PLAY THE OCEAN DRIVE GRAND PRIX")
+        caption(end_card,total,"End",r"VICE KART\N{\fs76\c&H8EF4EC&}NEON HEIST\N{\fs42\c&HDBF0FF&}RACE OCEAN DRIVE")
     hook_end = hook_start+hook_length
     edit = (f"[0:v]split[hv][mv];[1:a]asplit[ha][ma];"
             f"[hv]trim={hook_start}:{hook_end},setpts=PTS-STARTPTS[v0];"
@@ -121,11 +121,12 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
             f"afade=t=out:st={hook_length-.24}:d=0.24[a0];"
             f"[mv]setpts=PTS-STARTPTS[v1];[ma]asetpts=PTS-STARTPTS[a1];"
             f"[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][bed];"
-            f"[v]drawbox=color=0x110f27@0.84:t=fill:enable='gte(t,{end_card})',"
-            f"ass={ass}:fontsdir={ROOT/'assets/fonts'}[film];"
+            f"[3:v]scale={width}:{height},setsar=1[card];"
+            f"[v][card]overlay=enable='gte(t,{end_card})',ass={ass}:fontsdir={ROOT/'assets/fonts'}[film];"
             f"[bed]afade=t=out:st={total-1.4}:d=1.4[audio]")
     subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(silent),"-i",str(wav),
-      "-f","ffmetadata","-i",str(meta),"-filter_complex",edit,"-map","[film]","-map","[audio]",
+      "-f","ffmetadata","-i",str(meta),"-i",str(ROOT/"assets/processed/ocean-film-end.webp"),
+      "-filter_complex",edit,"-map","[film]","-map","[audio]",
       "-map_chapters","2","-map_metadata","2","-r",str(FPS),"-c:v","h264_nvenc","-preset","p5","-b:v","10M",
       "-c:a","aac","-b:a","192k","-movflags","+faststart",str(output)],check=True)
     print(f"Encoded {len(trace)} separately rendered frames at {FPS} FPS with offline stereo audio.",flush=True)
