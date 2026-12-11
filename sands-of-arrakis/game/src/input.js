@@ -9,6 +9,10 @@ const ABILITY_KEYS = new Map([
 
 export function bindInput(game, renderer, canvas, audio) {
   const directions = new Map(), abilities = new Map();
+  let lastTouch = -Infinity;
+  const markTouch = (event) => { lastTouch = event.timeStamp; };
+  const fromTouch = (event) =>
+    event.sourceCapabilities?.firesTouchEvents ?? (event.timeStamp - lastTouch < 500);
   const updateMove = () => {
     const held = new Set(directions.values());
     game.setMove(+held.has("right") - +held.has("left"), +held.has("down") - +held.has("up"));
@@ -53,14 +57,19 @@ export function bindInput(game, renderer, canvas, audio) {
     release(event.code);
   });
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+  for (const type of ["touchstart", "touchend"]) {
+    window.addEventListener(type, markTouch, { capture: true, passive: true });
+  }
   canvas.addEventListener("mousedown", (event) => {
-    if (game.phase !== "playing" || event.sourceCapabilities?.firesTouchEvents || ![0, 2].includes(event.button)) return;
+    if (game.phase !== "playing" || fromTouch(event) || ![0, 2].includes(event.button)) return;
     event.preventDefault();
     audio.unlock();
     press(`mouse-${event.button}`, event.button === 0 ? "blade" : "bash",
       renderer.screenToWorld(event.clientX, event.clientY));
   });
-  window.addEventListener("mouseup", (event) => release(`mouse-${event.button}`));
+  window.addEventListener("mouseup", (event) => {
+    if (!fromTouch(event)) release(`mouse-${event.button}`);
+  });
   for (const button of document.querySelectorAll("[data-move], [data-ability]")) {
     button.addEventListener("pointerdown", (event) => {
       if (game.phase !== "playing") return;
