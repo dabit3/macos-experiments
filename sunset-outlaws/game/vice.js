@@ -29,7 +29,10 @@
     let width=0,height=0,seed=90473,camLane=0;
     const hdr=!software&&gl.getExtension("EXT_color_buffer_float");
     const target=hdr?new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:true}):null;
-    if(target)target.samples=Math.min(2,gl.getParameter(gl.MAX_SAMPLES));
+    if(target){
+      const samples=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES);
+      target.samples=samples.includes(2)?2:0;
+    }
     const overlay=new THREE.Scene(), ortho=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
     const post=new THREE.ShaderMaterial({
       uniforms:{source:{value:target?.texture},pixel:{value:new THREE.Vector2(1,1)},sun:{value:new THREE.Vector2()},
