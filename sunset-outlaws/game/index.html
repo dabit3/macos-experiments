@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#15151f">
+  <title>Sunset Outlaws: Drift &amp; Turf</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="assets/map.js"></script>
+  <script defer src="assets/audio.js"></script>
+  <script defer src="assets/textures.js"></script>
+  <script defer src="sim.js"></script>
+  <script defer src="render.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <main id="cabinet" aria-label="Sunset Outlaws game">
+    <canvas id="world" aria-label="Driving view" tabindex="0"></canvas>
+    <canvas id="ink" aria-hidden="true"></canvas>
+    <section id="hud" hidden aria-label="Driving dashboard">
+      <header class="hud-head">
+        <div class="hud-brand">SUNSET<span> OUTLAWS</span><small>◆ &nbsp; DRIFT &amp; TURF</small></div>
+        <div class="mission"><small id="mission-type">FREE ROAM • 01</small><strong id="mission-text">Find a contract</strong><span id="mission-detail">Drive to a marker and press F</span></div>
+        <div class="head-actions"><button id="mute" aria-label="Mute audio" title="Toggle sound" type="button">♪</button><button id="restart" aria-label="Restart run" title="Restart (R)" type="button">↻</button></div>
+      </header>
+      <div class="gauges panel">
+        <div class="velocity"><output id="speed">000</output><small> MPH</small></div>
+        <div class="meter"><span>ARMOR</span><i><b id="armor"></b></i></div>
+        <div class="meter"><span>CHARGE</span><i><b id="charge"></b></i></div>
+        <div class="wallet"><span id="cash">$120</span><span id="turf">0 / 3 TURF</span></div>
+      </div>
+      <div class="radar panel"><span>DEL SOL <b>▲ N</b></span><canvas id="map" width="150" height="90" aria-label="District minimap"></canvas></div>
+      <div id="alert" role="status" aria-live="polite"></div>
+      <div id="nearby"></div>
+      <div id="abilities" aria-label="Ability charge"></div>
+      <div class="touch" aria-label="Touch controls">
+        <div class="dpad">
+          <button type="button" data-control="up" aria-label="Drive up">▲</button>
+          <button type="button" data-control="left" aria-label="Drive left">◀</button>
+          <button type="button" data-control="down" aria-label="Drive down">▼</button>
+          <button type="button" data-control="right" aria-label="Drive right">▶</button>
+        </div>
+        <div class="touch-actions">
+          <button type="button" data-control="action" aria-label="Interact">USE</button>
+          <button type="button" data-control="drift">DRIFT</button>
+          <button type="button" data-control="boost">NITRO</button>
+          <button type="button" data-control="ram">RAM</button>
+          <button type="button" data-control="pulse">PULSE</button>
+        </div>
+      </div>
+    </section>
+    <section id="title" class="overlay">
+      <header class="mast"><span>◆ &nbsp; OUTLAW MOTOR CLUB</span><span>DEL SOL COAST <b>//</b> EST. 1989</span></header>
+      <div class="title-content">
+        <div class="kicker"><span></span> THE COAST IS YOURS</div>
+        <h1>Sunset<br>Outlaws<span>.</span></h1>
+        <div class="subtitle">DRIFT <span>&amp;</span> TURF</div>
+        <p>One city block. Three crews. Take the coast before the lights go out.</p>
+        <div class="title-actions"><button autofocus class="primary" id="play" type="button">START ENGINE <span>↗</span></button><button class="secondary" id="help" type="button">HOW TO PLAY</button></div>
+        <div class="record" id="record">◆ &nbsp; LOCAL BEST &nbsp; —</div>
+      </div>
+      <footer class="title-footer"><span><b>01</b> &nbsp; THE DEL SOL TAKEOVER</span><span>STREET SPRINTS &nbsp; / &nbsp; CONVOY CLASHES &nbsp; / &nbsp; TURF WARS</span></footer>
+    </section>
+    <section id="guide" class="overlay veil" hidden>
+      <div class="dialog panel">
+        <div class="kicker">DRIVER’S BRIEFING</div><h2>Take the coast.</h2>
+        <p>Claim all three contracts in a single run. Armor at zero ends the run; visit the Nightshift garage to upgrade and change paint.</p>
+        <dl class="controls">
+          <dt>Drive</dt><dd>WASD / arrows / left stick</dd>
+          <dt>Drift · rebuild charge</dt><dd>Space / LB</dd>
+          <dt>Nitro · burst of speed</dt><dd>Shift / RT</dd>
+          <dt>Ram · damage on impact</dt><dd>Q / RB</dd>
+          <dt>Pulse · stun nearby rivals</dt><dd>E / X</dd>
+          <dt>Interact · marker or garage</dt><dd>F / A (or USE)</dd>
+          <dt>Restart</dt><dd>R / Menu</dd>
+        </dl>
+        <button id="back" class="primary" type="button">BACK TO TITLE <span>↗</span></button>
+      </div>
+    </section>
+    <section id="shop" class="overlay veil" hidden>
+      <div class="dialog panel">
+        <div class="kicker">DEL SOL / GARAGE 01</div><h2>Nightshift.</h2>
+        <p id="shop-cash"></p>
+        <div class="shop-grid">
+          <img src="assets/outrider_design.png" alt="Outrider street coupe turnaround">
+          <div>
+            <button class="shop-item" type="button" data-upgrade="0"></button>
+            <button class="shop-item" type="button" data-upgrade="1"></button>
+            <button class="shop-item" type="button" data-upgrade="2"></button>
+          </div>
+        </div>
+        <button id="leave" class="primary" type="button">BACK TO STREET <span>↗</span></button>
+      </div>
+    </section>
+    <section id="result" class="overlay veil" hidden>
+      <div class="dialog panel result">
+        <div id="result-label" class="kicker"></div><h2 id="result-title"></h2><p id="result-copy"></p>
+        <div class="result-stats"><div><small>SCORE</small><strong id="result-score"></strong></div><div><small>LOCAL BEST</small><strong id="result-best"></strong></div></div>
+        <button id="retry" class="primary" type="button">RUN IT BACK <span>↗</span></button><button id="to-title" class="secondary" type="button">TITLE</button>
+      </div>
+    </section>
+    <div id="fatal" class="overlay veil" hidden><div class="dialog panel"><h2>Engine offline.</h2><p id="fatal-message"></p></div></div>
+  </main>
+</body>
+</html>

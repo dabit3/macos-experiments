@@ -1,0 +1,50 @@
+{
+  "water": {
+    "rgb": "#15658c",
+    "drive": false
+  },
+  "buildings": {
+    "rgb": "#cd573b",
+    "drive": false
+  },
+  "palms": {
+    "rgb": "#358c50",
+    "drive": false
+  },
+  "road": {
+    "rgb": "#4b4654",
+    "drive": true
+  },
+  "plaza": {
+    "rgb": "#a99781",
+    "drive": true
+  },
+  "beach": {
+    "rgb": "#edc17e",
+    "drive": false
+  },
+  "boardwalk": {
+    "rgb": "#936046",
+    "drive": true
+  },
+  "garage": {
+    "rgb": "#17c8b4",
+    "drive": true
+  },
+  "spawn": {
+    "rgb": "#faf0a1",
+    "drive": true
+  },
+  "sprint": {
+    "rgb": "#f99143",
+    "drive": true
+  },
+  "convoy": {
+    "rgb": "#f05d91",
+    "drive": true
+  },
+  "enforcer": {
+    "rgb": "#9d77d2",
+    "drive": true
+  }
+}
