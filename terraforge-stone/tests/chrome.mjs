@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
-const [url='http://127.0.0.1:8134/', out='.', port='29229']=process.argv.slice(2);
+const [url='http://127.0.0.1:8134/', out='.', port='29229', resolution='1280x720']=process.argv.slice(2);
+const [width,height]=resolution.split('x').map(Number);
+assert.ok(width>0&&height>0,'Expected a viewport such as 1920x1080');
 const pages=await fetch('http://127.0.0.1:'+port+'/json/list').then(r=>r.json());
 const page=pages.find(t=>t.type==='page' && t.url===url);
 assert.ok(page,'Open '+url+' in the Chrome instance before running this check');
@@ -87,9 +89,23 @@ async function moveTo(x,y){
   throw Error(`Cannot move to ${x},${y} from ${JSON.stringify(await player())}`);
 }
 async function tile(x,y){
-  const p=await player(), unit=1280/24;
-  await click({x:640+(x-y-p.x+p.y-.5)*unit,y:720*.48+(x+y-p.x-p.y)*unit*.52});
+  const p=await player(), unit=Math.max(33,Math.min(58,width/24,height/11));
+  await click({x:width*.5+(x-y-p.x+p.y-.5)*unit,y:height*.48+(x+y-p.x-p.y)*unit*.52});
 }
+const sample=()=>js(`new Promise(resolve=>{
+  const durations=[];let start,last;
+  function frame(t){
+    start??=t;
+    if(last!==undefined)durations.push(t-last);
+    last=t;
+    if(t-start<3000)requestAnimationFrame(frame);
+    else {
+      durations.sort((a,b)=>a-b);
+      resolve({fps:Math.round(durations.length*1000/(t-start)),p95:durations[Math.floor(durations.length*.95)].toFixed(1)});
+    }
+  }
+  requestAnimationFrame(frame);
+})`);
 try {
   await send('Page.enable');
   await send('Page.bringToFront');
@@ -98,7 +114,7 @@ try {
   await send('Log.clear');
   await send('Network.enable');
   errors.length=0;
-  await viewport(1280,720);
+  await viewport(width,height);
   await send('Page.reload',{ignoreCache:true});
   await until('document.getElementById("start")?.disabled === false',25000);
   if(offline) await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
@@ -108,9 +124,14 @@ try {
   await until('!document.getElementById("hud").hidden');
   const dayStarted=Date.now();
   await shot('day');
-  const fps=await js(`new Promise(resolve=>{let start,frames=0; function sample(t){start??=t;frames++; if(t-start<1500) requestAnimationFrame(sample); else resolve(Math.round((frames-1)*1000/(t-start)));}requestAnimationFrame(sample);})`);
-  assert.ok(fps>0);
-  console.log('Chrome gameplay sample: '+fps+' fps');
+  const gpu=await js(`(()=>{
+    const gl=document.querySelector('#world').getContext('webgl2'), debug=gl.getExtension('WEBGL_debug_renderer_info');
+    return {renderer:debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),size:gl.drawingBufferWidth+'×'+gl.drawingBufferHeight};
+  })()`);
+  const frameStats=await sample();
+  assert.ok(frameStats.fps>0);
+  console.log(`WebGL ${gpu.size} · ${gpu.renderer}`);
+  console.log(`Day: ${frameStats.fps} fps (p95 ${frameStats.p95} ms)`);
   await key('KeyA','a',320);
   await key('KeyE','e');
   await wait(450);
@@ -124,7 +145,7 @@ try {
   await key('KeyE','e');
   await until('document.querySelector(".pickup.placed .icon.flame")');
   await shot('placement');
-  console.log('1280 × 720: keyboard start, movement, mining, crafting and placing verified');
+  console.log(`${width} × ${height}: keyboard start, movement, mining, crafting and placing verified`);
   assert.equal(await js('localStorage.getItem("terraforge:best:1")'),saved,'best must not be written mid-run');
   await key('Digit1','1');
   await moveTo(11,11);
@@ -154,10 +175,13 @@ try {
   await until('document.getElementById("phase").textContent === "Nightfall"',160000);
   const nightStarted=Date.now();
   assert.ok(nightStarted-dayStarted>=69000,'the full day must elapse without using the bell');
+  console.log('Night siege started after '+((nightStarted-dayStarted)/1000).toFixed(1)+' s of daylight');
   await wait(730);
   await shot('nightfall');
   await wait(10400);
   await shot('night');
+  const siegeFrames=await sample();
+  console.log(`Siege: ${siegeFrames.fps} fps (p95 ${siegeFrames.p95} ms)`);
   await until('!document.getElementById("outcome").hidden',110000);
   assert.equal(await text('outcome-title'),'Dawn Breaks');
   assert.ok(Date.now()-nightStarted>=47000,'the full night must elapse before a win');
@@ -166,6 +190,8 @@ try {
   console.log('Dawn Breaks: full 70-second day and 48-second siege, '+await text('kills')+' slain');
   await click('#restart');
   await click('#dusk');
+  await wait(9500);
+  await shot('under-siege');
   await until('document.getElementById("outcome-title").textContent==="The Valley Fell" && !document.getElementById("outcome").hidden',110000);
   await shot('defeat');
   await click('#restart');

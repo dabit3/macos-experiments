@@ -59,6 +59,11 @@ def forest(style):
     paired("wildwood", source, 4, 2, 224, "16:9")
 
 
+def cliffs(style):
+    source = paint("edit", "wilds_cliff_chunks", """Premium painterly isometric fantasy action game environment assets, exact 2 by 2 grid on pure #FF00FF. One fully isolated continuous cliff chunk in each cell with generous margin. Four different low, BROAD horizontally stretched silhouettes (twice as wide as tall); rims descending from a broad cap of weathered dark slate, moss and wild grasses, with overhanging angular layers and irregular broken shelves. NOT square blocks, no straight edges or grid, no brick patterns. Flat bottom footline. Southwest three-quarter isometric game camera looking down across the width of the rock. No architecture, cast shadows, lettering, trees or background. Top left layered mossy bank; top right a slate wall with deep cracks; bottom left pale broken shoulder; bottom right a cavern cliff with pronounced ledges. Match the dark teal and muted woodland reference art.""", (style,), "16:9")
+    paired("cliff-bank", source, 2, 2, 384, "16:9")
+
+
 def controls(style):
     source = paint("edit", "wilds_controls", """Dark fantasy game interface production sheet, exact 2 by 2 grid, one fully isolated asset per cell on pure solid #FF00FF, NO text or numbers. Top left: a shallow wide riveted bronze and black forged metal tray with decorative carved stone edges and dark flat center, designed for three inventory resources along one line. Top right: a forged dark iron keyboard keycap with inset charcoal face and bevels, blank, nearly square. Bottom left: a circular low profile engraved bronze compass disk with hollow center, no arrows or letters, for virtual thumbstick base. Bottom right: a circular bronze domed thumbstick cap with dark teal leather center and dark bronze bevel. Noble metalwork matching the style reference, sharp edges, balanced symmetry, compact visual language.""", (style,))
     image = keyed(Image.open(source))
@@ -95,7 +100,7 @@ if __name__ == "__main__":
     RAW.mkdir(exist_ok=True)
     jobs = {
         "valley": (valley, style), "forest": (forest, style),
-        "controls": (controls, style),
+        "controls": (controls, style), "cliffs": (cliffs, style),
         "skitter": (enemy, style, "skitter", "low feral armored obsidian wolf with two brilliant cobalt eyes"),
         "stalker": (enemy, style, "stalker", "tall lean predatory shadow beast with long claws, violet undertones and luminous cyan eyes"),
         "golem": (enemy, style, "golem", "enormous hulking stone golem with incandescent amber eyes and glowing seams"),

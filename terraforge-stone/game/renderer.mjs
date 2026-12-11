@@ -41,7 +41,7 @@ void main(){
   vec4 tex=texture(albedo,uv);
   if(tex.a<0.31) discard;
   vec3 tangent=texture(normals,uv).rgb*2.0-1.0;
-  float water=0.0, foam=0.0;
+  float water=0.0, foam=0.0, reflection=0.0;
   if(vFace==0.0 && vGlow==0.0){
     vec2 a=vec2(ground.x*26.0/15.0,ground.y);
     vec2 b=a-vec2(11.0/15.0,0.0);
@@ -52,15 +52,21 @@ void main(){
       tex.rgb=mix(texture(terrain0,a).rgb,texture(terrain1,b).rgb,f);
       tangent=mix(texture(terrainN0,a).rgb,texture(terrainN1,b).rgb,f)*2.0-1.0;
     }
-    float s=texture(shore,ground).r+0.023*sin(vWorld.y*4.2+vWorld.x*3.3);
-    water=smoothstep(0.47,0.63,s);
-    foam=(1.0-smoothstep(0.008,0.045,abs(s-0.53-0.014*sin(clock*2.1+vWorld.y*2.8))))*
-      (0.52+0.48*pow(0.5+0.5*sin(vWorld.y*5.3+vWorld.x*3.4+clock*1.1),2.0));
-    vec2 ripple=vec2(cos(vWorld.y*9.6+vWorld.x*3.4-clock*2.4)+0.4*sin(vWorld.x*17.0+clock*1.1),
-      sin(vWorld.y*15.5-vWorld.x*7.4+clock*1.6)+0.35*cos(vWorld.x*4.8+vWorld.y*4.4-clock*2.0));
-    tangent=mix(tangent,vec3(ripple*0.33,0.9),water);
-    float reflections=0.5+0.5*sin(vWorld.y*6.5-vWorld.x*4.2+clock*1.1+ripple.y*0.9);
-    tex.rgb=mix(tex.rgb,vec3(0.024,0.112,0.14)+tex.rgb*0.37+vec3(0.055,0.11,0.12)*reflections,water);
+    float s=texture(shore,ground).r+0.017*sin(vWorld.y*4.2+vWorld.x*3.3);
+    water=smoothstep(0.49,0.57,s);
+    float depth=smoothstep(0.51,0.93,s);
+    vec2 swell=vec2(vWorld.x*4.7+vWorld.y*3.8-clock*1.4,vWorld.x*8.5-vWorld.y*13.0+clock*1.21);
+    vec2 ripple=vec2(cos(swell.x+0.63*sin(swell.y*.41)),sin(swell.y+0.78*cos(swell.x*.5)));
+    vec2 detail=vec2(sin(swell.y*1.73+swell.x),cos(swell.x*2.8-swell.y));
+    tangent=mix(tangent,vec3(ripple*.16+detail*.065,1.0),water);
+    vec2 mirror=ground+vec2(0.065,0.014)+vec2(ripple.x*0.007,ripple.y*0.014);
+    vec3 reflected=texture(terrain0,vec2(mirror.x*26.0/15.0,mirror.y)).rgb;
+    float sheen=smoothstep(.26,.89,.45+.32*ripple.x+.18*ripple.y);
+    vec3 bottom=mix(tex.rgb*.31+vec3(.045,.104,.103),vec3(.012,.047,.073),depth);
+    tex.rgb=mix(tex.rgb,bottom+reflected*mix(.16,.065,depth)+vec3(.034,.068,.08)*sheen,water);
+    reflection=water*pow(sheen,5.0)*(.36+.64*depth);
+    float tread=.52+.011*sin(swell.x)+.007*cos(swell.y*.6);
+    foam=(1.0-smoothstep(.004,.026,abs(s-tread)))*smoothstep(-.16,.84,ripple.x+.32*ripple.y);
   }
   tangent=normalize(vec3(tangent.xy*0.65,max(tangent.z,0.42)));
   vec3 n=tangent;
@@ -87,7 +93,8 @@ void main(){
   float gleam=smoothstep(0.27,0.8,max(tex.g,tex.r)-min(tex.g,tex.b))*smoothstep(0.55,0.82,max(tex.r,tex.g));
   if(vFace==3.0 && vGlow>0.24 && vGlow<0.5) lit+=tex.rgb*(0.25*sun+gleam*0.45)*dusk;
   lit=mix(lit,vec3(0.052,0.115,0.145),fog);
-  lit+=vec3(1.0,0.45,0.14)*bloom+vec3(0.35,0.62,0.57)*foam*(1.0-dusk*0.56);
+  lit+=vec3(1.0,0.45,0.14)*bloom+vec3(0.25,0.40,0.37)*foam*(1.0-dusk*0.58);
+  lit+=vec3(.085,.15,.18)*reflection*(1.0-dusk*.54);
   color=vec4(lit,tex.a);
 }`;
 
@@ -96,6 +103,108 @@ function shader(gl,kind,source) {
   gl.shaderSource(shader,source); gl.compileShader(shader);
   if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
   return shader;
+}
+function link(gl,vertex,fragment) {
+  const program=gl.createProgram();
+  const stages=[shader(gl,gl.VERTEX_SHADER,vertex),shader(gl,gl.FRAGMENT_SHADER,fragment)];
+  for(const stage of stages){gl.attachShader(program,stage);gl.deleteShader(stage);}
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+  return program;
+}
+const screenVertex=`#version 300 es
+out vec2 uv;
+void main(){
+  uv=vec2((gl_VertexID << 1) & 2,gl_VertexID & 2);
+  gl_Position=vec4(uv*2.0-1.0,0.0,1.0);
+}`;
+const screenFragment=`#version 300 es
+precision highp float;
+in vec2 uv;
+out vec4 color;
+uniform sampler2D scene, streak;
+uniform vec2 resolution, moon;
+uniform float dusk, clock;
+uniform bool extract;
+vec3 bright(vec2 point){
+  vec3 c=texture(scene,point).rgb;
+  float v=max(c.r,max(c.g,c.b));
+  return c*smoothstep(.53,.89,v);
+}
+vec3 blur(vec2 dir){
+  if(extract) return bright(uv)*.227+
+    (bright(uv+dir*1.385)+bright(uv-dir*1.385))*.316+
+    (bright(uv+dir*3.231)+bright(uv-dir*3.231))*.070;
+  return texture(streak,uv).rgb*.227+
+    (texture(streak,uv+dir*1.385).rgb+texture(streak,uv-dir*1.385).rgb)*.316+
+    (texture(streak,uv+dir*3.231).rgb+texture(streak,uv-dir*3.231).rgb)*.070;
+}
+void main(){
+  if(extract){color=vec4(blur(vec2(4.0/resolution.x,0.0)),1.0);return;}
+  vec3 base=texture(scene,uv).rgb, bloom=blur(vec2(0.0,4.0/resolution.y));
+  vec3 lit=base+bloom*(.19+dusk*.31);
+  if(dusk>.01){
+    vec2 r=(uv-moon)*vec2(resolution.x/resolution.y,1.0);
+    float a=atan(r.y,r.x), ray=pow(.5+.5*cos(a*24.0+.43*sin(a*9.0)),6.0);
+    float mist=.39+.30*sin(uv.x*10.0+uv.y*13.0+clock*.08)+.16*cos(uv.y*27.0-uv.x*11.0-clock*.12);
+    float shaft=ray*exp(-length(r)*1.58)*smoothstep(.06,.22,length(r));
+    float shadow=1.0-smoothstep(.07,.45,dot(base,vec3(.25,.63,.12)));
+    lit+=vec3(.063,.16,.19)*(mist*.28+shaft*.41)*dusk*shadow;
+  }
+  float falloff=smoothstep(.28,.73,length((uv-.5)*vec2(1.02,.97)));
+  color=vec4(lit*(1.0-falloff*(.09+dusk*.12)),1.0);
+}`;
+function postprocess(gl) {
+  const program=link(gl,screenVertex,screenFragment);
+  const loc=Object.fromEntries(['scene','streak','extract','dusk','clock','resolution','moon']
+    .map(name=>[name,gl.getUniformLocation(program,name)]));
+  function target(){
+    const tex=gl.createTexture(), buffer=gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D,tex);
+    for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D,k,gl.LINEAR);
+    for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+    return {tex,buffer};
+  }
+  const scene=target(), streak=target(), depth=gl.createRenderbuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,scene.buffer);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
+  let width=0,height=0,smallWidth=0,smallHeight=0,complete=false;
+  function begin(w,h) {
+    if(w!==width||h!==height){
+      width=w;height=h;smallWidth=Math.max(1,w>>1);smallHeight=Math.max(1,h>>1);
+      complete=true;
+      for(const [t,x,y] of [[scene,w,h],[streak,smallWidth,smallHeight]]){
+        gl.bindTexture(gl.TEXTURE_2D,t.tex);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,x,y,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER,t.buffer);
+        if(t===scene){
+          gl.bindRenderbuffer(gl.RENDERBUFFER,depth);
+          gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h);
+        }
+        complete=complete&&gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+      }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER,complete?scene.buffer:null);
+    gl.viewport(0,0,width,height);
+  }
+  function present(dusk,clock,moonX,moonY) {
+    if(!complete)return;
+    gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.useProgram(program);
+    gl.uniform1i(loc.scene,0);gl.uniform1i(loc.streak,1);
+    gl.uniform1f(loc.dusk,dusk);gl.uniform1f(loc.clock,clock);
+    gl.uniform2f(loc.resolution,width,height);gl.uniform2f(loc.moon,moonX,moonY);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,scene.tex);
+    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,scene.tex);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,streak.buffer);gl.viewport(0,0,smallWidth,smallHeight);
+    gl.uniform1i(loc.extract,1);gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,width,height);
+    gl.bindTexture(gl.TEXTURE_2D,streak.tex);
+    gl.uniform1i(loc.extract,0);gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);
+  }
+  return {begin,present};
 }
 async function texture(gl, path) {
   const img=new Image();
@@ -153,10 +262,7 @@ export async function makeRenderer(canvas) {
   if (!gl) throw Error('WebGL2 is unavailable. Enable graphics acceleration or try another browser.');
   const debug=gl.getExtension('WEBGL_debug_renderer_info');
   const software=debug&&/swiftshader|llvmpipe|software/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
-  const prog=gl.createProgram();
-  gl.attachShader(prog,shader(gl,gl.VERTEX_SHADER,vs)); gl.attachShader(prog,shader(gl,gl.FRAGMENT_SHADER,fs));
-  gl.linkProgram(prog);
-  if(!gl.getProgramParameter(prog,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(prog));
+  const prog=link(gl,vs,fs), post=!software?postprocess(gl):null;
   const canvasRect=()=>canvas.getBoundingClientRect();
   const loc={};
   for(const k of ['viewport','albedo','normals','terrain0','terrain1','terrainN0','terrainN1','shore','dusk','clock','focus','count','lights[0]']) loc[k]=gl.getUniformLocation(prog,k);
@@ -218,7 +324,7 @@ export async function makeRenderer(canvas) {
   function render(s,slot,aim,clock,dt) {
     const rect=canvasRect();
     width=rect.width; height=rect.height;
-    const scale=Math.min(devicePixelRatio,1.65,Math.sqrt((software?220000:2000000)/(width*height)));
+    const scale=Math.min(devicePixelRatio,1,Math.sqrt((software?220000:2073600)/(width*height)));
     const w=Math.round(width*scale), h=Math.round(height*scale);
     if(w!==canvas.width||h!==canvas.height) {canvas.width=w; canvas.height=h; gl.viewport(0,0,w,h);}
     unit=Math.max(33,Math.min(58,width/24,height/11));
@@ -227,6 +333,7 @@ export async function makeRenderer(canvas) {
     const shake=reducedMotion?0:s.impact*15;
     kickX=Math.sin(clock*67)*shake; kickY=Math.cos(clock*89)*shake*.6;
     const dusk=s.stage==='won'?.33:s.stage==='lost'||s.stage==='night'?1:Math.min(.72,Math.max(0,(s.elapsed/s.time.day-.65)*1.8));
+    post?.begin(w,h);
     gl.clearColor(.043,.065,.069,1);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     batches={flat:[],strata:[],shadow:[]};
@@ -247,6 +354,10 @@ export async function makeRenderer(canvas) {
         const east=cliffHeight(row[x+1]), south=cliffHeight(s.world[y+1]?.[x]);
         if(east<z) quad('strata',0,[b,c,vertex(x+r,y+r,east),vertex(x+r,y-r,east)],[.64,.74,.74],1);
         if(south<z) quad('strata',0,[d,c,vertex(x+r,y+r,south),vertex(x-r,y+r,south)],[.69,.75,.74],2);
+        if(south<z && (x+y)%2===0)
+          sprite('cliff-bank',seed%4,x-.12,y+.49,south+.015,2.9+seed*.018,(z-south)*1.12+.39,[.72,.83,.81],0,seed%3===0);
+        if(east<z && (x+y)%2!==0)
+          sprite('cliff-bank',seed%4,x+.49,y-.12,east+.015,2.7+seed*.016,(z-east)*1.12+.38,[.69,.79,.8],0,seed%3===0);
       }
       if(t.hits && t.kind==='forest'){
         const frame=seed%4, size=.71+seed*.013, ox=(seed%7-3)*.065, oy=(seed%9-4)*.044;
@@ -311,9 +422,9 @@ export async function makeRenderer(canvas) {
         line([at[0]-r,at[1],...at.slice(2)],[at[0]+r,at[1]-r,...at.slice(2)],r*.7,[1,fire?.66:.76,.22],(1-phase)*.78);
       }
     };
-    if(s.fire>0) particles(camp.x,camp.y,23,true);
-    for(const b of s.builds.values()) if(b.id==='torch' && visible(b.x,b.y)) particles(b.x,b.y,6,false);
-    for(let i=0;i<32;i++){
+    if(s.fire>0) particles(camp.x,camp.y,software?23:42,true);
+    for(const b of s.builds.values()) if(b.id==='torch' && visible(b.x,b.y)) particles(b.x,b.y,software?6:14,false);
+    for(let i=0;i<(software?32:56);i++){
       const x=Math.floor(p.x)+(i*11%23)-11,y=Math.floor(p.y)+(i*17%19)-9;
       if(!visible(x,y)) continue;
       const phase=(clock*.24+i*.37)%1, at=vertex(x+Math.sin(phase*6+i)*.62,y+Math.cos(phase*6+i)*.57,.8+phase*.65);
@@ -341,6 +452,8 @@ export async function makeRenderer(canvas) {
       gl.drawArrays(gl.TRIANGLES,0,verts.length/12);
     }
     gl.depthMask(true);
+    const [mx,my]=project(7,17,5);
+    post?.present(dusk,clock,mx/width,1-my/height);
   }
   return {render,pick,project};
 }

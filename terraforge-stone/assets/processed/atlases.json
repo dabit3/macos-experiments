@@ -1,4 +1,5 @@
 {
+  "cliff-bank": [2, 2, "cliff-bank.png", "cliff-bank.png"],
   "strata": [1, 1, "strata.webp", "strata.png"],
   "wildwood": [4, 2, "wildwood.png", "wildwood.png"],
   "undergrowth": [4, 2, "undergrowth.png", "undergrowth.png"],

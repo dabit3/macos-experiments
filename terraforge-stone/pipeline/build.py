@@ -136,6 +136,7 @@ def build():
                 "undergrowth": [4, 2, "undergrowth.png", "undergrowth.png"],
                 "miner": [4, 6, "miner.png", "miner.png"],
                 "strata": [1, 1, "strata.webp", "strata.png"],
+                "cliff-bank": [2, 2, "cliff-bank.png", "cliff-bank.png"],
                 "wildwood": [4, 2, "wildwood.png", "wildwood.png"]}
     manifest.update({f"wilds-{name}": [4, 3, f"wilds-{name}.png", f"wilds-{name}.png"] for name in NAMES[1:]})
     (ART / "atlases.json").write_text(json.dumps(manifest, indent=2) + "\n")
