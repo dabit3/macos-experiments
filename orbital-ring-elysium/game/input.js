@@ -22,9 +22,14 @@ export class Controls {
     }, {capture: true});
     addEventListener('keydown', event => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
+      const abilityButton = event.target.matches?.('[data-ability]');
+      if (abilityButton && event.code === 'Enter') {
+        event.preventDefault();
+        return;
+      }
       if (event.code === 'Enter' && !event.repeat && ready()) { start(); return; }
       if (mapping[event.code] === undefined && !navigation.includes(event.code)) return;
-      if (event.target.matches?.('button') && (event.code === 'Space' || event.code === 'Enter')) return;
+      if (!abilityButton && event.target.matches?.('button') && event.code === 'Space') return;
       event.preventDefault();
       this.keys.add(event.code);
       if (!event.repeat && mapping[event.code] !== undefined) this.queued.add(mapping[event.code]);

@@ -142,6 +142,8 @@ def desktop(browser, url, save, errors):
     assert page.locator("#result-title").inner_text() == "SIGNAL LOST."
     assert page.evaluate("Number(localStorage.getItem('orbital-ring-elysium.best'))") == best
     save(page, "loss")
+    page.get_by_role("button", name="REDEPLOY").click()
+    focused_shortcuts(page)
     print(f"Desktop: keyboard, mouse, four abilities, audio, win and loss; {refresh:.1f} observed RAF FPS; best {best}")
     page.close()
 
@@ -170,6 +172,16 @@ def point_blank(page):
       return test.hero.hp;
     }""")
     assert hp == 86, f"Expected a point-blank turret hit: integrity={hp}"
+
+
+def focused_shortcuts(page):
+    for _ in range(3):
+        page.keyboard.press("Tab")
+    assert page.locator('[data-ability="2"]').evaluate("(button) => button === document.activeElement")
+    page.keyboard.press("Enter")
+    page.keyboard.press("Space")
+    page.wait_for_function("breachTrace().hero.cooldown[0] > 0", timeout=5000)
+    assert page.evaluate("breachTrace().hero.shield") == 0
 
 
 def touch(browser, url, save, errors):
