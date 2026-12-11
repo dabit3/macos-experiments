@@ -259,7 +259,7 @@
   }
   async function boot(){
     try{
-      await document.fonts.load('italic 900 100px "Barlow Condensed"');
+      await document.fonts.load('italic 900 100px "Barlow Condensed"').catch(()=>{});
       track=ViceCircuit.create($("world"));await track.ready;
       ready=true;el.start.disabled=false;
     }catch(error){
