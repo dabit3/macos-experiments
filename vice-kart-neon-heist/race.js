@@ -57,8 +57,19 @@
     const crossY = y + (player.y - y) * t - gate.y;
     return Math.abs(crossY * dx - crossX * dy) <= gateHalfWidth;
   }
-  const pickPositions = Array.from({length: 6}, (_, i) =>
-    [-49, 0, 49].map(offset => onRoute(270 + i * circuit / 6, offset))).flat();
+  function surfaceAt(x,y) {
+    const gx=Math.floor(x/track.stride), gy=Math.floor(y/track.stride);
+    if (gx<0 || gx>=track.width/track.stride || gy<0 || gy>=track.height/track.stride) return 0;
+    return +track.mask[gy*track.width/track.stride+gx];
+  }
+  const pickPositions = Array.from({length:6},(_,i)=>{
+    const nominal=270+i*circuit/6;
+    for (const shift of [0,38,-38,76,-76]) {
+      const row=[-45,0,45].map(lane=>onRoute(nominal+shift,lane));
+      if (row.every(box=>[-17,0,17].every(dx=>[-17,0,17].every(dy=>surfaceAt(box.x+dx,box.y+dy)>=4)))) return row;
+    }
+    return [];
+  }).flat();
   const boostPads = [.115, .405, .74].map((f, i) => onRoute(circuit * f, i === 1 ? 32 : -24));
   const field = [
     ["Mako", 1, 348, "#fb6957"], ["Sol", 2, 336, "#ffbd54"],
@@ -75,7 +86,7 @@
   ];
   const tiers = [0, .37, .88, 1.47];
   const turboColors = ["#fff4c8", "#57dfff", "#ffad45", "#ff7ce9"];
-  const gridArc = i => -22 - Math.floor(i / 2) * 68;
+  const gridArc = i => -22 - Math.floor(i / 2) * 76;
   const gridLane = i => i % 2 ? 41 : -41;
   const gridPosition = i => onRoute(gridArc(i), gridLane(i));
 
@@ -174,14 +185,15 @@
     }
     finish() {
       this.finishTime = this.t;
-      this.position = 1 + this.rivals.filter(car => car.finished).length;
-      this.standings = [{name: "You", color: "#69fff0", time: this.t, position: this.position, skin: 0}];
-      const rivals = [...this.rivals].sort((a,b) => b.progress - a.progress || a.finished - b.finished);
-      for (const [i, car] of rivals.entries()) {
-        this.standings.push({name:car.name, color:car.color, time:car.finished, skin:car.skin,
-          position:i + 1 + Number(i + 1 >= this.position)});
-      }
-      this.standings.sort((a,b) => a.position - b.position);
+      this.standings = [{name:"You",color:"#69fff0",time:this.t,skin:0},
+        ...this.rivals.map(car=>{
+          const left=Math.max(0,circuit*3-car.progress);
+          const delay=Math.min(left/75,Math.max(0,car.stun));
+          const time=car.finished || this.t+Math.max(.01,delay+(left-delay*75)/car.pace);
+          return {name:car.name,color:car.color,time,skin:car.skin,estimated:!car.finished};
+        })].sort((a,b)=>a.time-b.time)
+          .map((row,i)=>({...row,position:i+1}));
+      this.position=this.standings.find(row=>row.name==="You").position;
       this.mode = "results";
       this.events.push({kind: this.position <= 3 ? "podium" : "finish"});
     }
@@ -223,7 +235,7 @@
         const velocity = this.jam > 0 || car.stun > 0 ? 65 : clamp(329 + delta * .18, 220, 400);
         car.progress += velocity * dt;
         const lane = car.lane + Math.sin(this.t * 1.1 + car.lane) * 20;
-        Object.assign(car, onRoute(car.progress, lane));
+        Object.assign(car, onRoute(car.progress, lane), {speed:velocity});
         if (this.jam <= 0 && car.stun <= 0 && distance(p,car) < 38 && this.hit(.55, "policeHit")) {
           this.heat = Math.min(100, this.heat + 23);
         }
@@ -286,9 +298,7 @@
       const p = this.player;
       const {x: oldX, y: oldY} = p;
       const going = controls.back ? -1 : controls.go ? 1 : 0;
-      const gx = Math.floor(p.x / track.stride), gy = Math.floor(p.y / track.stride);
-      const surface = gx < 0 || gx >= track.width / track.stride || gy < 0 || gy >= track.height / track.stride
-        ? 0 : +track.mask[gy * track.width / track.stride + gx];
+      const surface = surfaceAt(p.x,p.y);
       const road = surface >= 4, verge = surface === 3;
       if (controls.drift && road && p.speed > 100 && going > 0 && (this.driftSide || Math.abs(controls.turn) > .18)) {
         if (!this.driftSide) this.driftSide = Math.sign(controls.turn);
@@ -362,6 +372,6 @@
       this.position = 1 + this.rivals.filter(car => car.progress > this.progress).length;
     }
   }
-  globalThis.Vice = { Race, track, nearest, onRoute, circuit, gatePositions, gateHalfWidth, abilities,
+  globalThis.Vice = { Race, track, nearest, onRoute, circuit, gatePositions, gateHalfWidth, abilities, surfaceAt,
     boostPads, turboColors };
 })();

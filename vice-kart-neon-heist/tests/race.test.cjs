@@ -3,7 +3,7 @@ const test = require("node:test");
 require("../assets/processed/track.js");
 require("../race.js");
 
-const { Race, track, gatePositions, gateHalfWidth, nearest, onRoute, circuit, boostPads } = globalThis.Vice;
+const { Race, track, gatePositions, gateHalfWidth, nearest, onRoute, circuit, boostPads, surfaceAt } = globalThis.Vice;
 const idle = { go: false, back: false, turn: 0, drift: false };
 const dt = 1 / 90;
 
@@ -41,6 +41,8 @@ test("ordered, forward checkpoint crossings produce three laps and a ranked resu
   assert.equal(race.position, 1);
   assert.deepEqual(race.standings.map(r => r.position), [1,2,3,4,5,6,7,8]);
   assert.equal(race.standings[0].name, "You");
+  assert.ok(race.standings.slice(1).every((row,i,others)=>row.estimated &&
+    row.time>race.finishTime && (!i || row.time>=others[i-1].time)));
 });
 
 test("a slow forward crossing counts, but crossing the same gate backward does not", () => {
@@ -114,6 +116,19 @@ test("item boxes roll a seeded loadout and a boost pad grants speed", () => {
   race.update(dt,idle);
   assert.ok(race.boost > 0);
   assert.ok(race.events.some(e => e.kind === "pad"));
+});
+
+test("six complete transverse crate rows fit on the physical roadway", () => {
+  const race = green(832);
+  assert.equal(race.boxes.length,18);
+  for (let i=0;i<race.boxes.length;i+=3) {
+    const [left,center,right]=race.boxes.slice(i,i+3);
+    assert.ok(Math.abs((left.x+right.x)/2-center.x)<.001);
+    assert.ok(Math.abs((left.y+right.y)/2-center.y)<.001);
+    for (const box of [left,center,right]) for (const dx of [-17,0,17]) for (const dy of [-17,0,17]) {
+      assert.ok(surfaceAt(box.x+dx,box.y+dy)>=4);
+    }
+  }
 });
 
 test("a sustained drift charges all three tiers; releasing triggers mini-turbo", () => {

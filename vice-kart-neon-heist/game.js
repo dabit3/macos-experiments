@@ -18,7 +18,7 @@
   const movement = ["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowLeft","ArrowDown","ArrowRight","Space"];
   const PLAY_STEP = 1/90;
   let renderer, loaded = false, previous = 0, elapsed = 0, hudTick = 0;
-  let messageUntil = 0, lastCount = -1, lastItem = "", lastPlace = 0;
+  let messageUntil = 0, dispatchUntil = 0, lastCount = -1, lastItem = "", lastPlace = 0, lastLap = 0;
   let mode = "title";
   let audio, master, engine, engineGain, squeal, squealGain, loopTime = 0, bar = 0, clips = [];
   let muted = storage.get("mute") === "1", padItem = false, padPause = false;
@@ -29,6 +29,8 @@
   const suffix = n => (["","st","nd","rd"][n] || "th");
   const audioPaths = ["nitro","emp","oil","jammer","emp"];
   const options = new URLSearchParams(location.search);
+  const capturing = options.get("capture")==="1";
+  let capturedEvents = [];
   function setMode(value) {
     mode = value;
     document.body.dataset.mode = mode;
@@ -114,11 +116,12 @@
       pursuit:[490,715,.32,.15],recovery:[510,350,.2,.12],splash:[170,42,.23,.18],
       podium:[655,910,.42,.19],finish:[440,350,.37,.13]
     };
-    for (const e of race.events.splice(0)) {
+    capturedEvents = race.events.splice(0);
+    for (const e of capturedEvents) {
       if (motifs[e.kind] && audio) {
         const [from,to,duration,volume] = motifs[e.kind];
         playTone("triangle",from+(e.kind==="charge" ? e.id*135 : 0),to,duration,volume,audio.currentTime);
-        if (e.kind==="finalLap" || e.kind==="podium") {
+        if (e.kind==="finalLap" || e.kind==="podium" || e.kind==="pursuit") {
           playTone("triangle",to,to*1.25,.37,.14,audio.currentTime+.09);
           playTone("triangle",to*1.5,to*1.5,.55,.1,audio.currentTime+.18);
         }
@@ -134,7 +137,10 @@
       if (e.kind==="rocket") feedback("Rocket start!",.86,"cyan");
       if (e.kind==="turbo") feedback("Mini-turbo!",.78,"cyan");
       if (e.kind==="finalLap") feedback("Final lap!",1.65,"pink");
-      if (e.kind==="pursuit") feedback("Police on the course",1.55,"pink");
+      if (e.kind==="pursuit") {
+        $("dispatch").classList.add("inbound");
+        dispatchUntil=race.t+2.65;
+      }
       if (e.kind==="policeHit") feedback("Roadblock!",.86,"pink");
     }
   }
@@ -156,8 +162,21 @@
       const place=$("place");
       place.innerHTML=`${lastPlace}<sup>${suffix(lastPlace)}</sup>`;
       place.toggleAttribute("data-podium",lastPlace<=3);
+      if (lastCount>=0) {
+        place.classList.remove("shift");
+        void place.offsetWidth;
+        place.classList.add("shift");
+      }
     }
-    $("lap").textContent=Math.min(race.lap,3);
+    const lap=Math.min(race.lap,3);
+    if (lastLap!==lap) {
+      lastLap=lap;
+      const node=$("lap");
+      node.textContent=lap;
+      node.parentElement.classList.remove("advance");
+      void node.offsetWidth;
+      node.parentElement.classList.add("advance");
+    }
     $("race-time").textContent=timeLabel(race.t);
     const heat=Math.min(5,Math.ceil(race.heat/20));
     $("wanted").textContent="★ ".repeat(heat)+"☆ ".repeat(5-heat);
@@ -173,13 +192,17 @@
       lastItem=state;
       $("item").dataset.state=item;
       $("item-icon").style.backgroundPosition=`${Math.max(0,icon)%3*50}% ${icon>=3 ? 100 : 0}%`;
-      $("item-label").textContent=rolling ? "Rolling…" : icon<0 ? "Item" : abilities[icon].name;
+      $("item-label").textContent=rolling || icon<0 ? "" : abilities[icon].name;
       $("touch-item").toggleAttribute("data-ready",item==="ready");
     }
     if (race.countdown>0) {
       const count=Math.ceil(race.countdown);
       if (count!==lastCount) { lastCount=count; feedback(String(count),1); }
     } else if (race.t>messageUntil && $("callout").textContent) feedback("");
+    if (dispatchUntil && race.t>=dispatchUntil) {
+      dispatchUntil=0;
+      $("dispatch").classList.remove("inbound");
+    }
     miniMap();
   }
   function clear() {
@@ -188,13 +211,14 @@
   }
   function start() {
     if (!loaded) return;
-    wakeAudio();
+    if (!capturing) wakeAudio();
     for (const clip of clips) { clip.pause(); clip.currentTime=0; }
     clear();
-    const seed=Number(options.get("seed"));
+    const seed=Number(options.get("seed")) || (capturing ? 832 : 0);
     race.reset(seed || Date.now());
     renderer.reset();
-    previous=elapsed=hudTick=lastPlace=0;
+    previous=elapsed=hudTick=lastPlace=lastLap=dispatchUntil=0;
+    $("dispatch").classList.remove("inbound");
     lastCount=-1; lastItem="";
     setMode("race");
     feedback("");
@@ -219,7 +243,7 @@
   function results() {
     const best=Number(storage.get("best")) || Infinity;
     const improved=race.finishTime<best;
-    if (improved) storage.set("best",race.finishTime);
+    if (improved && !capturing) storage.set("best",race.finishTime);
     $("result").textContent=race.position===1 ? "Clean getaway" : race.position<=3 ? "On the podium" : "Finish";
     $("record").textContent=`${race.position}${suffix(race.position)} place • ${timeLabel(race.finishTime)}`+
       (improved ? " • Personal best" : "");
@@ -229,12 +253,20 @@
       driver.className="driver"; driver.style.backgroundPosition=`${row.skin%2*100}% ${row.skin>=2 ? 100 : 0}%`;
       n.textContent=row.position; tile.append(n,row.name,driver); return tile;
     }));
-    $("standings").replaceChildren(...race.standings.map(row=>{
-      const li=document.createElement("li"), rank=document.createElement("strong"), time=document.createElement("span");
-      rank.textContent=row.position; time.textContent=row.time ? timeLabel(row.time) : "On track";
+    $("standings").replaceChildren(...race.standings.map((row,i)=>{
+      const li=document.createElement("li"), rank=document.createElement("strong"), time=document.createElement("time"),
+        portrait=document.createElement("span"), name=document.createElement("b");
+      rank.textContent=row.position;
+      time.textContent=(row.estimated ? "≈ " : "")+timeLabel(row.time);
+      if (row.estimated) time.title="Estimated finish time";
+      portrait.className="driver";
+      portrait.style.backgroundPosition=`${row.skin%2*100}% ${row.skin>=2 ? 100 : 0}%`;
+      portrait.setAttribute("aria-hidden","true");
+      name.textContent=row.name;
       li.style.setProperty("--driver",row.color);
+      li.style.setProperty("--order",i);
       if (row.name==="You") li.className="you";
-      li.append(rank,row.name,time);
+      li.append(rank,portrait,name,time);
       return li;
     }));
     clear(); setMode("results");
@@ -267,12 +299,45 @@
     if (mode!=="race") return;
     elapsed+=dt;
     while (elapsed>=PLAY_STEP) { race.update(PLAY_STEP,input); elapsed-=PLAY_STEP; }
+    hudTick-=dt;
+    present(dt,hudTick<=0);
+    if (hudTick<=0) hudTick=.033;
+  }
+  function present(dt,hud) {
     readEvents();
     renderer.render(race,dt);
     soundFrame(race.mode==="race");
-    hudTick-=dt;
-    if (hudTick<=0) { updateHUD(); hudTick=.033; }
+    if (hud) updateHUD();
     if (race.mode==="results") results();
+  }
+  function captureControls() {
+    const dt=1/60, origins=new WeakMap();
+    const idle={go:false,turn:0,back:false,drift:false,item:false};
+    let tick=0;
+    globalThis.ViceFilm={
+      step(startRace=false) {
+        if (startRace) start();
+        let events=[];
+        if (mode==="race") {
+          const p=race.player;
+          const aim=Vice.onRoute(race.near.s+45+Math.max(p.speed,0)*.14);
+          const angle=Math.atan2(aim.y-p.y,aim.x-p.x)-p.angle;
+          const heading=Math.atan2(Math.sin(angle),Math.cos(angle));
+          const go=race.countdown<=1;
+          const drift=race.t>4.6 && race.t<5.35 && p.speed>125;
+          race.update(dt,{...idle,go,drift,turn:Math.max(-1,Math.min(1,heading*5)),
+            item:race.item>=0});
+          present(dt,true);
+          events=capturedEvents;
+        }
+        for (const animation of document.getAnimations()) {
+          if (!origins.has(animation)) { animation.pause(); origins.set(animation,tick); }
+          animation.currentTime=(tick-origins.get(animation))*1000*dt;
+        }
+        tick++;
+        return {mode,events,speed:race.player.speed,drift:!!race.driftSide,lap:race.lap};
+      }
+    };
   }
   window.addEventListener("keydown",event=>{
     if (event.code==="Escape" && !event.repeat) {
@@ -317,7 +382,8 @@
       renderer=new ViceRenderer($("world"),$("ink"));
       await renderer.ready;
       loaded=true; play.disabled=false; play.firstElementChild.textContent="Race";
-      requestAnimationFrame(frame);
+      if (capturing) captureControls();
+      else requestAnimationFrame(frame);
     } catch (error) {
       $("error").hidden=false;
       $("error").textContent=error.message;

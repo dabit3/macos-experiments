@@ -6,9 +6,10 @@
     coast: "processed/sunset-coast.webp", land: "normals/sunset-coast.webp",
     plan: "plan/map_plan.png", karts: "processed/sunset-karts.webp", kartNormals: "normals/sunset-karts.webp",
     icons: "processed/sunset-gear.webp", fx: "processed/sunset-fx.webp", fxNormals: "normals/sunset-fx.webp",
-    street: "processed/sunset-street.webp", streetNormals: "normals/sunset-street.webp"
+    street: "processed/sunset-street.webp", streetNormals: "normals/sunset-street.webp",
+    hotels: "processed/sunset-hotels.webp", hotelNormals: "normals/sunset-hotels.webp"
   };
-  const squash = .83;
+  const squash = .66;
   const TAU = Math.PI*2;
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const angleDelta = (a, b) => Math.atan2(Math.sin(b-a), Math.cos(b-a));
@@ -19,11 +20,19 @@
     const kind = [0,2,1,5,2,0,4,1,0,3,2,5,1,4,0][i % 15];
     return {...onRoute(s, side * (113 + (i * 13 % 29))), kind, size: streetSizes[kind]};
   }).filter(prop => nearest(prop.x,prop.y).distance > gateHalfWidth + 19);
+  const hotels = Array.from({length: 13}, (_,i) => {
+    const s = circuit*(i+.35)/13;
+    const side = i%3 ? 1 : -1;
+    return {...onRoute(s,side*(179+(i*17)%29)),kind:i%6,size:230+(i*23)%66,hotel:true};
+  }).filter(prop => prop.x>90 && prop.y>82 && prop.x<track.width-90 && prop.y<track.height-85 &&
+    nearest(prop.x,prop.y).distance>gateHalfWidth+74);
   const vertex = `#version 300 es
   precision highp float;
   uniform vec2 camera, viewport, right, down;
   uniform vec4 rect;
   uniform int mode;
+  uniform vec2 facing;
+  uniform vec4 chassis;
   out vec2 local;
   out vec2 world;
   void main() {
@@ -34,9 +43,16 @@
       gl_Position = vec4(local.x*2.-1., 1.-local.y*2., 0., 1.);
     } else {
       vec2 p = (local - .5) * rect.zw;
-      world = rect.xy + right*p.x + down*p.y;
+      if (mode == 10) {
+        vec2 pixels = vec2(p.x,p.y*.66);
+        pixels += vec2(chassis.x*pixels.y, chassis.y*pixels.x);
+        pixels.y = pixels.y*chassis.z-chassis.w;
+        p = vec2(pixels.x,pixels.y/.66);
+      }
+      vec2 axis = facing;
+      world = rect.xy + (mode == 5 || mode == 6 || mode == 9 ? axis*p.x+vec2(-axis.y,axis.x)*p.y : right*p.x+down*p.y);
       vec2 q = world - camera;
-      if (mode == 4) {
+      if (mode == 4 || mode == 8) {
         q -= down*rect.w*.46;
         world = rect.xy + right*p.x*.28;
       }
@@ -53,6 +69,8 @@
   uniform sampler2D albedo, normals, plan;
   uniform vec2 worldSize, right, down;
   uniform vec4 atlas;
+  uniform vec4 motion;
+  uniform vec4 cockpit;
   uniform int mode, count;
   uniform float alpha, dusk;
   uniform vec4 lightPos[9], lightColor[9];
@@ -63,31 +81,80 @@
       outColor = vec4(.034,.018,.071,shadow*alpha);
       return;
     }
+    if (mode == 5) {
+      float checker = mod(floor(local.x*2.)+floor(local.y*14.),2.);
+      outColor = vec4(mix(vec3(.065,.071,.12),vec3(.66,.66,.72),checker),.93);
+      return;
+    }
+    if (mode == 6) {
+      vec2 p = abs(local-.5);
+      float x = fract(local.x*3.) - abs(local.y-.5)*1.66;
+      float chevron = step(.1,x)*(1.-step(.39,x));
+      float trim = step(.46,max(p.x,p.y));
+      outColor = vec4(mix(vec3(.046,.14,.22),mix(vec3(.23,1.36,1.58),vec3(.085,.55,.73),trim),
+                 max(trim,chevron*(1.-step(.38,p.y)))),1.);
+      return;
+    }
+    if (mode == 9) {
+      float wave = sin(local.x*27.+motion.x)*.045;
+      float r = abs(local.y-.5-wave)/max(.025,.48*pow(local.x,.75));
+      float edge = (1.-smoothstep(.42,1.,r))*smoothstep(0.,.44,local.x);
+      vec3 flame = mix(vec3(.23,.27,1.55),vec3(.78,1.86,2.5),pow(local.x,1.7)*(1.-r*.35));
+      outColor = vec4(flame,edge*alpha);
+      return;
+    }
     vec2 uv = mode == 0 ? world/worldSize : atlas.xy + local*atlas.zw;
     vec4 texel = texture(albedo, uv);
     if (mode != 0 && texel.a < .02) discard;
     if (mode == 2) {
-      outColor = vec4(texel.rgb*1.15,texel.a*alpha);
+      outColor = vec4(texel.rgb*1.25,texel.a*alpha);
       return;
     }
     vec3 color = texel.rgb;
     vec3 n = texture(normals, uv).xyz*2.-1.;
+    if (mode == 10) {
+      vec2 axis = vec2(cos(motion.z),sin(motion.z));
+      vec2 q = local-.5;
+      vec2 body = vec2(dot(q,axis),dot(q,vec2(-axis.y,axis.x)));
+      float front = smoothstep(0.,.18,body.x);
+      float tire = smoothstep(.19,.29,abs(body.y)) * smoothstep(.13,.27,abs(body.x));
+      float black = 1.-smoothstep(.13,.30,max(color.r,max(color.g,color.b)));
+      float tread = sin((body.x+front*body.y*motion.y)*185. - motion.x);
+      color += vec3(.10,.13,.17)*tire*black*motion.w*(.25+.75*max(tread,0.));
+      if (cockpit.z > 0.) {
+        vec2 head = (local-cockpit.xy)/vec2(cockpit.z,cockpit.z*1.18);
+        float lid = 1.-smoothstep(.83,1.,length(head));
+        vec3 enamel = mix(vec3(.12,.19,.27),vec3(.87,.92,.89),1.-smoothstep(-.9,.76,head.x+head.y));
+        float visor = smoothstep(-.08,.08,dot(head,axis))*smoothstep(-.75,-.19,head.y)*cockpit.w;
+        color = mix(color,mix(enamel,vec3(.08,.31,.42),visor*.88),lid);
+      }
+    }
     float wet = 0.;
     if (mode == 0) {
       vec3 zone = texture(plan, uv).rgb;
-      wet = float(distance(zone,vec3(74.,65.,88.)/255.) < .06 ||
+      wet = float(distance(zone,vec3(74.,65.,88.)/255.) < .044 ||
                   distance(zone,vec3(238.,206.,146.)/255.) < .06 ||
                   distance(zone,vec3(56.,180.,175.)/255.) < .06);
+      float curb = float(distance(zone,vec3(115.,85.,104.)/255.) < .044);
       float grit = fract(dot(floor(world*1.32),vec2(.7549,.5698)));
-      color = mix(color, vec3(.112,.112,.151)+color*.56+grit*.022,wet*.72);
+      color = mix(color,vec3(.22,.23,.30)+color*.28+grit*.045,wet*.82);
+      color = mix(color,vec3(.38,.25,.37)+color*.2,curb*.6);
       n = mix(n,vec3((grit-.5)*.18,0.,1.),wet*.73);
     } else {
       n.xy = right*n.x + down*n.y;
     }
     n = normalize(vec3(n.xy,max(.43,n.z)));
     float sun = max(.15,dot(n,normalize(vec3(-.62,-.45,.82))));
-    vec3 ambient = mix(vec3(1.07,.83,.78),vec3(.38,.47,.78),dusk);
-    vec3 lit = color*(ambient+sun*mix(vec3(.23,.14,.065),vec3(.045,.067,.12),dusk));
+    vec3 ambient = mix(vec3(.72,.74,1.02),vec3(.22,.25,.49),dusk);
+    if (mode == 0) ambient *= mix(.59,1.01,wet);
+    else ambient += vec3(.07,.09,.17);
+    vec3 lit = color*(ambient+sun*mix(vec3(.27,.14,.14),vec3(.07,.085,.19),dusk));
+    if (mode == 8) {
+      float saturated = max(texel.r,max(texel.g,texel.b))-min(texel.r,min(texel.g,texel.b));
+      vec3 lamp = texel.rgb * smoothstep(.36,.66,saturated) *
+                  smoothstep(.57,.91,max(texel.r,max(texel.g,texel.b)));
+      lit += lamp * (.28+dusk*.61);
+    }
     if (mode == 0) {
       float coast = smoothstep(.22,.95,uv.x);
       lit += color*mix(vec3(.24,.09,.021),vec3(.025,.11,.22),dusk)*coast;
@@ -157,7 +224,7 @@
     float excess = max(0.,peak-.78);
     c *= (min(peak,.78)+excess/(1.+excess*4.55))/max(peak,.0001);
     float edge = smoothstep(.23,.73,length((uv-.5)*vec2(1.,.85)));
-    c *= 1.-.14*edge;
+    c *= 1.-.23*edge;
     outColor = vec4(c,1.);
   }`;
 
@@ -193,7 +260,8 @@
       const rx = -Math.sin(angle), ry = Math.cos(angle), dx = -ry, dy = rx;
       const minZoom = Math.max((Math.abs(rx)*w+Math.abs(dx)*h/squash)/track.width,
         (Math.abs(ry)*w+Math.abs(dy)*h/squash)/track.height);
-      const zoom = Math.max(minZoom, Math.min(w/(w<h ? 332 : 795),h/450,1.72));
+      const speed = clamp((player.speed || 0)/510,0,1);
+      const zoom = Math.max(minZoom, Math.min(w/(w<h ? 218 : 520),h/282,3.8)*(1-.18*speed));
       const width = w/zoom, height = h/(zoom*squash);
       const ex = (Math.abs(rx)*width+Math.abs(dx)*height)/2;
       const ey = (Math.abs(ry)*width+Math.abs(dy)*height)/2;
@@ -217,7 +285,7 @@
         this.glow = this.target();
       }
       gl.useProgram(program);
-      this.u = Object.fromEntries(("camera viewport worldSize right down rect mode atlas count alpha " +
+      this.u = Object.fromEntries(("camera viewport worldSize right down rect mode atlas count alpha facing chassis motion cockpit " +
         "albedo normals plan lightPos lightColor lightDir dusk").split(" ").map(key=>[key,gl.getUniformLocation(program,key)]));
       gl.uniform2f(this.u.worldSize,track.width,track.height);
       gl.uniform1i(this.u.albedo,0);
@@ -303,6 +371,12 @@
       this.skids = [];
       this.lastMarks = null;
       this.emit = 0;
+      this.particleSeed = 127;
+      this.suspension = new WeakMap();
+    }
+    particleRandom() {
+      this.particleSeed=(Math.imul(this.particleSeed,1664525)+1013904223)>>>0;
+      return this.particleSeed/4294967296;
     }
     bind(unit,key) {
       const gl = this.gl;
@@ -316,6 +390,57 @@
       gl.uniform1f(u.alpha,opacity);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }
+    stamp(p,w,h,mode) {
+      const {gl,u}=this;
+      gl.uniform1i(u.mode,mode);
+      gl.uniform2f(u.facing,Math.cos(p.angle),Math.sin(p.angle));
+      this.quad(p.x,p.y,w,h*squash,1);
+    }
+    vehicle(car,race,v,dt) {
+      const {gl,u}=this, player=car===race.player;
+      const rel=Math.atan2(Math.cos(car.angle)*v.dx+Math.sin(car.angle)*v.dy,
+        Math.cos(car.angle)*v.rx+Math.sin(car.angle)*v.ry);
+      const poseStep=Math.PI/4;
+      const pose=Math.round(rel/poseStep);
+      const frame=(pose+8)%8;
+      const old=this.suspension.get(car) || {angle:car.angle,speed:car.speed,phase:0,roll:0,pitch:0,hit:0,clock:0};
+      const moving=clamp(Math.abs(car.speed)/100,0,1);
+      const turn=clamp(angleDelta(old.angle,car.angle)/Math.max(.001,dt)*.44,-1,1)*moving;
+      const impact=player ? race.shake>old.hit : car.stun>Math.max(.15,old.hit);
+      const acceleration=clamp((car.speed-old.speed)/Math.max(.001,dt)/700,-1,1);
+      const drift=player ? race.driftSide : 0;
+      const strength=1-Math.exp(-dt*14);
+      old.roll+=(clamp(turn+drift*.62,-1,1)-old.roll)*strength;
+      old.pitch+=(acceleration-old.pitch)*strength;
+      old.phase=(old.phase+car.speed*dt*.082)%TAU;
+      old.clock=impact ? .48 : Math.max(0,old.clock-dt);
+      old.hit=player ? race.shake : car.stun;
+      old.angle=car.angle; old.speed=car.speed;
+      this.suspension.set(car,old);
+      const kick=old.clock/.48*Math.sin((.48-old.clock)*22);
+      const residual=angleDelta(pose*poseStep,rel);
+      const stun=!player && car.stun>0 ? .19*Math.sin(car.stun*10)*Math.min(1,car.stun*3) : 0;
+      const yaw=residual*.67+kick*.22+stun;
+      const size=player ? 105 : 88;
+      if ((player ? race.boost : car.boost)>0) {
+        const x=Math.cos(car.angle),y=Math.sin(car.angle);
+        const flicker=Math.sin(old.phase*3)*.6+Math.sin(race.t*80)*.4;
+        gl.uniform1i(u.mode,9);
+        gl.uniform2f(u.facing,x,y);
+        gl.uniform4f(u.motion,race.t*57,0,0,0);
+        this.quad(car.x-x*(53+flicker*5),car.y-y*(53+flicker*5),40+flicker*9,15*.66,.85);
+      }
+      gl.uniform1i(u.mode,10);
+      gl.uniform4f(u.chassis,-yaw-old.roll*.14,yaw-old.roll*.08,
+        1+old.pitch*.05-Math.abs(kick)*.09,
+        1+Math.abs(car.speed)*.007*Math.sin(old.phase*1.6)+kick*7);
+      gl.uniform4f(u.motion,old.phase*7,old.roll,pose*poseStep,moving);
+      const open=car.skin<2, rear=frame>=5;
+      const seat=rear ? .408 : .46;
+      gl.uniform4f(u.cockpit,.5+Math.cos(pose*poseStep)*-.065-old.roll*.035,
+        seat+Math.sin(pose*poseStep)*-.027-old.pitch*.02,open ? .047 : 0,rear ? .15 : 1);
+      this.quad(car.x,car.y,size,size,1,frame%4,2*car.skin+(frame>>2),4,10);
+    }
     lighting(race, props, dusk) {
       const pos=[], color=[], dir=[];
       const add = (x,y,r,rgb,a,cone=0,theta=0) => {
@@ -325,18 +450,21 @@
       };
       const {player:p,t} = race;
       const heading = p.angle, x = Math.cos(heading), y = Math.sin(heading);
-      add(p.x+x*22,p.y+y*22,255,[.55,.92,1],1+race.lap*.49,.65,heading);
+      add(p.x+x*28,p.y+y*28,279,[.44,.78,1],2.2+race.lap*.57,.65,heading);
       if (race.boost > 0 || race.tier) add(p.x-x*26,p.y-y*26,98,[.2,.83,1],race.boost>0 ? 2.4 : 1.3);
       for (const car of race.police) {
         if (car.stun > 0 || race.jam > 0) continue;
-        add(car.x,car.y,143,Math.sin(t*22+car.lane)>0 ? [.12,.35,1] : [1,.055,.2],2.5);
+        add(car.x,car.y,197,[.075,.28,1],2.8,.14,t*10+car.lane);
+        add(car.x,car.y,197,[1,.045,.16],2.9,.14,t*10+car.lane+Math.PI);
       }
       const fx = race.effects.at(-1);
       if (fx) add(fx.x,fx.y,155,fx.kind===3 ? [1,.55,.19] : [.2,.62,1],(1-t+fx.start)*3.4);
-      const lamps = props.filter(prop => prop.kind===2 || prop.kind===4).sort((a,b)=>
+      const lamps = props.filter(prop => prop.hotel || prop.kind===2 || prop.kind===4).sort((a,b)=>
         Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y));
       for (const lamp of lamps.slice(0,3)) {
-        add(lamp.x,lamp.y,165,lamp.kind===2 ? [1,.56,.21] : [.13,1,.84],.35+dusk*2.4);
+        const rgb = lamp.hotel ? (lamp.kind%2 ? [1,.095,.39] : [.10,.91,.83]) :
+          lamp.kind===2 ? [1,.52,.13] : [.09,1,.73];
+        add(lamp.x,lamp.y,216,rgb,1.3+dusk*2.8);
       }
       this.gl.uniform1i(this.u.count,dir.length/2);
       this.gl.uniform4fv(this.u.lightPos,pos);
@@ -361,18 +489,18 @@
       const iw=Math.round(w*dpr), ih=Math.round(h*dpr);
       if (ink.width !== iw || ink.height !== ih) { ink.width=iw; ink.height=ih; }
       const p = race.player;
-      const heading = onRoute(race.near.s+65).angle;
+      const heading = onRoute(race.near.s+37+Math.max(0,p.speed)*.16).angle;
       if (this.angle === null) this.angle = heading;
       this.angle += angleDelta(this.angle,heading)*(1-Math.exp(-dt*3.8));
-      const lead = 111+Math.max(0,p.speed)*.18;
+      const lead = 65+Math.max(0,p.speed)*.085;
       const kick = race.shake*24;
-      const eye = { x:p.x+Math.sin(race.t*97)*kick, y:p.y+Math.cos(race.t*67)*kick };
+      const eye = { x:p.x+Math.sin(race.t*97)*kick, y:p.y+Math.cos(race.t*67)*kick, speed:p.speed };
       const v = Renderer.camera(w,h,eye,this.angle,lead);
       const depth = c => c.x*v.dx+c.y*v.dy;
       const visible = (c,margin = 84) => Math.abs((c.x-v.x)*v.rx+(c.y-v.y)*v.ry)<v.width/2+margin &&
                            Math.abs((c.x-v.x)*v.dx+(c.y-v.y)*v.dy)<v.height/2+margin;
-      const props = street.filter(prop => visible(prop,prop.size/squash));
-      const dusk = clamp((race.lap-1)*.29+race.t*.005,0,.92);
+      const props = [...street,...hotels].filter(prop => visible(prop,prop.size/squash));
+      const dusk = clamp(.53+(race.lap-1)*.19+race.t*.004,0,.98);
       this.lighting(race,props,dusk);
       gl.uniform2f(u.camera,v.x,v.y);
       gl.uniform2f(u.right,v.rx,v.ry);
@@ -382,36 +510,42 @@
       this.bind(0,"coast"); this.bind(1,"land");
       gl.uniform1i(u.mode,0); gl.uniform1f(u.alpha,1);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+      if (visible(gatePositions[0])) this.stamp(gatePositions[0],gateHalfWidth*2/7,gateHalfWidth*2,5);
+      for (const pad of boostPads) if (visible(pad)) this.stamp(pad,58,50,6);
       const cars = [...race.rivals,...race.police,p].filter(car => visible(car));
+      const boxes = race.boxes.filter(box => box.ready<=race.t && visible(box));
       gl.uniform1i(u.mode,3);
       for (const prop of props) {
         this.quad(prop.x+prop.size*.19,prop.y+prop.size*.14,prop.size*.8,prop.size*.34,.61-dusk*.25);
         this.quad(prop.x,prop.y,prop.size*.40,prop.size*.20,.51);
       }
       for (const car of cars) this.quad(car.x+8,car.y+7,80,48,.66);
+      for (const box of boxes) this.quad(box.x,box.y,52,32,.8);
       gl.uniform1i(u.mode,2); this.bind(0,"icons");
-      for (const box of race.boxes) if (box.ready <= race.t && visible(box)) {
-        this.quad(box.x,box.y+Math.sin(race.t*8+box.x)*5,58,58,.96,2,1,3,2);
-      }
       for (const drop of race.drops) if (visible(drop)) this.quad(drop.x,drop.y,56,56,1,1,1,3,2);
       let spriteMode = 0;
-      for (const sprite of [...cars,...props].sort((a,b)=>depth(a)-depth(b))) {
-        const mode = sprite.kind === undefined ? 1 : 4;
+      const layers = {10:["karts","kartNormals"],2:["icons","icons"],4:["street","streetNormals"],8:["hotels","hotelNormals"]};
+      for (const sprite of [...cars,...props,...boxes].sort((a,b)=>depth(a)-depth(b))) {
+        const mode = sprite.hotel ? 8 : sprite.kind!==undefined ? 4 : sprite.ready!==undefined ? 2 : 10;
         if (spriteMode !== mode) {
           spriteMode = mode;
           gl.uniform1i(u.mode,mode);
-          this.bind(0,mode===4 ? "street" : "karts");
-          this.bind(1,mode===4 ? "streetNormals" : "kartNormals");
+          this.bind(0,layers[mode][0]);
+          this.bind(1,layers[mode][1]);
         }
-        if (mode === 4) {
-          this.quad(sprite.x,sprite.y,sprite.size,sprite.size,1,sprite.kind%3,Math.floor(sprite.kind/3),3,2);
+        if (mode === 4 || mode === 8) {
+          const x=(sprite.x-p.x)*v.rx+(sprite.y-p.y)*v.ry, y=depth(sprite)-depth(p);
+          const cover=y>0 && y<sprite.size/squash && Math.abs(x)<sprite.size*.45;
+          this.quad(sprite.x,sprite.y,sprite.size,sprite.size,cover ? .26 : 1,sprite.kind%3,Math.floor(sprite.kind/3),3,2);
           continue;
         }
-        const a = sprite.angle;
-        const facing = Math.atan2(Math.cos(a)*v.dx+Math.sin(a)*v.dy,Math.cos(a)*v.rx+Math.sin(a)*v.ry);
-        const frame = (Math.round(facing/(Math.PI/4))+8)%8;
-        const size = sprite===p ? 90 : 82;
-        this.quad(sprite.x,sprite.y,size,size,1,frame%4,2*sprite.skin+(frame>>2),4,10);
+        if (mode === 2) {
+          const phase=race.t*3.1+sprite.s*.006;
+          const lift=13+Math.sin(phase*1.1)*5;
+          this.quad(sprite.x-v.dx*lift,sprite.y-v.dy*lift,38+Math.abs(Math.cos(phase))*11,47,1,2,1,3,2);
+          continue;
+        }
+        this.vehicle(sprite,race,v,dt);
       }
       gl.uniform1i(u.mode,1); this.bind(0,"fx"); this.bind(1,"fxNormals");
       for (const fx of race.effects) if (visible(fx)) {
@@ -430,33 +564,10 @@
       if (race.boost>0) this.speedLines(ctx,w,h,dpr,race.t);
     }
     markings(ctx,race,visible) {
-      const t = race.t;
       ctx.strokeStyle = "#facc8d50"; ctx.lineWidth = 1.8;
       ctx.stroke(rails[0]); ctx.stroke(rails[2]);
       ctx.strokeStyle = "#fff4d15a"; ctx.lineWidth = 1.8; ctx.setLineDash([16,26]);
       ctx.stroke(rails[1]); ctx.setLineDash([]);
-      const finish = gatePositions[0];
-      if (visible(finish)) {
-        ctx.save(); ctx.translate(finish.x,finish.y); ctx.rotate(finish.angle);
-        const tile = gateHalfWidth/7;
-        for (let col=0;col<2;col++) for (let row=0;row<14;row++) {
-          ctx.fillStyle = (col+row)%2 ? "#fff4debf" : "#192133cf";
-          ctx.fillRect((col-1)*tile,(row-7)*tile,tile,tile);
-        }
-        ctx.restore();
-      }
-      for (const pad of boostPads) if (visible(pad)) {
-        ctx.save(); ctx.translate(pad.x,pad.y); ctx.rotate(pad.angle);
-        ctx.fillStyle="#08314bd8"; ctx.fillRect(-29,-25,58,50);
-        ctx.strokeStyle="#6affed"; ctx.lineWidth=2.2; ctx.strokeRect(-29,-25,58,50);
-        for (let i=0;i<3;i++) {
-          const x=-26+i*17;
-          ctx.globalAlpha = .5 + .5*Math.sin(t*11-i*.9)**2;
-          ctx.beginPath(); ctx.moveTo(x,-18); ctx.lineTo(x+14,0); ctx.lineTo(x,18);
-          ctx.strokeStyle="#68fff2"; ctx.lineWidth=6; ctx.stroke();
-        }
-        ctx.restore();
-      }
       for (const slick of race.slicks) if (visible(slick)) {
         ctx.beginPath(); ctx.ellipse(slick.x,slick.y,28,19,.3,0,TAU);
         ctx.fillStyle="#1c122bd8"; ctx.strokeStyle="#e18ef59c"; ctx.fill(); ctx.stroke();
@@ -477,9 +588,12 @@
         this.emit = .032;
         const tint = race.boost>0 ? "#84f6ff" : turboColors[race.tier];
         for (const point of tires) {
-          const spread = (Math.random()-.5)*89;
-          this.particles.push({ ...point, vx:-Math.cos(a)*84+spread, vy:-Math.sin(a)*84+spread,
-            age:0, life:.35+Math.random()*.43, tint });
+          const spread = (this.particleRandom()-.5)*89;
+          const spark=race.boost>0 || race.tier>0;
+          this.particles.push({ ...point, vx:-Math.cos(a)*62+spread, vy:-Math.sin(a)*62+spread,
+            age:0, life:.43+this.particleRandom()*.32, tint:"#c7d2eb", spark:false });
+          if (spark) this.particles.push({...point,vx:-Math.cos(a)*170+spread,vy:-Math.sin(a)*170-spread,
+            age:0,life:.17+this.particleRandom()*.23,tint,spark:true});
         }
         if (race.driftSide && this.lastMarks) this.skids.push([this.lastMarks,tires,race.t]);
         this.lastMarks = race.driftSide ? tires : null;
@@ -494,10 +608,19 @@
       this.particles = this.particles.filter(f=>f.age<f.life);
       for (const f of this.particles) {
         f.age+=dt; f.x+=f.vx*dt; f.y+=f.vy*dt;
-        ctx.globalAlpha=(1-f.age/f.life)*.52; ctx.fillStyle=f.tint; ctx.beginPath();
-        ctx.arc(f.x,f.y,2+f.age*19,0,TAU); ctx.fill();
-        ctx.globalAlpha=(1-f.age/f.life)*.94; ctx.strokeStyle=f.tint; ctx.lineWidth=2;
-        ctx.beginPath(); ctx.moveTo(f.x,f.y); ctx.lineTo(f.x-f.vx*.11,f.y-f.vy*.11); ctx.stroke();
+        const decay=1-f.age/f.life;
+        if (f.spark) {
+          ctx.globalAlpha=decay*.9; ctx.strokeStyle=f.tint; ctx.lineWidth=2+decay*2;
+          ctx.beginPath(); ctx.moveTo(f.x,f.y); ctx.lineTo(f.x-f.vx*.072*decay,f.y-f.vy*.072*decay); ctx.stroke();
+          ctx.fillStyle="#fff7ee"; ctx.fillRect(f.x-1,f.y-1,2,2);
+        } else {
+          const radius=4+f.age*27;
+          const smoke=ctx.createRadialGradient(f.x,f.y,0,f.x,f.y,radius);
+          smoke.addColorStop(0,f.tint);
+          smoke.addColorStop(1,"#c7d2eb00");
+          ctx.globalAlpha=decay*.47; ctx.fillStyle=smoke;
+          ctx.fillRect(f.x-radius,f.y-radius,radius*2,radius*2);
+        }
       }
       ctx.globalAlpha=1;
     }

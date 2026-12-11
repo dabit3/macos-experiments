@@ -84,6 +84,7 @@ def drive(page):
                 page.keyboard.down(desired)
             steer = desired
         if state["roll"] > 0 and "roulette" not in captured:
+            assert page.locator("#item-label").text_content() == ""
             shot(page,"roulette")
             captured.add("roulette")
         if state["police"] and "gameplay" not in captured:
@@ -138,6 +139,8 @@ def desktop(browser):
     state,deployed = drive(page)
     page.locator("#finish").wait_for()
     assert page.locator("#standings li").count() == 8
+    assert page.locator("#standings li time").count() == 8
+    assert all(":" in result for result in page.locator("#standings time").all_text_contents())
     assert page.locator("#podium .pole").count() == 3
     assert "Personal best" in page.locator("#record").text_content()
     assert int(page.locator("#standings .you strong").inner_text()) == state["position"]
@@ -147,8 +150,11 @@ def desktop(browser):
     assert {"rocket","roulette","finalLap","pursuit"} <= events, events
     keys = set(page.evaluate("[...trustedKeys]"))
     assert {"KeyW","KeyE"} <= keys and keys & {"KeyA","KeyD"} and not keys & {"KeyC","KeyR"}
-    shot(page,"results")
     stamps = page.evaluate("frameStamps.slice(10,-4)")
+    if os.environ.get("VICE_SCREENSHOTS") == "1":
+        page.evaluate("() => Promise.all(document.getAnimations().filter(a => "
+                      "a.effect.target.closest('.results-page')).map(a => a.finished))")
+        shot(page,"results")
     intervals = [b-a for a,b in zip(stamps,stamps[1:])]
     fps = 1000/statistics.median(intervals)
     average = 1000/statistics.mean(intervals)

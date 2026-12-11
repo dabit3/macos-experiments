@@ -210,6 +210,24 @@ chroma #FF00FF, no ground, no drop shadows, no grid, no text.""", raw, "3:2", 23
     studio.normal(art, NORMALS / "sunset-street.webp", art.size)
 
 
+def hotels():
+    raw = RAW / "sunset-hotels.png"
+    edit("""Six isolated Art Deco Ocean Drive building sprites for a dark coastal arcade
+game. EXACT 3 columns 2 rows, six distinct whole structures centered on pure #FF00FF.
+Use 3/4 oblique game perspective, near wall clearly visible and filling 60 percent of
+the image, roof visible but foreshortened. Each building anchored at bottom center.
+Top row: cream stepped corner hotel with turquoise vertical strips; plum diner with
+curved pink tube lights; dark turquoise oceanfront hotel with gold balcony lamps.
+Bottom row: coral beach club with striped canopy; blue-violet Deco theater with abstract
+neon sign and no lettering; aubergine seafront apartment with a lit roof terrace.
+Rich ink-blue shadows, coral bounce lights, glass lit in mint, violet and gold. Render
+crisp clean silhouettes with no ground, no people, ample padding, and no text. Same
+hand-painted material language as style key, but blue-hour rather than daylight.""",
+         raw, "3:2", 232, resolution="2K")
+    art = solid_atlas(Image.open(raw), 3, 2, 256, PROCESSED / "sunset-hotels.webp")
+    studio.normal(art, NORMALS / "sunset-hotels.webp", art.size)
+
+
 if __name__ == "__main__":
     call("generate", {"prompt": """Canonical painterly art bible for a premium coastal arcade
 racing game, no letters. In overhead 60-degree camera a glossy turquoise short-wheelbase
@@ -222,7 +240,7 @@ weathering, luxurious illustration, detailed material transitions without clutte
                       "num_images": 1, "output_format": "png"}, STYLE)
     world.build_plan()
     with ThreadPoolExecutor(max_workers=6) as pool:
-        jobs = [pool.submit(job) for job in (landscape, racers, pickups, title, driver_cast, street_props)]
+        jobs = [pool.submit(job) for job in (landscape, racers, pickups, title, driver_cast, street_props, hotels)]
         for job in jobs:
             job.result()
         vfx()
