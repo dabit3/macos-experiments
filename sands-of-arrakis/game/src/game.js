@@ -12,6 +12,7 @@ const TYPES = {
   trooper_ranged: { hp: 39, speed: 8.4, range: 18, windup: .68, recovery: 1.60, shield: false },
   trooper_heavy: { hp: 100, speed: 6.9, range: 5.7, windup: 1.05, recovery: 1.75, shield: true },
 };
+export const LANCE = { reach: TYPES.trooper_heavy.range + .65, halfAngle: Math.PI / 6 };
 const WAVES = [
   ["trooper_melee", "trooper_ranged", "trooper_heavy", "trooper_melee"],
   ["trooper_ranged", "trooper_melee", "trooper_heavy"],
@@ -285,7 +286,10 @@ export class Game {
         enemy.recovery = stats.recovery;
         if (ranged) {
           this.darts.push({ ...plus(enemy, enemy.dir, 1.2), dir: enemy.dir, life: 1.25, friendly: false });
-        } else if (dist < stats.range + .65) {
+        } else if (heavy
+          ? dist <= LANCE.reach && (p.x - enemy.x) * enemy.dir.x + (p.y - enemy.y) * enemy.dir.y >=
+            dist * Math.cos(LANCE.halfAngle)
+          : dist < stats.range + .65) {
           this.damage(heavy ? 33 : 17, heavy ? "A lance sweep broke your guard." : "A trooper got through your guard.");
         }
         continue;

@@ -1,4 +1,4 @@
-import { distance, WORM_LANE } from "./game.js";
+import { distance, LANCE, WORM_LANE } from "./game.js";
 import { loadImage, loadJSON, SIZE } from "./world.js";
 
 const KINDS = ["hero", "trooper_melee", "trooper_ranged", "trooper_heavy",
@@ -344,8 +344,21 @@ export class Renderer {
       } else if (effect.type === "harvest") {
         this.disk(effect, .6 + a * 5.3, COLORS.harvest, alpha, .17);
       } else if (effect.type === "lance") {
-        const end = { x: effect.x + effect.dir.x * 7, y: effect.y + effect.dir.y * 7 };
-        this.line(this.project(effect), this.project(end), 2.4 + a * 2, COLORS.lance, .38 + a * .43);
+        const center = this.project(effect);
+        const heading = Math.atan2(effect.dir.y, effect.dir.x);
+        const edge = (i) => {
+          const angle = heading + (i / 8 * 2 - 1) * LANCE.halfAngle;
+          return this.project({ x: effect.x + Math.cos(angle) * LANCE.reach,
+            y: effect.y + Math.sin(angle) * LANCE.reach });
+        };
+        const alpha = .38 + a * .43;
+        this.line(center, edge(0), 2, COLORS.lance, alpha);
+        for (let i = 0; i < 8; i++) {
+          const start = edge(i), end = edge(i + 1);
+          this.triangle(center, start, end, COLORS.lance, alpha * .36);
+          this.line(start, end, 2, COLORS.lance, alpha);
+        }
+        this.line(center, edge(8), 2, COLORS.lance, alpha);
       }
     }
     const worm = game.worm;

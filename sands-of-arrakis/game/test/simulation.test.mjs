@@ -82,6 +82,21 @@ test("bash staggers foes and reflects darts; dash grants invulnerability", () =>
   assert.ok(distance(start, game.player) > 8);
 });
 
+test("a heavy lance hits only in its locked forward warning cone", () => {
+  for (const [x, y, hit] of [[34, 31, true], [26, 30, false], [33, 33, false]]) {
+    const { game } = fixture();
+    const heavy = game.enemies.find(({ kind }) => kind === "trooper_heavy");
+    game.enemies = [heavy];
+    Object.assign(heavy, { x: 30, y: 30, recovery: 0 });
+    Object.assign(game.player, { x: 34, y: 30 });
+    step(game, .05);
+    assert.ok(heavy.windup > 0);
+    Object.assign(game.player, { x, y });
+    step(game, 1.1);
+    assert.equal(game.player.hp < 100, hit, `player location ${x},${y}`);
+  }
+});
+
 test("Wormsign grows on deep sand; a nearby pad lures the worm through enemies", () => {
   const { game, sounds } = fixture({ surface: () => "deep_open_sand", pads: [{ x: 33, y: 30 }] });
   game.setMove(1, 0);
