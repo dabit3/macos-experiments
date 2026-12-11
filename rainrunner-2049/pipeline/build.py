@@ -5,7 +5,7 @@ import json
 
 from PIL import Image, ImageDraw
 
-from chunk_stitcher import SIZE, context, stitch
+from chunk_stitcher import SIZE
 from nb_fal import ROOT, render
 from pose_guides import POSES, guide
 from postprocess import atlas, pixel_art
@@ -62,6 +62,10 @@ INTERFACE = {
     "portrait": ("01a2643a-2dd5-7b91-80f4-481099cba0d9", (96, 96), 40),
     "frame": ("01a2643a-2ddf-7cc0-bcc4-569631d627db", (64, 64), 24),
 }
+RESULT_PLATES = {
+    "victory": "tarnished champagne-brass ornament, winglike cyan crystal filigree, warm ivory rim lights",
+    "defeat": "charcoal gunmetal ornament, cracked garnet crystal filigree, ruby rim lights",
+}
 
 
 def project(x, y):
@@ -108,27 +112,42 @@ def normal(sheet, label, prompt):
 
 def world():
     prompt = (
-        "Paint the second reference, the semantic map tile, into the exact overhead isometric rainy "
-        "hand-pixeled, hard-edge, isometric game style of the FIRST reference. The SEMANTIC IMAGE is the exact composition "
-        "to reproduce edge to edge (do not recenter, crop or add framing). Dark navy southeast-facing exterior "
-        "roof/street edge; neutral gray giant empty central open walkable wet asphalt and concrete; warm gray "
-        "mid-tone patches are flat inset market pavement and tram tracks. Purple and teal rectangles inside "
-        "the pavement diamond are small tightly bounded low obstacles only. Preserve all masses, diagonals and "
-        "negative space exactly. Render textures, puddles, cables, painted marks and grounded practical "
-        "lighting; dark futuristic market booths, holographic cyan signs and rich amber noodle stall lanterns "
-        "ONLY around the edges. Large irregular puddles with turquoise and amber reflections, textured slate paving, "
-        "crisp clustered pixel detail. Do not use generic blank asphalt, blurred bloom or realistic render. "
-        "Ground view from about 48 degrees above; no foreground obstructions, people, labels or text. "
+        "Create the final playfield of a premium hand-pixeled top-down isometric cyberpunk game. Preserve the exact "
+        "projection, crop, walkable paths, platform edges and footprint of each obstacle from reference ONE, a semantic "
+        "layout. Reference TWO is the arcade pixel style only. In the top-left quarter, an enormous turquoise koi "
+        "hologram swims above roof-mounted emitters, throwing a powerful turquoise pool and recognizable reflection "
+        "across the street. Around center, an opulent vermilion/amber noodle bar arcade with luminous signs, hanging "
+        "lanterns and brightly reflected gold columns; keep the center crossing itself open. Lower-right quadrant: an "
+        "inlaid jade and magenta illuminated spinner landing circle on flat walkable pavement, spinner moored beside it. "
+        "Top-right: towering stepped neo-noir ziggurat with lavender lights, hot pink window reflection in water. "
+        "All four edges and all corners completely covered in dark detailed building facades, layered overhangs, "
+        "signs, piping, railings, wet roofs and stacked city architecture, NEVER plain or black void. Ground is high "
+        "contrast saturated amber, fuchsia and ice-cyan broad light pools with very readable bright jewel-tone puddle "
+        "reflections and dark rims. Varied values, not a uniformly blue or dark image. Hard aliased pixel clusters, "
+        "no characters, UI, sky or readable words. Full-bleed playfield, no border. Match the semantic plan in 3:2."
     )
-    left = render("edit", RAW / "market-west.png", prompt, [STYLE, context(PLAN, RAW / "plan-west.png")], "4:5")
-    right = render("edit", RAW / "market-east.png", prompt + "Keep the already painted left border strip as-is, extend it seamlessly.",
-                   [STYLE, context(PLAN, RAW / "plan-east.png", left)], "4:5")
-    color = stitch(left, right)
-    color.save(RAW / "market.png")
-    pixel_art(color, (768, 512), 96).resize(SIZE, Image.Resampling.NEAREST).save(PLAY / "market.webp", lossless=True)
-    for side, file in (("west", left), ("east", right)):
-        normal(file, "market-" + side, "Camera-space normals for a wet ground plane and market roofs, ignore color and reflections.")
-    stitch(RAW / "market-west_normal.png", RAW / "market-east_normal.png").save(NORMALS / "market.webp", lossless=True)
+    color = render("edit", RAW / "sector-landmarks.png", prompt, [PLAN, STYLE], "3:2")
+    pixel_art(Image.open(color), (768, 512), 144).resize(SIZE, Image.Resampling.NEAREST).save(
+        PLAY / "market.webp", lossless=True)
+    normals = normal(color, "sector-landmarks", "Camera-space normals for wet ground and architecture. Ignore light, rain and reflections.")
+    Image.open(normals).convert("RGB").resize(SIZE, Image.Resampling.BILINEAR).save(NORMALS / "market.webp", lossless=True)
+
+
+def result_plate(item):
+    name, metals = item
+    raw = render("edit", RAW / f"ui-{name}.png",
+                 "Paint a single elaborate framed title plaque for a premium retro isometric arcade game. "
+                 f"Hard crisp pixel-art rendering, {metals}. Use a perfectly symmetrical silhouette, "
+                 "elaborate corner fittings, an engraved narrow crest on top, and a completely BLANK dark center "
+                 "for a headline and three statistics. Broad horizontal format, no text, no numbers, no glyphs, "
+                 "no symbols in the center. Pure #FF00FF on all pixels outside the plaque, very tight crop with "
+                 "small magenta margins, no external glow. The first reference is only the pixel rendering style.",
+                 [STYLE], "3:2")
+    art = pixel_art(Image.open(raw), (480, 320), 96).convert("RGBA")
+    alpha = Image.new("L", art.size)
+    alpha.putdata([0 if r > 145 and b > 145 and g < min(r, b) * .48 else 255 for r, g, b, _ in art.getdata()])
+    art.putalpha(alpha)
+    art.crop(alpha.getbbox()).save(PLAY / f"{name}.webp", lossless=True)
 
 
 def character(item):
@@ -242,10 +261,12 @@ def main():
         (AUDIO / "bank.js").write_text("window.RAIN_AUDIO = " + json.dumps(bank) + ";\n")
     if args.phase in ("interface", "all"):
         interface()
+        with ThreadPoolExecutor(max_workers=2) as jobs:
+            list(jobs.map(result_plate, RESULT_PLATES.items()))
     (PLAY / "atlases.js").write_text("window.ATLASES = {character: [8, 4], gadget: [2, 2]};\n")
     textures = [folder / f"{name}.webp" for folder in (PLAY, NORMALS)
                 for name in ("market", *CAST, *GADGETS, *EXTRA_EFFECTS)]
-    textures.extend(PLAY / f"{name}.webp" for name in INTERFACE)
+    textures.extend(PLAY / f"{name}.webp" for name in (*INTERFACE, *RESULT_PLATES))
     if all(file.exists() for file in textures):
         offline = {file.relative_to(ASSETS).as_posix(): "data:image/webp;base64," + b64encode(file.read_bytes()).decode("ascii")
                    for file in textures}
