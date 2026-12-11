@@ -87,6 +87,8 @@ def run(browser, url, evidence):
     page.keyboard.down("k")
     pause(450)
     page.screenshot(path=evidence / "warden-1280x720.png")
+    # Simulate a higher record saved elsewhere after this tab started the run.
+    page.evaluate("localStorage.setItem('aethel.best.v1', '9000')")
     for _ in range(47):
         if page.locator("#cover").is_visible():
             break
@@ -97,6 +99,8 @@ def run(browser, url, evidence):
     expect(page.locator("#best")).to_contain_text("BEST SCORE")
     best = page.evaluate("Number(localStorage.getItem('aethel.best.v1'))")
     assert best > 0
+    assert best == 9000
+    expect(page.locator("#best")).to_contain_text("9,000")
     page.screenshot(path=evidence / "victory-1280x720.png")
     page.wait_for_timeout(430)
     page.locator("#play").click()

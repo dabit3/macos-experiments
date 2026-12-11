@@ -13,7 +13,12 @@ const saveKey='aethel.best.v1';
 let best=0, painter, state, view='title', previous=0, lastPad=[], serial='', endingAt=0;
 let jsPointer=null, direction={x:0,y:0}, muted=false, ac, soundFiles;
 const samples={};
-try { best=Math.max(0,Number(localStorage.getItem(saveKey))||0); } catch {}
+best=readBest();
+
+function readBest() {
+  try { return Math.max(best,Number(localStorage.getItem(saveKey))||0); }
+  catch { return best; }
+}
 
 function audio() {
   if(!ac) {
@@ -41,9 +46,12 @@ function start() {
 
 function end() {
   const win=state.mode==='win';
-  if(win && state.score>best) {
-    best=state.score;
-    try { localStorage.setItem(saveKey,String(best)); } catch {}
+  if(win) {
+    best=readBest();
+    if(state.score>best) {
+      best=state.score;
+      try { localStorage.setItem(saveKey,String(best)); } catch {}
+    }
   }
   view='ending';endingAt=performance.now();hud.hidden=true;cover.hidden=false;
   cover.classList.add('ending');
