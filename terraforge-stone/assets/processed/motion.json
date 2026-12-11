@@ -1,0 +1,158 @@
+{
+  "motion-builder-0-walk": [
+    4,
+    4,
+    "motion-builder-0-walk.webp",
+    "motion-builder-0-walk.webp"
+  ],
+  "motion-builder-0-vault": [
+    4,
+    4,
+    "motion-builder-0-vault.webp",
+    "motion-builder-0-vault.webp"
+  ],
+  "motion-builder-0-mine": [
+    4,
+    4,
+    "motion-builder-0-mine.webp",
+    "motion-builder-0-mine.webp"
+  ],
+  "motion-builder-0-recoil": [
+    4,
+    2,
+    "motion-builder-0-recoil.webp",
+    "motion-builder-0-recoil.webp"
+  ],
+  "motion-builder-1-walk": [
+    4,
+    4,
+    "motion-builder-1-walk.webp",
+    "motion-builder-1-walk.webp"
+  ],
+  "motion-builder-1-vault": [
+    4,
+    4,
+    "motion-builder-1-vault.webp",
+    "motion-builder-1-vault.webp"
+  ],
+  "motion-builder-1-mine": [
+    4,
+    4,
+    "motion-builder-1-mine.webp",
+    "motion-builder-1-mine.webp"
+  ],
+  "motion-builder-1-recoil": [
+    4,
+    2,
+    "motion-builder-1-recoil.webp",
+    "motion-builder-1-recoil.webp"
+  ],
+  "motion-builder-2-walk": [
+    4,
+    4,
+    "motion-builder-2-walk.webp",
+    "motion-builder-2-walk.webp"
+  ],
+  "motion-builder-2-vault": [
+    4,
+    4,
+    "motion-builder-2-vault.webp",
+    "motion-builder-2-vault.webp"
+  ],
+  "motion-builder-2-mine": [
+    4,
+    4,
+    "motion-builder-2-mine.webp",
+    "motion-builder-2-mine.webp"
+  ],
+  "motion-builder-2-recoil": [
+    4,
+    2,
+    "motion-builder-2-recoil.webp",
+    "motion-builder-2-recoil.webp"
+  ],
+  "motion-builder-3-walk": [
+    4,
+    4,
+    "motion-builder-3-walk.webp",
+    "motion-builder-3-walk.webp"
+  ],
+  "motion-builder-3-vault": [
+    4,
+    4,
+    "motion-builder-3-vault.webp",
+    "motion-builder-3-vault.webp"
+  ],
+  "motion-builder-3-mine": [
+    4,
+    4,
+    "motion-builder-3-mine.webp",
+    "motion-builder-3-mine.webp"
+  ],
+  "motion-builder-3-recoil": [
+    4,
+    2,
+    "motion-builder-3-recoil.webp",
+    "motion-builder-3-recoil.webp"
+  ],
+  "motion-builder-4-walk": [
+    4,
+    4,
+    "motion-builder-4-walk.webp",
+    "motion-builder-4-walk.webp"
+  ],
+  "motion-builder-4-vault": [
+    4,
+    4,
+    "motion-builder-4-vault.webp",
+    "motion-builder-4-vault.webp"
+  ],
+  "motion-builder-4-mine": [
+    4,
+    4,
+    "motion-builder-4-mine.webp",
+    "motion-builder-4-mine.webp"
+  ],
+  "motion-builder-4-recoil": [
+    4,
+    2,
+    "motion-builder-4-recoil.webp",
+    "motion-builder-4-recoil.webp"
+  ],
+  "motion-skitter-2-walk": [
+    4,
+    4,
+    "motion-skitter-2-walk.webp",
+    "motion-skitter-2-walk.webp"
+  ],
+  "motion-skitter-2-recoil": [
+    4,
+    4,
+    "motion-skitter-2-recoil.webp",
+    "motion-skitter-2-recoil.webp"
+  ],
+  "motion-stalker-2-walk": [
+    4,
+    4,
+    "motion-stalker-2-walk.webp",
+    "motion-stalker-2-walk.webp"
+  ],
+  "motion-stalker-2-recoil": [
+    4,
+    4,
+    "motion-stalker-2-recoil.webp",
+    "motion-stalker-2-recoil.webp"
+  ],
+  "motion-golem-2-walk": [
+    4,
+    4,
+    "motion-golem-2-walk.webp",
+    "motion-golem-2-walk.webp"
+  ],
+  "motion-golem-2-recoil": [
+    4,
+    4,
+    "motion-golem-2-recoil.webp",
+    "motion-golem-2-recoil.webp"
+  ]
+}

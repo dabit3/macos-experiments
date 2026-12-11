@@ -11,6 +11,8 @@ To make a single file you can share or double-click without running a server, ru
 | Action | Keyboard / mouse | Touch | Standard gamepad |
 | --- | --- | --- | --- |
 | Move | WASD or arrows | Virtual thumbstick | Left stick or D-pad |
+| Run | Shift + move | — | L3 + move |
+| Vault | Q | Vault | B / Circle |
 | Select tool | 1–4 or click tool | Tap tool | LB / RB |
 | Craft selected item | C | Forge | X / Square |
 | Mine, strike, or place | E / Space, or click a tile | Use button or tap a tile | A / Cross or right trigger |
@@ -25,6 +27,8 @@ The pickaxe mines nearby timber, granite, and iron and can strike enemies at clo
 Run `python3 pipeline/repaint.py` to regenerate the key art, logotype, interface sprites, undergrowth, and directional builder animations. Cinzel is bundled under the SIL Open Font License. The life and ember orbs and item slots draw from Diablo IV; the inset map, concentrated teal-and-amber lighting, and ray-backed dawn banner draw from Starglade. The cinematic title layout and restrained world-space hints draw from Dark Souls and God of War respectively.
 
 Run `python3 pipeline/wilds.py` for continuous ground, cliff strata, woodland props, enemy animation, and touch controls. Pass `valley`, `cliffs`, `forest`, `controls`, `skitter`, `stalker`, or `golem` to regenerate only those sets. The mobile control layout draws from Diablo Immortal and Genshin Impact.
+
+Run `python3 pipeline/motion.py` for the pose-guided eight-frame cycles and matching normal maps. Builder directions on the left mirror the three right-facing views. Pass `--pack` to rebuild the motion atlas manifest from cached renders.
 
 - `assets/style/style_key.png` is the visual reference; all style-conditioned edits include it. The dense-perception API accepts only one input image, so each normal pass receives the matching style-conditioned painting.
 - The semantic PNG and its legend define both runtime terrain/collision and the two overlapping paint guides. The second guide includes the western chunk's finished border. The renderer blends those paintings and normal maps into the tile material layer.

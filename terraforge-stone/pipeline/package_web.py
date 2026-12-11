@@ -11,7 +11,7 @@ ASSETS = ROOT / "assets"
 
 
 def embed(path):
-    mime = mimetypes.guess_type(path.name)[0]
+    mime = "image/webp" if path.suffix == ".webp" else mimetypes.guess_type(path.name)[0]
     return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode()
 
 

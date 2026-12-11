@@ -1,5 +1,6 @@
 export const DAY = 70;
 export const NIGHT = 48;
+export const VAULT=.45, SWING=.34, RECOIL=.36, TURN=.24, STRIKE=.45, DROP=.8;
 export const recipes = [
   {id:'mine', title:'Pickaxe', desc:'Mine / strike', icon:'pick', cost:{}},
   {id:'torch', title:'Torch', desc:'2 Timber', icon:'flame', cost:{timber:2}},
@@ -23,9 +24,10 @@ export function create(blueprint, notify = () => {}, time = {day:DAY, night:NIGH
   }));
   const camp = world.flat().find(t=>t.kind==='camp');
   const nests = world.flat().filter(t=>t.kind==='nest');
-  return {world,camp,nests,fire:100,player:{x:camp.x-.9,y:camp.y+.1,hp:100,fx:1,fy:0,walk:0,swing:0},
+  return {world,camp,nests,fire:100,player:{x:camp.x-.9,y:camp.y+.1,hp:100,fx:1,fy:0,walk:0,swing:0,
+      vx:0,vy:0,pace:0,turn:0,recoil:0,vault:0,running:false,contact:null},
     bag:{timber:2,granite:2,iron:1}, stock:{torch:0,wall:0,turret:0}, builds:new Map(),
-    enemies:[], fallen:[], sparks:[], bolts:[], notify, time, elapsed:0, stage:'day', score:0, kills:0, mined:0,
+    enemies:[], fallen:[], sparks:[], dust:[], bolts:[], notify, time, elapsed:0, stage:'day', score:0, kills:0, mined:0,
     spawnAt:2, wave:0, ready:false, cooldown:0, cart:0, impact:0, freeze:0, warning:null};
 }
 export const tileAt = (s,x,y) => s.world[Math.floor(y+.5)]?.[Math.floor(x+.5)];
@@ -59,6 +61,8 @@ function fx(s,id,p) {
 function hurt(s,e,n) {
   e.hp-=n;
   e.flash=.22;
+  e.recoil=RECOIL;
+  e.pending=null;
   if(e.hp<=0) {
     s.score+=e.type.score; s.kills++;
     s.fallen.push({x:e.x,y:e.y,type:e.type,facing:e.facing,death:0});
@@ -75,27 +79,38 @@ export function target(s,slot,point) {
   }
   return tileAt(s,p.x+p.fx*1.05,p.y+p.fy*1.05);
 }
+function pickContact(s,{enemy,tile:t}) {
+  const p=s.player;
+  if(enemy) {
+    if(enemy.hp<=0||distance(enemy,p)>1.85) return;
+    const dx=enemy.x-p.x,dy=enemy.y-p.y,d=Math.hypot(dx,dy)||1;
+    hurt(s,enemy,2);fx(s,'mine',enemy);
+    move(s,enemy,dx/d*.32,dy/d*.32);enemy.step=null;
+  }else if(t?.hits&&distance(t,p)<2.25){
+    fx(s,'mine',t);
+    if(--t.hits===0){
+      const [resource,n]=supplies[t.kind];
+      s.bag[resource]+=n;s.mined++;s.score+=35;
+      say(s,'+'+n+' '+resource+' gathered');
+    }
+  }
+}
 export function use(s,slot,point) {
   if (s.cooldown>0 || !['day','night'].includes(s.stage)) return;
   const p=s.player, t=target(s,slot,point), r=recipes[slot];
   if (slot===0) {
-    s.cooldown=.27; p.swing=.27;
+    s.cooldown=SWING; p.swing=SWING; p.attackKind='mine';p.contact=null;
     const enemy=s.enemies.find(e=>e.hp>0 && distance(e,p)<1.55);
     if (enemy) {
       const dx=enemy.x-p.x, dy=enemy.y-p.y, d=Math.hypot(dx,dy)||1;
       p.fx=dx/d; p.fy=dy/d;
-      hurt(s,enemy,2); fx(s,'mine',enemy);
-      move(s,enemy,dx/d*.32,dy/d*.32); enemy.step=null;
+      p.attackKind='attack';
+      p.contact={enemy};
       return;
     }
     if (!t?.hits || distance(t,p)>2.25) return say(s,'Move closer to a tree or ore deposit.');
     const dx=t.x-p.x, dy=t.y-p.y, d=Math.hypot(dx,dy)||1;
-    p.fx=dx/d; p.fy=dy/d; fx(s,'mine',t);
-    if (--t.hits===0) {
-      const [resource,n]=supplies[t.kind];
-      s.bag[resource]+=n; s.mined++; s.score+=35;
-      say(s,'+'+n+' '+resource+' gathered');
-    }
+    p.fx=dx/d; p.fy=dy/d; p.contact={tile:t};
     return;
   }
   if (point!==undefined && (!t || distance(t,p)>2.25)) return say(s,'Too far away to place here.');
@@ -107,6 +122,20 @@ export function use(s,slot,point) {
   s.stock[r.id]--; s.cooldown=.24;
   s.builds.set(key(t.x,t.y),{...t,id:r.id,hp:r.id==='wall'?75:r.id==='turret'?48:24,shot:0});
   s.score+=15; fx(s,r.id,t); s.notify('placed',{item:r,tile:t});
+}
+
+export function jump(s) {
+  const p=s.player;
+  if(!['day','night'].includes(s.stage)||p.vault||p.recoil||p.swing) return;
+  p.vault=VAULT;
+  p.vaultX=p.fx;p.vaultY=p.fy;
+}
+
+function steps(s,a,travel,stride){
+  const old=Math.floor(a.walk*2);
+  a.walk+=travel/stride;
+  const beat=Math.floor(a.walk*2);
+  if(beat!==old) s.dust.push({x:a.x,y:a.y,t:0,side:beat%2===0?1:-1});
 }
 
 function routes(s,t) {
@@ -130,7 +159,7 @@ function siege(s,dt) {
   if (s.elapsed>=s.spawnAt && s.wave<17) {
     const n=s.wave++, nest=s.nests[n%s.nests.length];
     const type=types[n%5===2?2:n%3===0?1:0];
-    s.enemies.push({x:nest.x,y:nest.y,type,hp:type.hp,attack:0,strike:0,walk:0,flash:0});
+    s.enemies.push({x:nest.x,y:nest.y,type,hp:type.hp,attack:0,strike:0,walk:0,flash:0,recoil:0,pace:0});
     s.spawnAt+=n%4===3?4.4:Math.max(1.35,2.9-n*.12);
   }
   const torches=[...s.builds.values()].filter(b=>b.id==='torch');
@@ -152,17 +181,32 @@ function siege(s,dt) {
   for (const e of s.enemies) {
     if (e.hp<=0) continue;
     e.attack-=dt; e.flash=Math.max(0,e.flash-dt);
+    e.recoil=Math.max(0,e.recoil-dt);
     e.strike=Math.max(0,e.strike-dt);
+    if(e.pending && e.strike<=.26) {
+      const {goal,kind}=e.pending;
+      e.pending=null;
+      if(distance(e,goal)<1.14){
+        if(kind==='player' && !(p.vault>.10&&p.vault<VAULT-.08)){
+          p.hp=Math.max(0,p.hp-e.type.harm);p.recoil=RECOIL;s.impact=.26;s.notify('hurt');
+        }else if(kind==='camp'){s.fire=Math.max(0,s.fire-e.type.harm);s.notify('ember-hit');}
+        else if(kind==='build'&&buildAt(s,goal.x,goal.y)===goal){
+          goal.hp-=e.type.harm;
+          if(goal.hp<=0)s.builds.delete(key(goal.x,goal.y));
+        }else if(kind==='resource')goal.hits=Math.max(0,goal.hits-1);
+      }
+    }
+    if(e.strike>0||e.recoil>0){e.pace=0;continue;}
     const chase=distance(e,p)<3.2;
     const goal=chase?p:s.camp;
     if(distance(e,goal)<.88) {
       if(e.attack<=0) {
         e.attack=e.type.attack;
-        e.strike=.38;
+        e.strike=STRIKE;
         e.facing=(goal.x-e.x)-(goal.y-e.y);
-        if(chase) {p.hp=Math.max(0,p.hp-e.type.harm);s.impact=.26;s.notify('hurt');}
-        else {s.fire=Math.max(0,s.fire-e.type.harm);s.notify('ember-hit');}
+        e.pending={goal,kind:chase?'player':'camp'};
       }
+      e.pace=0;
       continue;
     }
     const t=tileAt(s,e.x,e.y), route=chase?s.playerRoute:s.campRoute;
@@ -178,12 +222,11 @@ function siege(s,dt) {
     if ((obstacle || e.step.hits) && distance(e,e.step)<1.02) {
       if(e.attack<=0) {
         e.attack=e.type.attack;
-        e.strike=.38;
-        if(obstacle) {
-          obstacle.hp-=e.type.harm;
-          if(obstacle.hp<=0) s.builds.delete(key(obstacle.x,obstacle.y));
-        } else e.step.hits=Math.max(0,e.step.hits-1);
+        e.strike=STRIKE;
+        e.facing=(e.step.x-e.x)-(e.step.y-e.y);
+        e.pending=obstacle?{goal:obstacle,kind:'build'}:{goal:e.step,kind:'resource'};
       }
+      e.pace=0;
       continue;
     }
     const d=distance(e,e.step);
@@ -192,13 +235,14 @@ function siege(s,dt) {
       const step=Math.min(d,e.type.speed*dt*(lit?.66:1));
       e.facing=(e.step.x-e.x)-(e.step.y-e.y);
       e.x+=(e.step.x-e.x)*step/d; e.y+=(e.step.y-e.y)*step/d;
-      e.walk+=step*1.85;
-    }
+      e.pace=step/dt;
+      steps(s,e,step,e.type.id==='golem'?1.14:e.type.id==='stalker'?.86:.72);
+    }else e.pace=0;
   }
   s.enemies=s.enemies.filter(e=>e.hp>0);
 }
 
-export function tick(s,dt,motion) {
+export function tick(s,dt,motion,sprint=false) {
   if (s.stage!=='day' && s.stage!=='night') return;
   dt=Math.min(dt,.04);
   s.impact=Math.max(0,s.impact-dt);
@@ -207,14 +251,38 @@ export function tick(s,dt,motion) {
   s.elapsed+=dt;
   const p=s.player;
   p.swing=Math.max(0,p.swing-dt);
+  if(p.contact&&p.swing<=SWING*.5){
+    pickContact(s,p.contact);p.contact=null;
+    if(s.freeze>0){p.vx=0;p.vy=0;return;}
+  }
+  p.turn=Math.max(0,p.turn-dt);
+  p.recoil=Math.max(0,p.recoil-dt);
+  const airborne=p.vault>0;
+  p.vault=Math.max(0,p.vault-dt);
   const [x,y]=motion, d=Math.max(1,Math.hypot(x,y));
-  if (x||y) {
-    const old={x:p.x,y:p.y};
-    move(s,p,x/d*3.6*dt,y/d*3.6*dt);
+  let speed=sprint?5.35:3.6;
+  if(p.recoil>0) speed*=.24;
+  else if(p.swing>SWING*.5) speed=0;
+  const wants=Math.hypot(x,y);
+  p.running=sprint&&wants>.45;
+  if(wants&&!airborne&&!p.swing) {
     const unit=Math.hypot(x,y);
-    p.fx=x/unit; p.fy=y/unit;
-    p.walk+=distance(old,p)*1.9;
-  } else p.walk=0;
+    const fx=x/unit,fy=y/unit;
+    if(p.fx*fx+p.fy*fy<.6 && p.pace<1.4)p.turn=TURN;
+    p.fx=fx;p.fy=fy;
+  }
+  const old={x:p.x,y:p.y}, blend=1-Math.exp(-dt*(wants?30:42));
+  p.vx+=(x/d*speed-p.vx)*blend;p.vy+=(y/d*speed-p.vy)*blend;
+  if(airborne){
+    const progress=1-p.vault/VAULT, drive=progress>.15&&progress<.8?4.7:.9;
+    move(s,p,p.vaultX*drive*dt,p.vaultY*drive*dt);
+    if(!p.vault)s.dust.push({x:p.x,y:p.y,t:0,side:0});
+  }else if(wants||Math.hypot(p.vx,p.vy)>.10) {
+    move(s,p,p.vx*dt,p.vy*dt);
+  }
+  const travel=distance(old,p);
+  p.pace=dt?travel/dt:0;
+  if(!airborne)steps(s,p,travel,p.running?1.21:.86);
   if(s.stage==='day' && (s.elapsed>=s.time.day || s.ready)) {
     s.stage='night'; s.elapsed=0;
     say(s,'Nightfall. Protect the ember until dawn!');
@@ -226,9 +294,10 @@ export function tick(s,dt,motion) {
       s.stage='won'; s.score+=500+Math.round(s.fire)*4; s.notify('end',s);
     }
   }
-  for(const e of [...s.sparks,...s.bolts]) e.t+=dt;
+  for(const e of [...s.sparks,...s.dust,...s.bolts]) e.t+=dt;
   for(const e of s.fallen) e.death+=dt;
   s.fallen=s.fallen.filter(e=>e.death<1.35);
   s.sparks=s.sparks.filter(e=>e.t<.38);
+  s.dust=s.dust.filter(e=>e.t<.34);
   s.bolts=s.bolts.filter(e=>e.t<.19);
 }

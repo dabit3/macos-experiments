@@ -1,4 +1,4 @@
-import {target, buildAt, distance} from './sim.mjs';
+import {target, buildAt, distance, DROP, RECOIL, STRIKE, SWING, TURN, VAULT} from './sim.mjs';
 import {asset} from './assets.mjs';
 
 const vs=`#version 300 es
@@ -237,6 +237,8 @@ const actorSize={skitter:[2.13,1.35],stalker:[2.28,2.47],golem:[2.7,2.92]};
 const effectId={mine:0,torch:1,wall:2,turret:3};
 const WHITE=[1,1,1];
 const slope=.52, tileEdge=.501;
+const progressFrame=(remaining,duration)=>Math.min(7,Math.max(0,Math.floor((1-remaining/duration)*8)));
+const strideFrame=walk=>Math.floor(walk*8)%8;
 const cliffHeight=tile=>(tile?.z??0)*.68;
 const terrainHeight=cliffHeight;
 
@@ -277,9 +279,13 @@ export async function makeRenderer(canvas) {
   [2,3,2,3,1,1].reduce((offset,n,i)=>{
     gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i,n,gl.FLOAT,false,48,offset*4); return offset+n;
   },0);
-  const manifest=await fetch(asset('processed/atlases.json'));
-  if(!manifest.ok) throw Error('The texture atlas manifest could not be loaded.');
-  const atlasSpec=await manifest.json();
+  const loadManifest=async path=>{
+    const response=await fetch(asset('processed/'+path));
+    if(!response.ok) throw Error('The texture atlas manifest could not be loaded.');
+    return response.json();
+  };
+  const [baseSets,motionSets]=await Promise.all(['atlases.json','motion.json'].map(loadManifest));
+  const atlasSpec={...baseSets,...motionSets};
   const [sets,maps] = await Promise.all([
     Promise.all(Object.entries(atlasSpec).map(async ([name,[cols,rows,art,normal]])=>
       [name,[cols,rows,...await Promise.all([texture(gl,'processed/'+art),texture(gl,'normals/'+normal)])]])),
@@ -407,15 +413,42 @@ export async function makeRenderer(canvas) {
       if(id==='builder'){
         const angle=Math.atan2((p.fx+p.fy)*slope,Math.abs(facing));
         const row=Math.max(0,Math.min(4,2-Math.round(angle/(Math.PI/4))));
-        const frame=p.swing>0?20+Math.min(3,Math.floor((.27-p.swing)*15)):row*4+(Math.floor(p.walk*2.8)%4);
-        sprite('miner',frame,p.x,p.y,.025,2.65,2.75,tint,.30,facing<0);
+        const vault=p.vault>0, lift=vault?.86*Math.max(0,Math.sin(Math.PI*(1-p.vault/VAULT))-.16):0;
+        const [cycle,frame]=p.recoil>0?['recoil',progressFrame(p.recoil,RECOIL)]
+          :vault?['vault',progressFrame(p.vault,VAULT)]
+          :p.swing>0?['mine',(p.attackKind==='attack'?8:0)+progressFrame(p.swing,SWING)]
+          :p.turn>0&&p.pace<1.55?['vault',8+progressFrame(p.turn,TURN)]
+          :['walk',(p.running?8:0)+(p.pace>.13?strideFrame(p.walk):2)];
+        const atlas='motion-builder-'+row+'-'+cycle;
+        const squash=vault&&frame===6?.91:p.recoil>.20?.95:1;
+        if(texs[atlas]) sprite(atlas,frame,p.x,p.y,.025+lift,2.79/squash,2.93*squash,tint,.30,facing<0);
+        else {
+          const old=p.swing>0?20+Math.min(3,Math.floor((SWING-p.swing)*11)):row*4+(p.pace>.13?Math.floor(p.walk*4)%4:0);
+          sprite('miner',old,p.x,p.y,.025+lift,2.65/squash,2.75*squash,tint,.30,facing<0);
+        }
       } else {
-        const frame=a.death!==undefined?8+Math.min(3,Math.floor(a.death/.12)):a.strike>0?4+Math.min(3,Math.floor((.38-a.strike)/.095)):Math.floor(a.walk*2)%4;
-        sprite('wilds-'+id,frame,a.x,a.y,.026,...actorSize[id],tint,.34,facing<0);
+        const [cycle,frame]=a.death!==undefined?['recoil',8+progressFrame(DROP-a.death,DROP)]
+          :a.recoil>0?['recoil',progressFrame(a.recoil,RECOIL)]
+          :['walk',a.strike>0?8+progressFrame(a.strike,STRIKE):a.pace>0?strideFrame(a.walk):2];
+        const atlas='motion-'+id+'-2-'+cycle;
+        const [w,h]=actorSize[id], shove=a.strike>0?Math.sin(Math.PI*progressFrame(a.strike,STRIKE)/7)*unit*.18:0;
+        if(texs[atlas]) sprite(atlas,frame,a.x,a.y,.026,w*1.14,h*1.12,tint,.34,facing<0,shove*(facing<0?-1:1));
+        else {
+          const old=a.death!==undefined?8+Math.min(3,Math.floor(a.death/.12)):a.strike>0?4+Math.floor(progressFrame(a.strike,STRIKE)/2):Math.floor(a.walk*4)%4;
+          sprite('wilds-'+id,old,a.x,a.y,.026,w,h,tint,.34,facing<0);
+        }
       }
     }
     for(const fx of s.sparks) if(visible(fx.x,fx.y)) {
       sprite('effects',effectId[fx.id]*4+Math.min(3,Math.floor(fx.t/.095)),fx.x,fx.y,.28,1.35,1.25,WHITE,1);
+    }
+    for(const dust of s.dust) if(visible(dust.x,dust.y)){
+      const phase=dust.t/.34;
+      for(let i=0;i<3;i++){
+        const x=dust.x+(i-1)*(.17+phase*.23),y=dust.y+dust.side*.10+(i%2)*.17;
+        const at=vertex(x,y,.09+phase*.22), r=(2+i+phase*3)*unit/48;
+        line([at[0]-r,at[1],...at.slice(2)],[at[0]+r,at[1]-r*.25,...at.slice(2)],r*.53,[.56,.45,.33],(1-phase)*.22*(1-dusk*.6));
+      }
     }
     for(const bolt of s.bolts) {
       const a=vertex(bolt.a.x,bolt.a.y,.79), b=vertex(bolt.b.x,bolt.b.y,.68), energy=1-bolt.t/.19;

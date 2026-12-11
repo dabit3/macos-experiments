@@ -15,6 +15,8 @@ button:focus-visible{outline:1px solid var(--gold);outline-offset:3px}
 .menu{display:grid;justify-items:center;width:min(52vw,750px);padding:24px 10px;margin-left:2vw}
 .logo{width:100%;height:clamp(110px,18vw,260px);margin:0 0 clamp(20px,5vh,66px);background:url("../assets/processed/ember-logo.webp") center/contain no-repeat}
 .plaque{min-width:170px;padding:12px 20px;color:var(--gold);background:url("../assets/processed/menu-plaque.webp") center/100% 100% no-repeat;letter-spacing:.065em;text-align:center}
+#start,#restart{min-height:68px}
+#start:focus-visible,#restart:focus-visible{outline:none;text-decoration:underline;text-underline-offset:.23em;filter:drop-shadow(0 0 7px #edbb6ba0)}
 #start{font-size:clamp(16px,2.2vw,24px);min-width:min(240px,68vw)}
 #title-status{margin:12px 0 0;font-size:11px;letter-spacing:.15em;color:#d7ba88;text-shadow:var(--shadow);text-align:center}
 #hud{pointer-events:none;text-shadow:var(--shadow)}
@@ -91,7 +93,7 @@ kbd{font:inherit;font-size:.9em;color:var(--gold)}
 #outcome-title{font-size:clamp(31px,8vw,89px);margin:0;color:#f7d58e;line-height:1}
 .tally{font-size:12px;margin:20px 0;display:flex;justify-content:center;gap:17px}
 .tally b{display:block;font-size:18px;color:var(--gold)}
-#restart{font-size:12px}
+#restart{min-width:205px;font-size:12px}
 @media(pointer:coarse){
   #thumbstick{display:grid}
   .actions{position:fixed;bottom:max(119px,19%);right:max(14px,env(safe-area-inset-right));display:flex;align-items:end;gap:5px}
@@ -99,6 +101,8 @@ kbd{font:inherit;font-size:.9em;color:var(--gold)}
   .actions button::before{content:"";position:absolute;inset:0;background:url("../assets/processed/frame-orb.webp") center/contain no-repeat;pointer-events:none}
   .actions button::after{content:"";width:60%;height:60%;position:absolute;background:var(--tool) center/contain no-repeat;pointer-events:none}
   .actions #craft{width:44px;--tool:url("../assets/processed/icon-turret.webp")}
+  .actions #vault{position:absolute;right:4px;bottom:65px;width:43px}
+  .actions #vault::after{content:"↑";font:700 26px/1 Georgia,serif;display:grid;place-content:center;color:var(--gold)}
   .actions #use{--tool:url("../assets/processed/icon-pick.webp")}
   .actions #use[data-tool=flame]{--tool:url("../assets/processed/icon-torch.webp")}
   .actions #use[data-tool=wall]{--tool:url("../assets/processed/icon-wall.webp")}

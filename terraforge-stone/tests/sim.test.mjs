@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildAt, canCraft, craft, create, tick, use} from '../game/sim.mjs';
+import {buildAt, canCraft, craft, create, jump, tick, use} from '../game/sim.mjs';
 
 const map=()=>Array.from({length:9},(_,y)=>Array.from({length:11},(_,x)=>[
   x===0||y===0||x===10||y===8?'ridge':x===5&&y===4?'camp':x===9&&y===4?'nest':
@@ -13,7 +13,7 @@ const advance=(s,seconds,motion=[0,0])=>{
 test('mines timber, granite and iron; recipes consume resources and wait for placement',()=>{
   const s=create(map());
   for(const [x,y,n] of [[3,4,2],[4,5,2],[4,3,3]]) {
-    for(let hit=0;hit<n;hit++){use(s,0,{x,y});advance(s,.3);}
+    for(let hit=0;hit<n;hit++){use(s,0,{x,y});advance(s,.4);}
   }
   assert.deepEqual(s.bag,{timber:5,granite:5,iron:3});
   const targets=[{x:3,y:4},{x:4,y:5},{x:4,y:3}];
@@ -69,6 +69,8 @@ test('a mining impact freezes movement briefly, and the first siege spawn is tel
   const x=s.player.x;
   tick(s,.02,[1,0]);
   assert.equal(s.player.x,x);
+  assert.equal(s.world[4][3].hits,2);
+  advance(s,.16,[1,0]);
   assert.ok(s.impact>0);
   advance(s,.1,[1,0]);
   assert.ok(s.player.x>x);
@@ -99,13 +101,32 @@ test('enemies signal their attack pose and retain a defeated pose without attack
   s.player.x=enemy.x+.6;
   s.player.y=enemy.y;
   use(s,0);
-  advance(s,.35);
+  advance(s,.4);
   use(s,0);
-  advance(s,.1);
+  advance(s,.24);
   assert.equal(s.kills,1);
   assert.equal(s.fallen[0].type.id,enemy.type.id);
   assert.ok(s.fallen[0].death>0);
   assert.ok(!s.enemies.includes(enemy));
   advance(s,1.4);
   assert.equal(s.fallen.length,0);
+});
+test('gait advances with actual ground travel, sprint accelerates, and vaults respect collision',()=>{
+  const s=create(map()), p=s.player;
+  tick(s,.02,[1,0],true);
+  assert.ok(p.pace>0&&p.pace<5.35);
+  advance(s,.2,[1,0]);
+  const covered=p.walk;
+  assert.ok(covered>0&&s.dust.length>0);
+  advance(s,.6);
+  const settled=p.walk;
+  advance(s,.2);
+  assert.equal(p.walk,settled);
+  p.x=4;p.y=4;p.fx=-1;p.fy=0;
+  jump(s);
+  assert.ok(p.vault>0);
+  advance(s,.5);
+  assert.equal(p.vault,0);
+  assert.ok(p.x>3.7,'vault cannot cross a resource tile');
+  assert.ok(s.dust.some(d=>d.side===0));
 });

@@ -1,4 +1,4 @@
-import {canCraft, craft, create, recipes, tick, use} from './sim.mjs';
+import {canCraft, craft, create, jump, recipes, tick, use} from './sim.mjs';
 import {makeRenderer} from './renderer.mjs';
 import {asset} from './assets.mjs';
 
@@ -8,7 +8,7 @@ const icon=id=>`<i class="icon ${id}" aria-hidden="true"></i>`;
 const keys=new Set(), stick=$('thumbstick');
 let stickPointer=null, stickX=0, stickY=0, bannerUntil=0;
 const motionKeys={KeyW:'up',ArrowUp:'up',KeyA:'left',ArrowLeft:'left',KeyS:'down',ArrowDown:'down',KeyD:'right',ArrowRight:'right'};
-const gameKeys=new Set([...Object.keys(motionKeys),'Digit1','Digit2','Digit3','Digit4','KeyC','KeyE','Space','Enter']);
+const gameKeys=new Set([...Object.keys(motionKeys),'Digit1','Digit2','Digit3','Digit4','KeyC','KeyE','KeyQ','ShiftLeft','ShiftRight','Space','Enter']);
 let blueprint, render, state, ready=false, selection=0, aim=null, last=0, alertUntil=0, best=0;
 let padButtons=[], audio, masterGain, muted=false, musicAt=0, chordIndex=0;
 const clips=new Map();
@@ -230,6 +230,7 @@ $('restart').addEventListener('click',begin);
 slots.forEach((slot,i)=>slot.addEventListener('click',()=>select(i)));
 $('craft').addEventListener('click',make);
 $('use').addEventListener('click',()=>act());
+$('vault').addEventListener('click',()=>{if(state)jump(state);});
 $('dusk').addEventListener('click',()=>{if(state?.stage==='day') state.ready=true;});
 $('sound-toggle').addEventListener('click',()=>{
   muted=!muted;
@@ -252,9 +253,10 @@ window.addEventListener('keydown',e=>{
     if(!state || !outcome.hidden) return;
     if(!(e.code in motionKeys)) return;
   }
-  if(e.code in motionKeys) keys.add(e.code);
+  if(e.code in motionKeys||e.code.startsWith('Shift')) keys.add(e.code);
   else if(e.code.startsWith('Digit')) select(Number(e.code.slice(-1))-1);
   else if(e.code==='KeyC'&&!e.repeat) make();
+  else if(e.code==='KeyQ'&&!e.repeat) jump(state);
   else if(e.code==='KeyE'||e.code==='Space') act();
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));
@@ -297,6 +299,7 @@ function controller() {
   } else if(state) {
     if(press(4)) select((selection+3)%4);
     if(press(5)) select((selection+1)%4);
+    if(press(1)) jump(state);
     if(press(2)) make();
     if(held(0)||held(7)) act();
     if(press(9)&&state.stage==='day') state.ready=true;
@@ -317,7 +320,8 @@ function frame(now) {
     const sy=py+stickY+Number(inputs.has('down'))-Number(inputs.has('up'));
     const motion=[(sx+sy)*Math.SQRT1_2,(sy-sx)*Math.SQRT1_2];
     const steps=Math.max(1,Math.ceil(dt/.04));
-    for(let i=0;i<steps;i++) tick(state,dt/steps,motion);
+    const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight')||padButtons[10];
+    for(let i=0;i<steps;i++) tick(state,dt/steps,motion,sprint);
     render.render(state,selection,aim,now/1000,dt);
     if(!hud.hidden) worldCues(now);
     if(now>hudTime&&!hud.hidden) {hudTime=now+85;syncHUD();}
