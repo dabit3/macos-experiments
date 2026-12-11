@@ -36,6 +36,8 @@ const emissive = (color, intensity = 0.45) => new T.MeshStandardMaterial({
 const STEEL = new T.MeshStandardMaterial({ color: 0x252f42, roughness: 0.75, metalness: 0.42 })
 const AMBER = emissive(0xff9e42, 1.15)
 const CYAN = emissive(0x51d5ef, 1.35)
+const ALLOY = new T.MeshStandardMaterial({ color: 0x66748a, roughness: .48, metalness: .57 })
+const PAINT = new T.MeshStandardMaterial({ color: 0xafb8b2, roughness: .93 })
 
 function boxMesh(w, h, d, mat, x = 0, y = 0, z = 0, tile = 0) {
   const geo = new T.BoxGeometry(w, h, d)
@@ -75,12 +77,111 @@ function detailBlock(group, block) {
       group.add(boxMesh(longX ? w - .25 : .065, .07, longX ? .065 : d - .25,
         sign > 0 ? CYAN : AMBER, longX ? 0 : sign * w / 2, h - .19, longX ? sign * d / 2 : 0))
     }
+    const roof = new T.Group()
+    roof.position.set(0, h + .1, 0)
+    roof.rotation.y = longX ? 0 : Math.PI / 2
+    roof.add(boxMesh(1.53, .28, .91, STEEL, -.42, .15, .16),
+      boxMesh(1.45, .07, .83, ALLOY, -.42, .30, .16),
+      boxMesh(.32, .14, .34, STEEL, .68, .08, -.38),
+      boxMesh(.18, 1.48, .18, ALLOY, .68, .74, -.38),
+      boxMesh(.73, .09, .12, STEEL, .68, 1.26, -.38),
+      boxMesh(.105, .16, .105, AMBER, .68, 1.55, -.38))
+    for (let i = 0; i < 5; i++) roof.add(boxMesh(.21, .06, .67, STEEL, -.95 + i * .26, .345, .16))
+    group.add(roof)
   } else {
     group.add(boxMesh(w + 0.12, 0.12, d + 0.12, STEEL, 0, h - 0.06, 0))
     const sideX = w > d
     group.add(boxMesh(sideX ? Math.min(w - 0.25, 1.4) : w + 0.16, 0.065,
       sideX ? d + 0.16 : Math.min(d - 0.25, 1.4), id === 'vantage' ? CYAN : AMBER, 0, h - 0.18, 0))
   }
+}
+
+function jersey(group, { w, h, d }, concrete) {
+  const longX = w >= d, length = longX ? w : d, depth = longX ? d : w
+  const profile = new T.Shape()
+  profile.moveTo(-depth / 2, 0)
+  profile.lineTo(-depth / 2, h * .23)
+  profile.lineTo(-depth * .23, h * .60)
+  profile.lineTo(-depth * .18, h)
+  profile.lineTo(depth * .18, h)
+  profile.lineTo(depth * .23, h * .60)
+  profile.lineTo(depth / 2, h * .23)
+  profile.lineTo(depth / 2, 0)
+  profile.closePath()
+  const geometry = new T.ExtrudeGeometry(profile, { depth: length, bevelEnabled: false })
+  geometry.translate(0, 0, -length / 2)
+  const uv = geometry.attributes.uv
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 3, uv.getY(i) / 1.8)
+  const mesh = new T.Mesh(geometry, concrete)
+  mesh.rotation.y = longX ? Math.PI / 2 : 0
+  mesh.castShadow = mesh.receiveShadow = true
+  group.add(mesh)
+  group.add(boxMesh(longX ? length * .8 : depth * .36, .09, longX ? depth * .36 : length * .8,
+    STEEL, 0, h - .1, 0))
+  for (const side of [-1, 1]) {
+    for (let offset = 1.15 - length / 2; offset < length / 2; offset += 2.5) {
+      group.add(boxMesh(longX ? .32 : .045, .09, longX ? .045 : .32, AMBER,
+        longX ? offset : side * depth * .217, h * .70, longX ? side * depth * .217 : offset))
+    }
+  }
+}
+
+function crateStack(group, block, material, index) {
+  const alongX = block.w >= block.d, run = alongX ? block.w : block.d
+  for (let i = 0, count = Math.round(run / 2.5); i < count; i++) {
+    const offset = (i - (count - 1) / 2) * run / count
+    const stack = new T.Group()
+    stack.position.set(alongX ? offset : 0, 0, alongX ? 0 : offset)
+    stack.rotation.y = (i % 2 ? .105 : -.14) + (alongX ? 0 : Math.PI / 2)
+    const double = (i + index) % 3 !== 0
+    const base = block.h * (double ? .61 : 1)
+    stack.add(boxMesh(2.16, base, 2.08, material, 0, base / 2, 0),
+      boxMesh(2.23, .09, 2.15, STEEL, 0, .075, 0),
+      boxMesh(2.21, .065, 2.13, ALLOY, 0, base - .04, 0))
+    if (double) {
+      const top = boxMesh(1.63, block.h - base, 1.58, material, .14, (base + block.h) / 2, -.08)
+      top.rotation.y = .22 * (i % 2 ? -1 : 1)
+      stack.add(top)
+    }
+    for (const side of [-1, 1]) stack.add(boxMesh(.31, .065, .025, CYAN, -.59, base - .15, side * 1.05))
+    group.add(stack)
+  }
+}
+
+function padDecals(scene) {
+  const material = new T.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { time: { value: 0 } },
+    vertexShader: `varying vec2 v;
+      void main() { v = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: `uniform float time; varying vec2 v;
+      void main() {
+        float r = length(v), a = atan(v.y, v.x);
+        float outer = 1. - smoothstep(.025, .075, abs(r - 6.0));
+        float inner = (1. - smoothstep(.02, .068, abs(r - 5.64))) * smoothstep(.39,.47,cos(a * 24.));
+        float sweep = pow(.5 + .5 * cos(a * 2. - time * 1.8), 12.);
+        float glow = exp(-abs(r - 6.) * 11.) * .25;
+        gl_FragColor = vec4(mix(vec3(.05,.6,.92),vec3(.47,.94,1.),sweep), outer * (.45 + sweep * .4) + .5 * inner + glow);
+        #include <colorspace_fragment>
+      }`,
+  })
+  const ring = new T.Mesh(new T.PlaneGeometry(13, 13), material)
+  ring.rotation.x = -Math.PI / 2
+  ring.position.y = .026
+  scene.add(ring)
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI * i / 2
+    const markings = new T.Group()
+    markings.position.set(Math.cos(a) * 7.2, .021, Math.sin(a) * 7.2)
+    markings.rotation.y = -a
+    for (let n = 0; n < 3; n++) for (const side of [-1, 1]) {
+      const stripe = boxMesh(.135, .016, 1.37, n === 0 ? AMBER : PAINT, n * .49, 0, side * .56)
+      stripe.rotation.y = side * .58
+      stripe.castShadow = false
+      markings.add(stripe)
+    }
+    scene.add(markings)
+  }
+  return material.uniforms.time
 }
 
 function sky(scene, panorama) {
@@ -107,16 +208,17 @@ function sky(scene, panorama) {
 
 export function buildArena(scene, { plan, floor, mats, crate, horizon }) {
   sky(scene, horizon)
-  scene.fog = new T.FogExp2(0x424155, 0.0125)
-  scene.add(new T.HemisphereLight(0xb8d3ff, 0x564152, 1.72))
-  const key = new T.DirectionalLight(0xffbc84, 2.9)
-  key.position.set(-31, 26, -37)
+  scene.fog = new T.FogExp2(0x414459, 0.0135)
+  scene.add(new T.HemisphereLight(0xb8d3ff, 0x514262, 1.27))
+  const key = new T.DirectionalLight(0xffc6a3, 2.75)
+  key.position.set(-45, 34, -58)
   key.castShadow = true
-  key.shadow.mapSize.set(1024, 1024)
-  Object.assign(key.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, far: 110 })
-  key.shadow.normalBias = 0.06
+  key.shadow.mapSize.set(2048, 2048)
+  Object.assign(key.shadow.camera, { left: -54, right: 54, top: 45, bottom: -45, far: 145 })
+  key.shadow.normalBias = .045
+  key.shadow.radius = 2
   scene.add(key)
-  const rim = new T.DirectionalLight(0x80c1ff, 1.28)
+  const rim = new T.DirectionalLight(0x80baff, 1.12)
   rim.position.set(19, 9, 22)
   scene.add(rim)
 
@@ -124,38 +226,23 @@ export function buildArena(scene, { plan, floor, mats, crate, horizon }) {
   ground.rotation.x = -Math.PI / 2
   ground.receiveShadow = true
   scene.add(ground)
-  const obstacles = mergeObstacles(plan).map((block, i) => {
+  return mergeObstacles(plan).map((block, i) => {
     const group = new T.Group()
     group.position.set(block.x, 0, block.z)
-    if (block.id === 'barricade' && i % 2 === 0) {
-      const count = Math.max(1, Math.round(Math.max(block.w, block.d) / plan.meters))
-      const alongX = block.w >= block.d
-      for (let n = 0; n < count; n++) {
-        const offset = (n - (count - 1) / 2) * plan.meters
-        group.add(boxMesh(alongX ? block.w / count : block.w, block.h, alongX ? block.d : block.d / count,
-          crate, alongX ? offset : 0, block.h / 2, alongX ? 0 : offset))
-      }
-    } else group.add(boxMesh(block.w, block.h, block.d, mats[block.material], 0, block.h / 2, 0, block.id === 'container' ? 7 : 4.5))
-    detailBlock(group, block)
+    if (block.id === 'barricade') {
+      if (i % 2 === 0) crateStack(group, block, crate, i)
+      else jersey(group, block, mats.wall_concrete)
+    } else {
+      group.add(boxMesh(block.w, block.h, block.d, mats[block.material], 0, block.h / 2, 0, block.id === 'container' ? 7 : 4.5))
+      detailBlock(group, block)
+    }
     scene.add(group)
     return block
   })
-  const marker = new T.Mesh(new T.RingGeometry(5.96, 6.04, 48, 1, 0, Math.PI * 2), new T.MeshBasicMaterial({
-    color: 0x9ee7ea, transparent: true, opacity: 0.58, depthWrite: false,
-  }))
-  marker.rotation.x = -Math.PI / 2
-  marker.position.y = 0.026
-  scene.add(marker)
-  for (let i = 0; i < 8; i++) {
-    const a = i * Math.PI / 4
-    const strip = boxMesh(1.55, .036, .09, i % 2 ? CYAN : AMBER, Math.cos(a) * 6.45, .025, Math.sin(a) * 6.45)
-    strip.rotation.y = -a + Math.PI / 2
-    scene.add(strip)
-  }
-  return obstacles
 }
 
 export function buildAtmosphere(scene, { plan }) {
+  const padTime = padDecals(scene)
   const beacons = []
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
   for (const [i, [sx, sz]] of corners.entries()) {
@@ -168,14 +255,73 @@ export function buildAtmosphere(scene, { plan }) {
     scene.add(boxMesh(2.7, .5, 2.7, STEEL, x, 7.5, z))
     scene.add(boxMesh(2.25, .43, 2.25, lens, x, 7.94, z))
     scene.add(boxMesh(2.65, .21, 2.65, STEEL, x, 8.27, z))
-    const light = new T.PointLight(warm ? 0xff9e49 : 0x53d7ff, 175, 32, 1.65)
-    light.position.set(x - sx * 2.35, 7.8, z - sz * 2.35)
+    const light = new T.PointLight(warm ? 0xffaa5d : 0x63d8ff, 220, 34, 1.75)
+    light.position.set(x - sx * 2.1, 8.55, z - sz * 2.1)
     beacons.push(light)
     scene.add(light)
+    const lamp = new T.Group()
+    lamp.position.copy(light.position)
+    lamp.lookAt(x - sx * 11, .05, z - sz * 11)
+    lamp.add(boxMesh(.24, .23, 1.45, STEEL, 0, -.24, -.49),
+      boxMesh(1.38, .48, .48, STEEL, 0, 0, -.16),
+      boxMesh(1.19, .29, .08, lens, 0, 0, .12))
+    scene.add(lamp)
+    const shaft = new T.Mesh(new T.CylinderGeometry(.28, 4.05, 14.4, 32, 1, true), new T.ShaderMaterial({
+      transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
+      uniforms: { beamColor: { value: light.color } },
+      vertexShader: `varying vec2 v; varying vec3 n; varying vec3 eye;
+        void main() {
+          v = uv; n = normalize(normalMatrix * normal);
+          vec4 p = modelViewMatrix * vec4(position, 1.); eye = -p.xyz; gl_Position = projectionMatrix * p;
+        }`,
+      fragmentShader: `uniform vec3 beamColor; varying vec2 v; varying vec3 n; varying vec3 eye;
+        void main() {
+          float depth = smoothstep(0., .24, v.y) * (1. - .4*v.y);
+          float volume = smoothstep(.04,.92,abs(dot(normalize(eye),normalize(n))));
+          gl_FragColor = vec4(beamColor, depth * volume * .115);
+          #include <colorspace_fragment>
+        }`,
+    }))
+    shaft.position.z = 7.35
+    shaft.rotation.x = -Math.PI / 2
+    lamp.add(shaft)
   }
   const glow = new T.PointLight(0x62caff, 39, 15, 1.5)
   glow.position.set(0, 1.4, 0)
   scene.add(glow)
+  const spawn = plan.spawns.find(cell => cell.actor === 'player')
+  const sides = [-1, 1]
+  for (const side of sides) {
+    const beaconX = spawn.x + side * 3.6, beaconZ = spawn.z - 4.1
+    const beacon = new T.PointLight(side < 0 ? 0x3ebfff : 0xff8f36, 31, 11, 1.8)
+    beacon.position.set(beaconX, 1.16, beaconZ)
+    scene.add(beacon)
+    for (const [i, distance] of [3.1, 5.2, 6.0].entries()) {
+      const x = spawn.x + side * distance, z = spawn.z - 4.3 + i * 1.9
+      const post = new T.Group()
+      post.position.set(x, 0, z)
+      post.add(boxMesh(.44, .08, .44, STEEL, 0, .04, 0),
+        boxMesh(.195, .72, .195, ALLOY, 0, .38, 0),
+        boxMesh(.204, .11, .204, STEEL, 0, .49, 0),
+        boxMesh(.216, .09, .216, i % 2 ? CYAN : AMBER, 0, .68, 0),
+        boxMesh(.216, .065, .216, STEEL, 0, .76, 0))
+      scene.add(post)
+    }
+  }
+  const chips = new T.InstancedMesh(new T.DodecahedronGeometry(1, 0), ALLOY, 72)
+  const piece = new T.Object3D()
+  const random = i => ((Math.sin(i * 12.9898 + 6.73) * 43758.5453) % 1 + 1) % 1
+  const edges = plan.cells.filter(cell => cell.id === 'courtyard' && Math.abs(cell.x) > 10 && Math.abs(cell.z) > 5)
+  for (let i = 0; i < chips.count; i++) {
+    const cell = edges[Math.floor(random(i) * edges.length)]
+    piece.position.set(cell.x + random(i + 73) - .5, .045, cell.z + random(i + 147) - .5)
+    piece.scale.set(.08 + random(i + 216) * .17, .034 + random(i + 243) * .044, .09 + random(i + 288) * .15)
+    piece.rotation.y = random(i + 324) * Math.PI * 2
+    piece.updateMatrix()
+    chips.setMatrixAt(i, piece.matrix)
+  }
+  chips.castShadow = chips.receiveShadow = true
+  scene.add(chips)
   const positions = new Float32Array(330 * 3), seeds = new Float32Array(330)
   for (let i = 0; i < seeds.length; i++) {
     positions.set([(Math.random() - .5) * 96, Math.random() * 24, (Math.random() - .5) * 96], i * 3)
@@ -208,38 +354,71 @@ export function buildAtmosphere(scene, { plan }) {
   embers.frustumCulled = false
   scene.add(embers)
   return time => {
+    padTime.value = time
     uniforms.time.value = time
-    beacons.forEach((beacon, i) => { beacon.intensity = 155 + 55 * Math.sin(time * 1.92 + i * .82) ** 2 })
+    beacons.forEach((beacon, i) => { beacon.intensity = 206 + 36 * Math.sin(time * 1.92 + i * .82) ** 2 })
   }
 }
 
 export function buildStorm(scene) {
-  const uniforms = { time: { value: 0 } }
-  const surface = new T.Mesh(new T.CylinderGeometry(1, 1, 18, 104, 1, true), new T.ShaderMaterial({
+  const uniforms = { time: { value: 0 }, layer: { value: 1 } }
+  const skin = new T.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
     vertexShader: `varying vec2 v;
       void main() { v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-    fragmentShader: `uniform float time; varying vec2 v;
+    fragmentShader: `uniform float time; uniform float layer; varying vec2 v;
+      float hash(float n) { return fract(sin(n * 127.1 + 17.13) * 43758.5453); }
       void main() {
-        float curtain = pow(.5 + .5 * sin(v.x*340. + sin(v.y*14. - time*1.7)*2.2 + time), 6.);
-        float wave = pow(.5 + .5 * sin(v.y*28. - time*2.5 + cos(v.x*64.)*.5), 10.);
-        float base = exp(-v.y * 11.) * .6;
-        vec3 col = mix(vec3(.43,.12,.94), vec3(.18,.74,1.), wave);
-        gl_FragColor = vec4(col, (base + .06 + .16*curtain + .17*wave) * (1. - smoothstep(.61,1.,v.y)));
+        float az = v.x * 6.2831853;
+        float curtain = pow(.5 + .5*sin(az*59. + sin(v.y*22. - time*2.)*1.7 + time), 10.);
+        float flow = sin(az*17. - v.y*41. + time*3.7 + sin(az*7. + v.y*13.)*1.1);
+        float band = pow(.5 + .5*flow, 9.);
+        float cells = v.x * 121.;
+        float seed = hash(floor(cells));
+        float stroke = fract(cells) - .5 + sin(v.y*101. + seed*29.)*.11 + sin(v.y*39. + seed*17.)*.14;
+        float arc = (1. - smoothstep(.01,.09,abs(stroke))) * pow(.5 + .5*sin(time*(2.7+seed*3.)+seed*63.), 24.);
+        arc *= smoothstep(seed*.3, .38+seed*.14, v.y) * (1. - smoothstep(.57+seed*.13,.9,v.y));
+        float base = exp(-v.y*15.);
+        vec3 col = mix(vec3(.37,.025,.74), vec3(.025,.74,1.), clamp(band*layer + .17*curtain, 0., 1.));
+        col = mix(col, vec3(.58,.94,1.), arc*layer);
+        float opacity = (.035 + base*.31 + curtain*.115 + band*.16*layer + arc*.6*layer) * (.33+.67*layer);
+        gl_FragColor = vec4(col, opacity * (1. - smoothstep(.58,1.,v.y)));
         #include <colorspace_fragment>
       }`,
-  }))
-  surface.position.y = 8.99
-  const ring = new T.Mesh(new T.RingGeometry(0.994, 1.003, 104), new T.MeshBasicMaterial({
-    color: 0xbf81ff, transparent: true, opacity: 0.85, depthWrite: false,
-  }))
-  ring.rotation.x = -Math.PI / 2
-  ring.position.y = 0.12
-  scene.add(surface, ring)
+  })
+  const geometry = new T.CylinderGeometry(1, 1, 21, 160, 1, true)
+  const surface = new T.Mesh(geometry, skin)
+  const halo = new T.Mesh(geometry, skin.clone())
+  halo.material.uniforms.layer.value = .25
+  surface.position.y = halo.position.y = 10.49
+  const rings = [[.15, 0xca91ff, .96], [.48, 0x7d27ff, .47], [.85, 0x2ecaff, .19]].map(([width, color, opacity]) => {
+    const ring = new T.Mesh(new T.RingGeometry(1 - width / 2, 1 + width / 2, 160), new T.MeshBasicMaterial({
+      color, opacity, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    }))
+    ring.rotation.x = -Math.PI / 2
+    ring.position.y = .052
+    ring.material.onBeforeCompile = shader => {
+      shader.uniforms.inverseRadius = ring.userData.inverseRadius
+      shader.vertexShader = 'uniform float inverseRadius;\n' + shader.vertexShader
+      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        float r = length(position.xy);
+        transformed.xy *= (1. + (r - 1.) * inverseRadius) / r;
+      `)
+    }
+    ring.userData.inverseRadius = { value: 1 }
+    return ring
+  })
+  scene.add(surface, halo, ...rings)
   return (radius, time) => {
     surface.scale.set(radius, 1, radius)
-    ring.scale.set(radius, radius, 1)
+    halo.scale.set(radius + .42, 1, radius + .42)
+    for (const ring of rings) {
+      ring.scale.set(radius, radius, 1)
+      ring.userData.inverseRadius.value = 1 / radius
+    }
     uniforms.time.value = time
+    halo.material.uniforms.time.value = time - .61
   }
 }
 

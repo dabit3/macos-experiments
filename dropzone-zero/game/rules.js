@@ -54,9 +54,21 @@ export function overlaps(x, z, radius, box) {
   return dx * dx + dz * dz < radius * radius
 }
 
-export function moveXZ(actor, dx, dz, obstacles, feet = 0) {
+export const ENEMY_CLEARANCE = 2.8
+
+function stopAtClearance(start, delta, center, offset) {
+  if (Math.abs(offset) >= ENEMY_CLEARANCE || delta === 0) return delta
+  const limit = Math.sqrt(ENEMY_CLEARANCE ** 2 - offset ** 2) + 0.00001
+  const side = Math.sign(start - center)
+  if (side * delta >= 0 || side === 0) return delta
+  return side * Math.max(-Math.abs(delta), Math.min(0, limit - Math.abs(start - center)))
+}
+
+export function moveXZ(actor, dx, dz, obstacles, feet = 0, keepAway = []) {
   const hit = (x, z) => obstacles.some(box => feet < box.h - 0.001 && overlaps(x, z, actor.radius, box))
+  for (const other of keepAway) dx = stopAtClearance(actor.x, dx, other.x, actor.z - other.z)
   if (!hit(actor.x + dx, actor.z)) actor.x += dx
+  for (const other of keepAway) dz = stopAtClearance(actor.z, dz, other.z, actor.x - other.x)
   if (!hit(actor.x, actor.z + dz)) actor.z += dz
 }
 

@@ -1,6 +1,6 @@
 import { deepEqual, equal, ok, throws } from 'node:assert/strict'
 import { test } from 'node:test'
-import { compassOffset, crosshairGap, damageVitals, groundPathBlocked, mergeObstacles, moveXZ, outcome, overlaps, parseCells, route, stormRadius } from './rules.js'
+import { compassOffset, crosshairGap, damageVitals, ENEMY_CLEARANCE, groundPathBlocked, mergeObstacles, moveXZ, outcome, overlaps, parseCells, route, stormRadius } from './rules.js'
 
 const legend = {
   cellsPerSide: 3, metersPerCell: 2, imagePixels: 3,
@@ -62,6 +62,26 @@ test('ground pursuit needs a detour when a low barricade blocks a clear firing l
   equal(groundPathBlocked({ ...enemy, z: 0.8 }, { ...player, z: 0.8 }, [barricade]), true)
   equal(groundPathBlocked({ ...enemy, z: 1 }, { ...player, z: 1 }, [barricade]), false)
   equal(groundPathBlocked(enemy, { x: -1, z: 0 }, [barricade]), false)
+})
+
+test('Breacher and player cannot cross the camera-safe gap even while sprinting into each other', () => {
+  const player = { x: 0, z: 0, radius: 0.42 }
+  const breacher = { x: 10, z: 1.25, radius: 0.49 }
+  const separation = () => Math.hypot(player.x - breacher.x, player.z - breacher.z)
+  moveXZ(breacher, -30, 0, [], 0, [player])
+  ok(separation() >= ENEMY_CLEARANCE && separation() < ENEMY_CLEARANCE + 0.01)
+  for (let step = 0; step < 30; step++) {
+    moveXZ(player, 0.8, 0.2, [], 2, [breacher])
+    moveXZ(breacher, -0.6, -0.3, [], 0, [player])
+    ok(separation() >= ENEMY_CLEARANCE)
+  }
+  const before = separation()
+  moveXZ(breacher, 1, 0, [], 0, [player])
+  ok(separation() > before)
+  const wall = { x: breacher.x + 1, z: breacher.z, w: 1, d: 2, h: 2 }
+  const at = breacher.x
+  moveXZ(breacher, 1, 0, [wall], 0, [player])
+  equal(breacher.x, at)
 })
 
 test('storm waits, closes, and stops; outcomes respect shield bypass and zero hostiles', () => {

@@ -8,9 +8,9 @@ const EYE = 1.7
 const MAX_COVER = 2
 const COVER_CHARGE = 9
 const AI = {
-  trooper: { hp: 68, speed: 3.25, range: 26, color: 0x80cfff, scale: 2.42, damage: 7, accuracy: 0.54 },
-  breacher: { hp: 117, speed: 4.35, range: 9, color: 0xff9d4e, scale: 2.53, damage: 18, accuracy: 0.78 },
-  sniper: { hp: 70, speed: 2.6, range: 55, color: 0xe298ff, scale: 2.45, damage: 29, accuracy: 0.86 },
+  trooper: { hp: 68, speed: 3.25, range: 26, standoff: 6, color: 0x80cfff, scale: 2.42, damage: 7, accuracy: 0.54 },
+  breacher: { hp: 117, speed: 4.35, range: 9, standoff: 3.4, color: 0xff9d4e, scale: 2.53, damage: 18, accuracy: 0.78 },
+  sniper: { hp: 70, speed: 2.6, range: 55, standoff: 9.5, color: 0xe298ff, scale: 2.45, damage: 29, accuracy: 0.86 },
 }
 
 function bounds(block) {
@@ -42,7 +42,6 @@ export class Game {
     this.renderer.toneMappingExposure = 1.05
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = T.PCFShadowMap
-    this.renderer.shadowMap.autoUpdate = false
     this.renderer.shadowMap.needsUpdate = true
     this.renderer.autoClear = false
     this.terrain = buildArena(this.scene, arena).map(block => ({ ...block, box: bounds(block) }))
@@ -116,7 +115,8 @@ export class Game {
       this.scene.add(mesh, bar)
       return { kind, ai, x: cell.x, z: cell.z, y: cell.elevationMeters ?? 0, radius: 0.49, hp: ai.hp,
         mesh, laser, bar, cooldown: 6.8 + i * 0.35, mobilizeAt: 1.6 + i * 0.26, stagger: 0, firing: 0,
-        charge: 0, burst: 0, sign: i % 2 ? -1 : 1, repath: 0 }
+        charge: 0, burst: 0, sign: i % 2 ? -1 : 1, repath: 0,
+        vx: 0, vz: 0, impulseX: 0, impulseZ: 0, gait: i * 1.97, walking: 0 }
     })
     this.loadout = WEAPONS.map(w => ({ ammo: w.capacity, reserve: w.reserve }))
     this.index = 0
@@ -266,7 +266,7 @@ export class Game {
     const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw)
     const x = p.x, z = p.z
     moveXZ(p, (-forward * sin + lateral * cos) / norm * speed,
-      (-forward * cos - lateral * sin) / norm * speed, blockers, p.y)
+      (-forward * cos - lateral * sin) / norm * speed, blockers, p.y, this.enemies.filter(enemy => enemy.hp > 0))
     p.walking = T.MathUtils.lerp(p.walking, Math.min(1, Math.hypot(x - p.x, z - p.z) / (speed || 1)), 1 - Math.exp(-13 * dt))
     if (p.grounded && key('Space')) {
       p.vy = 6.8
@@ -371,7 +371,7 @@ export class Game {
       if (target?.ai) {
         const dist = origin.distanceTo(point)
         const damage = this.index === 1 ? w.damage * (1 - dist / (w.range * 1.3)) : w.damage
-        this.hurtEnemy(target, damage)
+        this.hurtEnemy(target, damage, dir, (w.id === 'railgun' ? 7.8 : w.id === 'shotgun' ? 10 : 2.2) * damage / w.damage / (w.pellets ?? 1))
         hits.set(target, (hits.get(target) ?? 0) + damage)
       } else if (target?.mesh && target.maxHp) this.hurtCover(target, w.damage * 0.7)
       if (impact) this.combat.burst(point.clone().addScaledVector(dir, -.12),
@@ -435,14 +435,18 @@ export class Game {
     }
   }
 
-  hurtEnemy(enemy, damage) {
+  hurtEnemy(enemy, damage, dir = null, impulse = 0) {
     enemy.hp -= damage
     if (enemy.hp <= 0) {
       enemy.mesh.visible = false
       enemy.bar.visible = false
       if (enemy.laser) enemy.laser.visible = false
       this.combat.burst(enemy.mesh.position, [0x67e9ff, 0xffab50, 0xeaf6ff], 52, 7.5, .75)
-    } else enemy.stagger = 0.18
+    } else if (dir) {
+      enemy.stagger = Math.max(enemy.stagger, impulse > 4 ? .29 : .21)
+      enemy.impulseX = T.MathUtils.clamp(enemy.impulseX + dir.x * impulse, -10, 10)
+      enemy.impulseZ = T.MathUtils.clamp(enemy.impulseZ + dir.z * impulse, -10, 10)
+    }
   }
 
   hurtPlayer(damage, storm = false, origin = null) {
@@ -498,12 +502,17 @@ export class Game {
     const wallTarget = test.target?.maxHp && range <= ai.range + 3
     const stormChase = Math.hypot(enemy.x, enemy.z) > this.radius - 1.2
     const canShoot = (clear && range <= ai.range) || wallTarget
-    let moving = false
-    if ((kind !== 'sniper' || stormChase) && this.time >= enemy.mobilizeAt) {
-      let goalX = 0, goalZ = 0
-      if (enemy.stagger <= 0 && enemy.charge <= 0) {
+    let goalX = 0, goalZ = 0
+    const tooClose = range < ai.standoff + .16
+    const strafe = Math.sin(this.time * (kind === 'breacher' ? 2.35 : 1.62) + mesh.id) * enemy.sign
+    if (enemy.stagger <= 0 && (tooClose || (enemy.charge <= 0 && this.time >= enemy.mobilizeAt))) {
+      if (tooClose) {
+        const retreat = 1 + Math.max(0, ai.standoff - range)
+        goalX = (-dx * retreat - dz * strafe * .8) / range
+        goalZ = (-dz * retreat + dx * strafe * .8) / range
+      } else if (kind !== 'sniper' || stormChase) {
         const groundBlocked = clear && !stormChase && groundPathBlocked(enemy, p, blockers)
-        if (stormChase || !clear || range > (kind === 'breacher' ? 5.6 : 16) || (kind === 'breacher' && groundBlocked)) {
+        if (stormChase || !clear || range > (kind === 'breacher' ? ai.standoff + .85 : 16) || (kind === 'breacher' && groundBlocked)) {
           const destination = stormChase ? { x: 0, z: 0 } : p
           if (enemy.repath <= 0) {
             enemy.next = clear && !stormChase && !groundBlocked ? null : route(this.arena.plan, enemy, destination, this.covers)
@@ -512,19 +521,29 @@ export class Game {
           if (enemy.next && Math.hypot(enemy.next.x - enemy.x, enemy.next.z - enemy.z) < 0.38) enemy.repath = 0
           goalX = (enemy.next?.x ?? destination.x) - enemy.x
           goalZ = (enemy.next?.z ?? destination.z) - enemy.z
-        } else if (kind === 'trooper') {
-          const strafe = enemy.sign * (Math.sin(this.time * 1.31 + mesh.id) >= 0 ? 1 : -1)
-          goalX = -dz * strafe - (range < 8 ? dx * 0.64 : 0)
-          goalZ = dx * strafe - (range < 8 ? dz * 0.64 : 0)
-        }
-        const magnitude = Math.hypot(goalX, goalZ)
-        if (magnitude > 0.18) {
-          const beforeX = enemy.x, beforeZ = enemy.z
-          moveXZ(enemy, goalX * ai.speed * dt / magnitude, goalZ * ai.speed * dt / magnitude, blockers, enemy.y)
-          moving = Math.hypot(beforeX - enemy.x, beforeZ - enemy.z) > 0.007
+          const magnitude = Math.max(.01, Math.hypot(goalX, goalZ))
+          goalX /= magnitude
+          goalZ /= magnitude
+        } else {
+          const orbit = .44 + Math.abs(strafe) * .43
+          const radial = T.MathUtils.clamp((range - (kind === 'breacher' ? 3.95 : 11)) * .22, -.45, .48)
+          goalX = (-dz * Math.sign(strafe) * orbit + dx * radial) / range
+          goalZ = (dx * Math.sign(strafe) * orbit + dz * radial) / range
         }
       }
     }
+    const blend = 1 - Math.exp(-(tooClose ? 19 : 11) * dt)
+    const pace = ai.speed * (enemy.firing > 0 && !tooClose ? .6 : 1)
+    enemy.vx = T.MathUtils.lerp(enemy.vx, goalX * pace, blend)
+    enemy.vz = T.MathUtils.lerp(enemy.vz, goalZ * pace, blend)
+    const beforeX = enemy.x, beforeZ = enemy.z
+    moveXZ(enemy, (enemy.vx + enemy.impulseX) * dt, (enemy.vz + enemy.impulseZ) * dt, blockers, enemy.y, [p])
+    const decay = Math.exp(-9 * dt)
+    enemy.impulseX *= decay
+    enemy.impulseZ *= decay
+    const traveled = Math.hypot(beforeX - enemy.x, beforeZ - enemy.z)
+    enemy.gait += traveled * (kind === 'breacher' ? 5.3 : 6.6)
+    enemy.walking = T.MathUtils.lerp(enemy.walking, T.MathUtils.clamp(traveled / (dt * ai.speed), 0, 1), blend)
     if (enemy.y > 0 && !this.terrain.some(b => b.id === 'vantage' && overlaps(enemy.x, enemy.z, 0.15, b))) {
       enemy.y = Math.max(0, enemy.y - dt * 3.8)
     }
@@ -554,10 +573,15 @@ export class Game {
       }
     }
     const frame = enemy.stagger > 0 ? 'stagger' : enemy.firing > 0 || enemy.charge > 0 ? 'fire' :
-      moving && Math.floor(this.time * 9 + mesh.id) % 2 ? 'advance' : 'idle'
+      enemy.walking > .13 && Math.cos(enemy.gait) > -.63 ? 'advance' : 'idle'
     setFrame(mesh, this.effects.frames[frame])
-    mesh.position.set(enemy.x, enemy.y + ai.scale * 0.44, enemy.z)
+    const stride = Math.sin(enemy.gait), side = Math.cos(enemy.gait)
+    const kick = Math.max(0, enemy.firing) / .22
+    const flinch = Math.max(0, enemy.stagger) / .29
+    mesh.position.set(enemy.x, enemy.y + ai.scale * .44 + enemy.walking * (.048 - Math.abs(side) * .075), enemy.z)
     mesh.rotation.y = Math.atan2(p.x - enemy.x, p.z - enemy.z)
+    mesh.rotation.z = stride * enemy.walking * .105 + kick * .056 - flinch * .115 * enemy.sign
+    mesh.scale.set(1 + Math.abs(side) * enemy.walking * .025, 1 + stride * enemy.walking * .035 - flinch * .025, 1)
     enemy.bar.visible = enemy.hp < ai.hp
     if (enemy.bar.visible) {
       enemy.bar.position.set(enemy.x, enemy.y + ai.scale + .12, enemy.z)
