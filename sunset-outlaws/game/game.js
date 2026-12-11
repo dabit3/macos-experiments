@@ -6,6 +6,7 @@
   const bestKey="sunset-outlaws-best-v1";
   let state=create(map,initialSeed), screen="title", renderer, muted=false, audio, gain;
   let audioSeed=1989, best=0, last=0, queued=false, lastPadAction=false, lastPadRestart=false;
+  let lastPadNav=0;
   const keys=new Set(), fingers=new Map(), sounds={};
   const binding={
     ArrowUp:"up",KeyW:"up",ArrowDown:"down",KeyS:"down",ArrowLeft:"left",KeyA:"left",
@@ -105,6 +106,15 @@
     release();
     display("drive","world");
   }
+  function focusShop(direction, from=document.activeElement) {
+    const options=[...by("shop").querySelectorAll("button")];
+    const index=options.indexOf(from);
+    const start=index<0?(direction>0?-1:0):index;
+    for(let offset=1;offset<=options.length;offset++){
+      const next=options[(start+direction*offset+options.length)%options.length];
+      if(!next.disabled){next.focus();return;}
+    }
+  }
   by("play").disabled=true;
   by("play").addEventListener("click",()=>start());
   by("help").addEventListener("click",()=>display("guide","back"));
@@ -119,7 +129,11 @@
     text("mute",muted?"×":"♪");
   });
   document.querySelectorAll("[data-upgrade]").forEach(el=>el.addEventListener("click",()=>{
-    if(buy(state,Number(el.dataset.upgrade))) shop();
+    const focused=document.activeElement===el;
+    if(buy(state,Number(el.dataset.upgrade))){
+      shop();
+      if(focused&&el.disabled)focusShop(1,el);
+    }
   }));
   document.querySelectorAll("[data-control]").forEach(el=>{
     el.addEventListener("pointerdown",e=>{
@@ -173,11 +187,15 @@
     const button=i=>!!pad?.buttons[i]?.pressed;
     const axis=i=>Math.abs(pad?.axes[i]??0)>.19?pad.axes[i]:0;
     const action=button(0), restart=button(9), actionEdge=action&&!lastPadAction;
+    const nav=button(12)||axis(1)<-.55?-1:button(13)||axis(1)>.55?1:0;
     if(renderer&&restart&&!lastPadRestart&&screen!=="guide"&&screen!=="fatal")start();
     else if(actionEdge&&(screen==="title"||screen==="result"))start();
-    else if(actionEdge&&screen==="shop")closeShop();
+    else if(screen==="shop"){
+      if(nav&&nav!==lastPadNav)focusShop(nav);
+      if(actionEdge&&by("shop").contains(document.activeElement))document.activeElement.click();
+    }
     else if(actionEdge)queued=true;
-    lastPadAction=action; lastPadRestart=restart;
+    lastPadAction=action; lastPadRestart=restart; lastPadNav=nav;
     const d=(key,btn)=>Number(held.has(key)||button(btn));
     return {x:d("right",15)-d("left",14)+axis(0),y:d("down",13)-d("up",12)+axis(1),
       drift:held.has("drift")||button(4),boost:held.has("boost")||button(7),
@@ -217,7 +235,7 @@
       state.events.length=0;
       dash();
       if(state.garage){
-        release(); shop(); display("shop","leave");
+        release(); shop(); display("shop"); focusShop(1);
       } else if(state.run!=="live")finish();
     }
     if(renderer&&screen!=="title"&&screen!=="guide"&&screen!=="fatal")renderer.render(state,dt);
