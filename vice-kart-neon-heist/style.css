@@ -70,9 +70,9 @@ kbd{font:700 10px var(--mono);padding:3px 5px;border:1px solid #c2e1f163;border-
 #notice{top:145px;left:50%;transform:translateX(-50%);padding:6px 8px;color:var(--mint);background:#0a142ae8;font:800 11px var(--mono);letter-spacing:.09em;text-align:center;white-space:nowrap}
 #notice:empty{display:none}
 .touch-summary,.drive{display:none}
-.finish{display:none;place-items:center;background:#080d1ab7}
+.finish{display:none;justify-items:center;overflow-y:auto;overscroll-behavior:contain;background:#080d1ab7}
 [data-mode=win] .finish,[data-mode=lose] .finish{display:grid}
-.result{width:min(455px,calc(100% - 36px));padding:31px;border-top:3px solid var(--mint)}
+.result{width:min(455px,calc(100% - 36px));margin-block:auto;padding:31px;border-top:3px solid var(--mint)}
 [data-mode=lose] .result{border-top-color:var(--pink)}
 h2{font-size:clamp(45px,8vw,81px)}
 [data-mode=lose] h2{color:var(--pink)}
@@ -115,6 +115,8 @@ h2{font-size:clamp(45px,8vw,81px)}
   .help{bottom:18px;font-size:8px}
 }
 @media (max-height:450px){
+  .finish{padding-block:64px 12px}
+  .result{padding:18px}
   .brief{padding-bottom:0}
   h1{font-size:clamp(39px,12vh,62px)}
   .brief p{margin:9px 0;line-height:1.3}

@@ -140,6 +140,12 @@ def desktop(browser):
     assert page.get_by_role("heading", name="INTERCEPTED").is_visible() or +        page.get_by_role("heading", name="TIME EXPIRED").is_visible()
     screenshot(page, "lose")
     print("Loss via driving then stopping:", page.locator("#result").inner_text(), flush=True)
+    page.set_viewport_size({"width": 844, "height": 200})
+    page.locator("#retry").scroll_into_view_if_needed()
+    page.locator("#retry").click(trial=True)
+    page.locator("#home").click()
+    assert page.locator("body[data-mode=title]").count() == 1
+    print("Short landscape 844×200: both result buttons are reachable.", flush=True)
     assert not errors and not external, (errors, external)
     page.close()
 
