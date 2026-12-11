@@ -1,0 +1,42 @@
+{
+  "walkable_sand": [
+    216,
+    160,
+    92
+  ],
+  "deep_open_sand": [
+    169,
+    96,
+    49
+  ],
+  "rock_outcrop": [
+    73,
+    60,
+    59
+  ],
+  "monolith_wall": [
+    33,
+    31,
+    41
+  ],
+  "spice_vein": [
+    189,
+    62,
+    157
+  ],
+  "thumper_pad": [
+    49,
+    146,
+    137
+  ],
+  "player_spawn": [
+    75,
+    184,
+    86
+  ],
+  "enemy_spawn": [
+    195,
+    49,
+    55
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "endpoints": {
+    "generate": "google/nano-banana-3",
+    "edit": "google/nano-banana-3/edit",
+    "dense_perception": "google/nano-banana-3/dense-perception"
+  },
+  "palette": {
+    "walkable_sand": "#D8A05C",
+    "deep_open_sand": "#A96031",
+    "rock_outcrop": "#493C3B",
+    "monolith_wall": "#211F29",
+    "spice_vein": "#BD3E9D",
+    "thumper_pad": "#319289",
+    "player_spawn": "#4BB856",
+    "enemy_spawn": "#C33137",
+    "chroma_key": "#FF00FF",
+    "shield_light": "#57C9FF"
+  },
+  "resolution": {
+    "style": "2K",
+    "plan": 1024,
+    "map": 2048,
+    "chunk": "2K",
+    "overlap": 64,
+    "sprite_frame": 128
+  },
+  "spectrogram": {
+    "min_hz": 80,
+    "max_hz": 14000,
+    "sample_rate": 32000
+  }
+}

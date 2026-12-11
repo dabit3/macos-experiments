@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1c1615">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ebbb78' d='M16 1L31 16 16 31 1 16Z'/%3E%3Cpath fill='%23271b16' d='M16 7L25 16 16 25 7 16Z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <title>Sands of Arrakis: Spice Siege</title>
+</head>
+<body>
+  <main id="app" aria-label="Sands of Arrakis: Spice Siege">
+    <canvas id="scene" aria-label="Isometric spice basin"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <section id="title-screen" class="screen title-screen" aria-labelledby="game-title">
+      <div class="title-art" aria-hidden="true"></div>
+      <header class="title-mast"><i class="sigil" aria-hidden="true"></i> ARRAKIS FIELD COMMAND <span>FIELD RECORD / 07</span></header>
+      <div class="title-content">
+        <p class="kicker"><span></span> SECTOR 07 <b>//</b> THE SPICE BASIN</p>
+        <h1 id="game-title">SANDS OF<br>ARRAKIS<span>SPICE SIEGE</span></h1>
+        <p class="briefing">Harvest the basin before the Imperium retakes it. The deep sand hears every step.</p>
+        <button class="primary" id="start" type="button" disabled>START SIEGE <span aria-hidden="true">↗</span></button>
+        <p id="loading" class="loading" role="status">Loading field equipment…</p>
+        <noscript>JavaScript is required to play.</noscript>
+      </div>
+      <div class="controls-brief">
+        <div><span>01 / MOVEMENT</span><p><kbd>WASD</kbd> <kbd>↑ ↓ ← →</kbd> <kbd>SPACE</kbd> dash</p></div>
+        <div><span>02 / ENGAGEMENT</span><p><kbd>J</kbd> hold &amp; release blade <kbd>K</kbd> bash</p></div>
+        <div><span>03 / SURVIVAL</span><p><kbd>E</kbd> thumper · Stand near spice to harvest</p></div>
+      </div>
+    </section>
+
+    <section id="mission-hud" aria-label="Mission HUD" hidden>
+      <div class="hud-top">
+        <div class="field-brand"><i class="sigil" aria-hidden="true"></i><div><span>ARRAKIS FIELD COMMAND</span><strong>SPICE SIEGE</strong></div></div>
+        <div class="op-stats"><div><span>WAVE</span><strong id="wave">01 / 03</strong></div>
+          <div><span>HOSTILES</span><strong id="hostiles">04</strong></div>
+          <div><span>EXTRACTION</span><strong id="clock">02:05</strong></div></div>
+        <button id="mute" type="button" aria-label="Mute audio" aria-pressed="false"><span aria-hidden="true">◖))</span> AUDIO <b id="sound-state">ON</b></button>
+      </div>
+      <div class="meters">
+        <div class="panel quota">
+          <div class="meter-label"><span><i aria-hidden="true">◆</i> SPICE QUOTA</span><strong><span id="spice-value">00</span> <small>/ 100</small></strong></div>
+          <div class="meter" id="spice-meter" role="progressbar" aria-label="Spice quota" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+        </div>
+        <div class="panel vitals">
+          <div class="meter-label"><span>STILLSUIT / HEALTH</span><strong id="health-value">100</strong></div>
+          <div class="meter" id="health-meter" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></div>
+          <div class="meter-label"><span>HOLTZMAN SHIELD</span><strong id="shield-value">100</strong></div>
+          <div class="meter" id="shield-meter" role="progressbar" aria-label="Holtzman shield" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></div>
+        </div>
+      </div>
+      <div class="panel threat">
+        <div class="meter-label"><span><i aria-hidden="true">≋</i> WORMSIGN</span><strong id="worm-value">00</strong></div>
+        <div class="meter" id="worm-meter" role="progressbar" aria-label="Wormsign threat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+        <div class="signal"><span id="surface">FIRM GROUND</span><span id="worm-signal">LOW</span></div>
+      </div>
+      <aside class="objective"><p class="kicker"><span></span> FIELD ORDER 01</p><strong>Fill the spice quota.</strong><p>Stand near a glowing vein. Hold the blade to penetrate a shield.</p></aside>
+      <div id="notice" class="notice" role="status" hidden><strong id="notice-title"></strong><span id="notice-detail"></span></div>
+      <div class="touch-move" aria-label="Movement controls">
+        <button type="button" data-move="up" aria-label="Move up">↑</button><button type="button" data-move="left" aria-label="Move left">←</button>
+        <button type="button" data-move="down" aria-label="Move down">↓</button><button type="button" data-move="right" aria-label="Move right">→</button>
+      </div>
+      <div class="ability-tray" aria-label="Ability cooldowns">
+        <button type="button" id="slot-blade" data-ability="blade" class="ability blade" aria-label="Slow blade, hold and release J">
+          <span class="ability-icon" aria-hidden="true">╱</span><span class="ability-name">Slow blade<small>READY</small></span><kbd>J</kbd>
+        </button>
+        <button type="button" id="slot-bash" data-ability="bash" class="ability bash" aria-label="Holtzman shield bash, K">
+          <span class="ability-icon" aria-hidden="true">◇</span><span class="ability-name">Shield bash<small>READY</small></span><kbd>K</kbd>
+        </button>
+        <button type="button" id="slot-thumper" data-ability="thumper" class="ability thumper" aria-label="Deploy thumper, E or 1">
+          <span class="ability-icon" aria-hidden="true">≋</span><span class="ability-name">Thumper<small>READY</small></span><kbd>E</kbd>
+        </button>
+        <button type="button" id="slot-dash" data-ability="dash" class="ability dash" aria-label="Sand-step dash, Space or Shift">
+          <span class="ability-icon" aria-hidden="true">»</span><span class="ability-name">Sand-step<small>READY</small></span><kbd>SPACE</kbd>
+        </button>
+      </div>
+      <div class="game-footer" aria-hidden="true">SECTOR <b>07</b> <span></span> ARRAKIS / BASIN GRID</div>
+    </section>
+
+    <section id="end-screen" class="screen end-screen" aria-labelledby="end-title" hidden>
+      <div class="end-panel">
+        <p class="kicker"><span></span> <b id="end-label"></b></p>
+        <h2 id="end-title"></h2>
+        <p id="end-detail"></p>
+        <dl><div><dt>Spice harvested</dt><dd id="final-spice"></dd></div>
+          <div><dt>Troopers defeated</dt><dd id="final-kills"></dd></div>
+          <div><dt>Worms diverted</dt><dd id="final-diversions"></dd></div>
+          <div><dt>Time</dt><dd id="final-time"></dd></div></dl>
+        <button class="primary" type="button" id="again">PLAY AGAIN <span aria-hidden="true">↗</span></button>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
