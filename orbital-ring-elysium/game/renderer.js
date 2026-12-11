@@ -1,0 +1,224 @@
+import { clamp, abilities } from './mission.js';
+import { vertex, fragment } from './shaders.js';
+
+const white = [1, 1, 1, 1];
+const full = [0, 0, 1, 1];
+const tau = Math.PI * 2;
+
+function loadImage(url) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Missing art: ' + url));
+    image.src = url;
+  });
+}
+
+export class ArenaView {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const gl = this.gl = canvas.getContext('webgl2', {alpha: false, antialias: false, depth: false});
+    if (!gl) throw new Error('WebGL 2 is not available in this browser.');
+    const program = gl.createProgram();
+    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+    gl.useProgram(program);
+    const quad = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    const position = gl.getAttribLocation(program, 'aCorner');
+    gl.enableVertexAttribArray(position);
+    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+    const names = ['uRect', 'uView', 'uUV', 'uTint', 'uRot', 'uMode', 'uAlbedo', 'uNormal', 'uLight[0]', 'uColor[0]'];
+    this.uniform = Object.fromEntries(names.map(name => [name, gl.getUniformLocation(program, name)]));
+    gl.uniform1i(this.uniform.uAlbedo, 0);
+    gl.uniform1i(this.uniform.uNormal, 1);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.clearColor(.045, .05, .075, 1);
+    this.view = {x: 0, y: 0, width: 1, height: 1};
+  }
+
+  async load(assets, atlas) {
+    this.atlas = atlas;
+    this.textures = {};
+    await Promise.all(['arena', 'actors', 'effects'].map(async name => {
+      const images = await Promise.all([loadImage(assets[name]), loadImage(assets[name + 'Normal'])]);
+      this.textures[name] = images.map(image => this.texture(image));
+    }));
+  }
+
+  texture(image) {
+    const gl = this.gl, tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return tex;
+  }
+
+  frame(mission, snap = false) {
+    const gl = this.gl, c = this.canvas;
+    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    const width = Math.max(1, Math.round(c.clientWidth * dpr)), height = Math.max(1, Math.round(c.clientHeight * dpr));
+    if (c.width !== width || c.height !== height) {
+      c.width = width;
+      c.height = height;
+      gl.viewport(0, 0, width, height);
+    }
+    const scale = Math.min(c.clientWidth / 640, c.clientHeight / 610);
+    const v = this.view, hero = mission.hero;
+    v.width = c.clientWidth / scale;
+    v.height = c.clientHeight / scale;
+    const anchor = v.width < 850 ? .43 : .39;
+    const targetX = clamp(hero.x - v.width * anchor, 0, Math.max(0, mission.width - v.width));
+    const targetY = clamp(hero.y - v.height * .52, Math.min(0, (mission.height - v.height) * .5), Math.max(0, mission.height - v.height));
+    v.x = snap ? targetX : v.x + (targetX - v.x) * .18;
+    v.y = snap ? targetY : v.y + (targetY - v.y) * .18;
+    gl.uniform4f(this.uniform.uView, v.x, v.y, v.width, v.height);
+    return v;
+  }
+
+  bind(name) {
+    const gl = this.gl;
+    if (this.bound === name) return;
+    for (const [index, texture] of this.textures[name].entries()) {
+      gl.activeTexture(gl.TEXTURE0 + index);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+    }
+    this.bound = name;
+  }
+
+  quad(x, y, width, height, tint, mode = 0, angle = 0, uv = full) {
+    const gl = this.gl, u = this.uniform;
+    const v = this.view, radius = Math.max(width, height);
+    if (x + radius < v.x || y + radius < v.y || x - radius > v.x + v.width || y - radius > v.y + v.height) return;
+    gl.uniform4f(u.uRect, x, y, width, height);
+    gl.uniform4fv(u.uTint, tint);
+    gl.uniform4fv(u.uUV, uv);
+    gl.uniform2f(u.uRot, Math.cos(angle), Math.sin(angle));
+    gl.uniform1f(u.uMode, mode);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  line(a, b, width, color) {
+    this.quad((a.x + b.x) * .5, (a.y + b.y) * .5, Math.hypot(a.x - b.x, a.y - b.y), width,
+      color, 4, Math.atan2(b.y - a.y, b.x - a.x));
+  }
+
+  sprite(sheet, row, col, x, y, size, angle = 0, tint = white, flip = false) {
+    this.bind(sheet);
+    const n = this.atlas.columns, inset = .65 / (this.atlas.cell * n);
+    const l = col / n + inset, r = (col + 1) / n - inset;
+    this.quad(x, y, size, size, tint, 0, angle, [flip ? r : l, row / n + inset, flip ? l : r, (row + 1) / n - inset]);
+  }
+
+  lights(mission) {
+    const hero = mission.hero, time = mission.elapsed, gate = mission.gates[1], med = mission.medbay;
+    const pulse = .50 + Math.sin(time * 5.5) * .23;
+    const list = [
+      {x: hero.x, y: hero.y, radius: 205, color: [.1, .72, 1], power: .65},
+      {x: gate.x, y: gate.y, radius: 260, color: mission.stage ? [.08, .85, .58] : [1, .05, .21], power: pulse * 1.8},
+      {x: med.x, y: med.y, radius: 295, color: [.2, 1, .64], power: mission.stage === 3 ? 1.9 : .65},
+      ...mission.flashes.slice(-4).map(light => ({...light, power: light.ttl / light.life * 1.6})),
+      ...mission.shots.slice(-2).map(shot => ({...shot, radius: 100, power: .78}))
+    ].slice(0, 8);
+    const lights = new Float32Array(32), colors = new Float32Array(24);
+    list.forEach((l, i) => {
+      lights.set([l.x, l.y, l.radius, l.power], i * 4);
+      colors.set(l.color, i * 3);
+    });
+    this.gl.uniform4fv(this.uniform['uLight[0]'], lights);
+    this.gl.uniform3fv(this.uniform['uColor[0]'], colors);
+  }
+
+  draw(m, reticle) {
+    const gl = this.gl, t = m.elapsed, hero = m.hero;
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    this.lights(m);
+    this.bind('arena');
+    this.quad(m.width / 2, m.height / 2, m.width, m.height, white);
+    for (const cell of m.cover) {
+      this.quad(cell.x, cell.y, m.tile - 4, m.tile - 4, [.05, .035, .09, .19], 4);
+      this.quad(cell.x, cell.y + 29, m.tile - 5, 2, [1, .69, .43, .38], 4);
+    }
+    const gateColor = m.stage ? [.18, 1, .66] : [1, .19, .34];
+    for (const gate of m.gates) {
+      this.quad(gate.x, gate.y, m.stage ? 15 : m.tile - 4, m.tile - (m.stage ? 13 : 4), [...gateColor, m.stage ? .29 : .26], 4);
+      this.quad(gate.x, gate.y, 7, m.tile - 6, [...gateColor, .65 + Math.sin(t * 5) * .2], 4);
+    }
+    const medColor = m.stage === 3 ? [.25, 1, .6] : [.67, .91, 1];
+    this.quad(m.medbay.x, m.medbay.y, 95 + Math.sin(t * 3) * 10, 95 + Math.sin(t * 3) * 10, [...medColor, m.stage === 3 ? .8 : .26], 2);
+    this.quad(m.medbay.x, m.medbay.y, 18, 4, [...medColor, .8], 4);
+    this.quad(m.medbay.x, m.medbay.y, 4, 18, [...medColor, .8], 4);
+    for (const cache of m.caches) {
+      if (cache.used) continue;
+      this.quad(cache.x, cache.y, 30, 30, [.25, .95, .72, .55], 2);
+      this.quad(cache.x, cache.y, 13, 4, [.75, 1, .82, 1], 4);
+      this.quad(cache.x, cache.y, 4, 13, [.75, 1, .82, 1], 4);
+    }
+    for (const e of [hero, ...m.active()].sort((a, b) => a.y - b.y)) {
+      const player = e === hero, width = player ? 100 : [0, 78, 83, 110][e.row];
+      const row = player ? 0 : this.atlas.actors.indexOf(e.type);
+      const color = player ? [.41, .94, 1] : e.control ? [.72, .36, 1] : [1, .23, .24];
+      this.quad(e.x, e.y + 3, width * .62, width * .27, [.018, .01, .03, .88], 3);
+      this.quad(e.x, e.y, width * .49, width * .39, [...color, .53], 2);
+      this.sprite('actors', row, e.moving ? Math.floor(e.phase) % 4 : 0, e.x, e.y - width * .22,
+        width, 0, e.hit ? [1.65, .8, .74, 1] : white, Math.cos(e.facing) < 0);
+      if (!player) {
+        const health = e.hp / e.maxHp;
+        this.quad(e.x, e.y - width * .59, 31, 4, [.06, .04, .08, .83], 4);
+        this.quad(e.x - 15 * (1 - health), e.y - width * .59, health * 30, 2, [...color, 1], 4);
+      }
+    }
+    if (hero.shield) {
+      const alpha = Math.min(1, hero.shield * 2);
+      this.quad(hero.x, hero.y, 137, 137, [.12, 1, .61, .13 * alpha], 1);
+      this.quad(hero.x, hero.y, 143, 143, [.48, 1, .79, .68 * alpha], 2);
+      this.quad(hero.x, hero.y, 160, 160, [.18, .91, .62, .24 * alpha], 2);
+    }
+    for (const s of m.shots) {
+      this.quad(s.x, s.y, 55, 46, [...s.color, .8], 3);
+      this.quad(s.x, s.y, 22, 4, [...s.color, 1], 4, s.angle);
+      this.quad(s.x, s.y, 12, 1.6, [1, .91, .9, 1], 4, s.angle);
+    }
+    for (const f of m.fx) {
+      const alpha = f.ttl / f.life, color = abilities[f.index].color;
+      const row = this.atlas.effects.indexOf(['punch', 'rail', 'shield', 'hack'][f.index]);
+      this.sprite('effects', row, Math.min(3, Math.floor((1 - alpha) * 4)), f.x, f.y,
+        f.size, f.index < 2 ? f.angle : 0, [1.24, 1.22, 1.22, Math.min(1, alpha * 2.4)]);
+      if (f.index === 1) {
+        this.line(f.origin, f.end, 13 * alpha, [...color, .55 * alpha]);
+        this.line(f.origin, f.end, 4 * alpha, [.9, 1, 1, .96 * alpha]);
+      } else if (f.index === 3) {
+        this.quad(f.x, f.y, 100 + 210 * (1 - alpha), 100 + 210 * (1 - alpha), [...color, .7 * alpha], 2);
+        if (f.end) this.line(f.origin, f.end, 5, [...color, alpha]);
+      } else if (f.index === 0) {
+        const direction = f.angle, extent = .84;
+        for (let i = 0; i < 8; i++) {
+          const a = direction + (i / 7 * 2 - 1) * extent, radius = 57 + (1 - alpha) * 52;
+          this.quad(f.origin.x + Math.cos(a) * radius, f.origin.y + Math.sin(a) * radius,
+            35, 7, [...color, alpha], 1, a + tau / 4);
+        }
+      }
+    }
+    for (const p of m.particles) this.quad(p.x, p.y, 5, 5, [...p.color, Math.min(1, p.ttl * 3)], 1);
+    if (reticle) {
+      this.quad(reticle.x, reticle.y, 24, 24, [.93, .98, 1, .75], 2);
+      this.quad(reticle.x, reticle.y, 3, 3, [1, 1, 1, .76], 1);
+    }
+    if (m.heat) {
+      const v = this.view;
+      this.quad(v.x + v.width / 2, v.y + v.height / 2, v.width, v.height, [.8, .025, .025, m.heat * .39], 4);
+    }
+  }
+}

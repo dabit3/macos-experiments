@@ -1,0 +1,11 @@
+{
+  "endpoints": {
+    "generate": "google/nano-banana-3",
+    "edit": "google/nano-banana-3/edit",
+    "normal": "google/nano-banana-3/dense-perception"
+  },
+  "resolution": "2K",
+  "seed": 821307,
+  "tile": 64,
+  "audio": { "low": 80, "high": 14000, "seconds": 0.68, "sampleRate": 32000 }
+}

@@ -1,0 +1,16 @@
+{
+  "cell": 128,
+  "columns": 4,
+  "actors": [
+    "exo",
+    "scout",
+    "turret",
+    "warden"
+  ],
+  "effects": [
+    "punch",
+    "rail",
+    "shield",
+    "hack"
+  ]
+}

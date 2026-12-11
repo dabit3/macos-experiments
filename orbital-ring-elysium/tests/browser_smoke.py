@@ -1,0 +1,183 @@
+import argparse
+import json
+import math
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+TRACE = """
+globalThis.breachTrace = () => {
+  const m = mission;
+  const hero = m.hero;
+  const target = m.nearest(hero, (e, d) => !e.control && d < 710 && m.clearLine(hero, e));
+  const closer = m.nearest(hero, e => !e.control);
+  const goal = m.stage === 1 ? {x: 1080, y: 480} : m.stage === 3 ? m.medbay : closer;
+  const next = goal && (m.clearLine(hero, goal) ? goal : m.nextCorner(hero, goal));
+  return {
+    hero, target, next, view: view.view, stage: m.stage, outcome: m.outcome,
+    fx: m.fx.map(f => f.index), hacked: m.enemies.some(e => e.control > 0),
+    audio: audio.context?.state, clips: audio.samples.filter(Boolean).length
+  };
+};
+"""
+
+
+def desktop(browser, url, save, errors):
+    page = browser.new_page(viewport={"width": 1280, "height": 720})
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+    page.route("**/main.js", lambda route: route.fulfill(
+        response=(response := route.fetch()), body=response.text() + TRACE))
+    page.goto(url)
+    launch = page.get_by_role("button", name="BEGIN BREACH")
+    launch.wait_for()
+    save(page, "title")
+    launch.click()
+    state = lambda: page.evaluate("breachTrace()")
+    page.wait_for_function("breachTrace().audio === 'running' && breachTrace().clips === 4")
+    assert page.evaluate("localStorage.getItem('orbital-ring-elysium.best')") is None
+    save(page, "start")
+
+    def aim(unit, view):
+        bounds = page.viewport_size
+        x = (unit["x"] - view["x"]) * bounds["width"] / view["width"]
+        y = (unit["y"] - view["y"]) * bounds["height"] / view["height"]
+        page.mouse.move(max(1, min(bounds["width"] - 1, x)), max(1, min(bounds["height"] - 1, y)))
+
+    def ability(index, key, label):
+        if key:
+            page.keyboard.press(key)
+        else:
+            page.mouse.down()
+        page.wait_for_function(f"breachTrace().fx.includes({index})", timeout=2000)
+        save(page, label)
+        if not key:
+            page.mouse.up()
+
+    ability(2, "q", "shield")
+    page.wait_for_function("breachTrace().target?.type === 'scout'", timeout=8000)
+    s = state()
+    aim(s["target"], s["view"])
+    ability(3, "e", "hack")
+    assert state()["hacked"]
+    ability(0, "Space", "punch")
+    ability(1, None, "rail")
+    refresh = page.evaluate("""new Promise(resolve => {
+      const start = performance.now();
+      let frames = 0;
+      function update(time) {
+        if (time - start >= 1250) resolve(frames * 1000 / (time - start));
+        else { frames++; requestAnimationFrame(update); }
+      }
+      requestAnimationFrame(update);
+    })""")
+
+    held = set()
+    firing = False
+    fought = False
+    ward = False
+    for _ in range(420):
+        s = state()
+        if s["outcome"]:
+            break
+        if s["stage"] >= 2 and not ward:
+            save(page, "ward")
+            ward = True
+        wanted = set()
+        if s["target"] and s["stage"] in (0, 2):
+            aim(s["target"], s["view"])
+            if not firing:
+                page.mouse.down()
+                firing = True
+            if not fought:
+                page.wait_for_function("breachTrace().fx.includes(1)", timeout=1500)
+                save(page, "fight")
+                fought = True
+            if not s["hero"]["cooldown"][2]:
+                page.keyboard.press("q")
+            d = math.hypot(s["target"]["x"] - s["hero"]["x"], s["target"]["y"] - s["hero"]["y"])
+            if d < 91 and not s["hero"]["cooldown"][0]:
+                page.keyboard.press("Space")
+        else:
+            if firing:
+                page.mouse.up()
+                firing = False
+            if s["next"]:
+                dx = s["next"]["x"] - s["hero"]["x"]
+                dy = s["next"]["y"] - s["hero"]["y"]
+                if abs(dx) > 8:
+                    wanted.add("d" if dx > 0 else "a")
+                if abs(dy) > 8:
+                    wanted.add("s" if dy > 0 else "w")
+        for key in held - wanted:
+            page.keyboard.up(key)
+        for key in wanted - held:
+            page.keyboard.down(key)
+        held = wanted
+        page.wait_for_timeout(80)
+    for key in held:
+        page.keyboard.up(key)
+    if firing:
+        page.mouse.up()
+    assert state()["outcome"] == "won", json.dumps(state(), default=str)
+    assert page.locator("#result-title").inner_text() == "MED-BAY SECURED."
+    best = page.evaluate("Number(localStorage.getItem('orbital-ring-elysium.best'))")
+    assert best > 0
+    save(page, "win")
+    page.get_by_role("button", name="REDEPLOY").click()
+    assert state()["hero"]["hp"] == 100
+    page.wait_for_function("breachTrace().outcome === 'lost'", timeout=45000)
+    assert page.locator("#result-title").inner_text() == "SIGNAL LOST."
+    assert page.evaluate("Number(localStorage.getItem('orbital-ring-elysium.best'))") == best
+    save(page, "loss")
+    print(f"Desktop: keyboard, mouse, four abilities, audio, win and loss; {refresh:.1f} observed RAF FPS; best {best}")
+    page.close()
+
+
+def touch(browser, url, save, errors):
+    page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+    page.route("**/main.js", lambda route: route.fulfill(
+        response=(response := route.fetch()), body=response.text() + TRACE))
+    page.goto(url)
+    page.get_by_role("button", name="BEGIN BREACH").tap()
+    pos = page.evaluate("breachTrace().hero.x")
+    pad = page.locator("#pad").bounding_box()
+    session = page.context.new_cdp_session(page)
+    point = {"x": pad["x"] + pad["width"] - 12, "y": pad["y"] + pad["height"] / 2}
+    session.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+    page.wait_for_function(f"breachTrace().hero.x > {pos + 20}")
+    session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    page.get_by_role("button", name="Shield Dome").tap()
+    page.wait_for_function("breachTrace().hero.shield > 0")
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    save(page, "portrait")
+    print("Portrait: 390×844 touch movement and ability button, no horizontal overflow")
+    page.close()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--url", default="http://localhost:8088/game/")
+    parser.add_argument("--cdp")
+    parser.add_argument("--screenshots", type=Path)
+    args = parser.parse_args()
+    if args.screenshots:
+        args.screenshots.mkdir(parents=True, exist_ok=True)
+
+    def save(page, name):
+        if args.screenshots:
+            page.screenshot(path=args.screenshots / f"{name}.png", timeout=6000)
+
+    errors = []
+    with sync_playwright() as p:
+        browser = p.chromium.connect_over_cdp(args.cdp) if args.cdp else p.chromium.launch()
+        desktop(browser, args.url, save, errors)
+        touch(browser, args.url, save, errors)
+    assert not errors, errors
+    print("No browser console errors or uncaught exceptions")
+
+
+if __name__ == "__main__":
+    main()
