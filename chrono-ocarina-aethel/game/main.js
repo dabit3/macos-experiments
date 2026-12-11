@@ -3,6 +3,7 @@ import {makePainter,drawMinimap} from './paint.js';
 
 const byId=id=>document.getElementById(id);
 const [world,ink,cover,hud,play,notes,joystick]=['world','ink','cover','hud','play','notes','joystick'].map(byId);
+const nativeKeys=new Set(['mute','read','pause-button']);
 const code={
   KeyW:'up',ArrowUp:'up',KeyS:'down',ArrowDown:'down',KeyA:'left',ArrowLeft:'left',
   KeyD:'right',ArrowRight:'right',KeyJ:'sword',Space:'sword',KeyK:'shield',KeyL:'bow',
@@ -88,7 +89,7 @@ function trigger(action) {
 window.addEventListener('keydown',e=>{
   const action=code[e.code];
   if(!action || e.altKey||e.metaKey||e.ctrlKey) return;
-  if(e.target===byId('mute') && (e.code==='Enter'||e.code==='Space')) return;
+  if(nativeKeys.has(e.target.id) && (e.code==='Enter'||e.code==='Space')) return;
   if(view==='paused' && (e.code==='Enter'||e.code==='Space')) return;
   e.preventDefault();
   const fresh=!e.repeat&&!keys.has(e.code);
