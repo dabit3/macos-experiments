@@ -170,7 +170,7 @@
       this.heat = clamp(this.heat + dt * (this.jam > 0 ? -.7 : 1.8 + (drift ? .7 : 0)), 4, 100);
 
       const gate = gatePositions[this.gate];
-      if (p.speed > 20 && Math.cos(p.angle - gate.angle) > .25 && crossesGate(gate, oldX, oldY, p)) {
+      if (p.speed > 0 && Math.cos(p.angle - gate.angle) > .25 && crossesGate(gate, oldX, oldY, p)) {
         this.gateFlash = 1.6;
         this.events.push({ kind: "gate" });
         this.remaining = Math.min(72, this.remaining + 3.5);

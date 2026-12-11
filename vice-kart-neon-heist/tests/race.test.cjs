@@ -33,6 +33,23 @@ test("ordered, forward checkpoint crossings produce two laps and a win", () => {
   assert.equal(race.mode, "win");
 });
 
+test("a slow forward crossing counts, but crossing the same gate backward does not", () => {
+  const race = new Race();
+  race.reset();
+  const gate = gatePositions[1];
+  const cross = direction => {
+    const angle = gate.angle + (direction < 0 ? Math.PI : 0);
+    const x = gate.x - .04 * Math.cos(angle);
+    const y = gate.y - .04 * Math.sin(angle);
+    Object.assign(race.player, { x, y, speed: 8, angle, move: angle });
+    race.update(dt, idle);
+  };
+  cross(-1);
+  assert.equal(race.gate, 1);
+  cross(1);
+  assert.equal(race.gate, 2);
+});
+
 test("charges trigger an actual boost, stun, oil trap and heat drop", () => {
   const race = new Race();
   race.reset();
