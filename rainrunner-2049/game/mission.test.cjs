@@ -88,6 +88,22 @@ test("blaster and EMP can clear the ambush; winning requires reaching extraction
   assert.equal(m.phase, "won");
 });
 
+test("a blaster hit does not shorten an active EMP stun", () => {
+  const m = new Mission(sector);
+  Object.assign(m.player, { x: 21, y: 23 });
+  m.ambush();
+  const warden = m.enemies.find(e => e.type === "warden");
+  Object.assign(warden, { x: 24, y: 23 });
+  m.enemies = [warden];
+  m.activate("dash");
+  const stun = warden.stun, health = warden.health;
+  assert(stun > 1);
+  m.activate("blaster", warden);
+  assert(!m.boltStep(m.bolts[0], 1 / 60));
+  assert.equal(warden.health, health - 1);
+  assert.equal(warden.stun, stun);
+});
+
 test("patches are limited, and hostile damage can end the mission", () => {
   const m = new Mission(sector);
   m.hurt(40);

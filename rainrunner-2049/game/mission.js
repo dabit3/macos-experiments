@@ -246,7 +246,7 @@
         const hit = this.enemies.find(e => !e.gone && distance(e, bolt) < (e.type === "warden" ? 2.9 : 2.35));
         if (hit) {
           hit.health -= bolt.damage;
-          hit.stun = .17;
+          hit.stun = Math.max(hit.stun, .17);
           this.effect("impact", hit, .24, hit.spec.color);
           if (hit.health <= 0) this.kill(hit);
           return false;
