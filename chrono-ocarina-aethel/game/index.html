@@ -11,25 +11,47 @@
     <div class="vitals">
       <div id="hearts" aria-label="Health"></div>
       <div class="inventory"><i class="relic rupee"></i><span id="rupees">00</span><i class="relic key"></i><span id="keys">0</span></div>
-      <div id="phase" data-era="day"></div>
+      <div id="phase" data-era="day" role="img" aria-label="Daylight"><i class="relic sun"></i><i class="relic moon"></i></div>
     </div>
     <figure class="cartography"><canvas id="minimap" width="144" height="90" aria-label="Temple map"></canvas><figcaption id="area"></figcaption></figure>
-    <div class="dialog"><strong id="objective"></strong><span id="hint"></span><span id="notice" aria-live="polite"></span><i aria-hidden="true">▾</i></div>
+    <div class="dialog" id="dialog" hidden><strong id="voice"></strong><span id="notice" aria-live="polite"></span><i aria-hidden="true">▾</i></div>
+    <button id="read" aria-label="Read inscription" hidden>◆ Read</button>
     <div id="boss" hidden><div>THE STONE WARDEN</div><progress max="8" value="8"></progress></div>
     <div class="loadout" aria-label="Abilities">
-      <button data-action="sword" aria-label="Sword" title="Sword"><i class="relic sword"></i><kbd>J</kbd></button>
-      <button data-action="shield" aria-label="Shield" title="Shield"><i class="relic shield"></i><kbd>K</kbd></button>
-      <button data-action="bow" aria-label="Bow" title="Bow"><i class="relic bow"></i><kbd>L</kbd></button>
-      <button data-action="hook" aria-label="Hookshot" title="Hookshot"><i class="relic hook"></i><kbd>I</kbd></button>
-      <button data-action="ocarina" aria-label="Ocarina" title="Ocarina"><i class="relic ocarina"></i><kbd>O</kbd></button>
+      <button data-action="sword" aria-label="Sword"><i class="relic sword"></i></button>
+      <button data-action="shield" aria-label="Shield"><i class="relic shield"></i></button>
+      <button data-action="bow" aria-label="Bow"><i class="relic bow"></i></button>
+      <button data-action="hook" aria-label="Hookshot"><i class="relic hook"></i></button>
+      <button data-action="ocarina" aria-label="Ocarina"><i class="relic ocarina"></i></button>
     </div>
     <div id="notes" hidden><small>MELODY OF TWILIGHT</small><div id="sequence"></div>
-      <button data-action="note0">◇ <kbd>1</kbd></button>
-      <button data-action="note1">○ <kbd>2</kbd></button>
-      <button data-action="note2">△ <kbd>3</kbd></button>
+      <button data-action="note0">◇</button>
+      <button data-action="note1">○</button>
+      <button data-action="note2">△</button>
     </div>
     <div id="joystick" aria-label="Movement joystick"><div></div></div>
     <button id="mute" aria-label="Toggle sound" title="Toggle sound">♪</button>
+    <button id="pause-button" aria-label="Pause">Ⅱ</button>
+  </section>
+  <section id="pause" hidden role="dialog" aria-modal="true" aria-labelledby="paused">
+    <div class="pause-frame">
+      <p>CHRONICLE OF AETHEL</p><h2 id="paused">Paused</h2>
+      <table aria-label="Controls">
+        <thead><tr><th>Action</th><th>Keyboard</th><th>Gamepad</th></tr></thead>
+        <tbody>
+          <tr><th>Move</th><td>WASD / Arrows</td><td>Stick / D-pad</td></tr>
+          <tr><th>Sword</th><td>J / Space</td><td>A</td></tr>
+          <tr><th>Shield</th><td>K (hold)</td><td>B / LB</td></tr>
+          <tr><th>Bow</th><td>L</td><td>X</td></tr>
+          <tr><th>Hookshot</th><td>I</td><td>Y</td></tr>
+          <tr><th>Ocarina</th><td>O</td><td>RB</td></tr>
+          <tr><th>Notes</th><td>1 / 2 / 3</td><td>A / X / Y</td></tr>
+          <tr><th>Read</th><td>E</td><td>Back</td></tr>
+          <tr><th>Pause</th><td>Esc</td><td>Start</td></tr>
+        </tbody>
+      </table>
+      <button id="resume" aria-label="Resume">◆ Resume ◆</button>
+    </div>
   </section>
   <section id="cover">
     <h1 class="sr-only">Chrono Ocarina: Ruins of Aethel</h1>

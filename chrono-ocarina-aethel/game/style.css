@@ -31,7 +31,7 @@ letter-spacing:.09em;text-transform:uppercase;text-shadow:var(--shadow);animatio
 #cover.ending #subtitle{margin-bottom:16px}
 #cover.ending #story{font-size:19px;margin:12px auto;max-width:370px}
 
-.vitals,.cartography,.dialog,.loadout,#boss,#notes,#mute,#joystick{position:absolute}
+.vitals,.cartography,.dialog,.loadout,#boss,#notes,#mute,#joystick,#read,#pause-button{position:absolute}
 .vitals{top:19px;left:20px;display:grid;gap:5px;text-shadow:var(--shadow)}
 #hearts{display:flex;gap:1px}
 .relic{display:block;width:32px;height:32px;image-rendering:pixelated;background-image:var(--icons);background-size:400% 300%;background-repeat:no-repeat}
@@ -39,22 +39,29 @@ letter-spacing:.09em;text-transform:uppercase;text-shadow:var(--shadow);animatio
 .relic.sword{background-position:0 50%}.relic.shield{background-position:33.333% 50%}.relic.bow{background-position:66.666% 50%}.relic.hook{background-position:100% 50%}
 .relic.ocarina{background-position:0 100%}.inventory{display:flex;align-items:center;gap:4px;font-size:21px;color:#ece8c5}
 .inventory .relic{width:24px;height:24px}.inventory span{margin-right:8px}
-#phase{margin-left:2px;font-size:14px;letter-spacing:.12em;color:#ffe2a1;text-transform:uppercase}
-#phase[data-era=twilight]{color:#a6e9e9}
+#phase{width:53px;height:53px;position:relative;display:grid;place-items:center;
+background:var(--icons) 33.333% 100%/400% 300%;image-rendering:pixelated;filter:drop-shadow(0 2px 2px #000)}
+#phase .relic{grid-area:1/1;width:34px;height:34px}
+.relic.sun{background-position:66.666% 100%}.relic.moon{background-position:100% 100%}
+#phase[data-era=day] .moon,#phase[data-era=twilight] .sun{opacity:0}
 .cartography{top:18px;right:19px;margin:0;text-align:center;text-shadow:var(--shadow)}
-#minimap{width:152px;height:94px;border:12px solid transparent;border-image:var(--frame) 13 fill stretch;background:#101b24;image-rendering:pixelated;margin-left:auto}
+#minimap{width:184px;height:116px;border:12px solid transparent;border-image:var(--frame) 13 stretch;
+background:#573d28 url('../assets/processed/pixel_map.png') center/100% 100% padding-box;border-image-outset:0;
+image-rendering:pixelated;margin-left:auto}
 .cartography figcaption{color:#e1cc9f;font-size:14px;margin-top:4px}
 .dialog,#notes,#boss{border:15px solid transparent;border-image:var(--frame) 13 fill stretch;image-rendering:pixelated;text-shadow:0 1px #000}
 .dialog{bottom:24px;left:50%;transform:translateX(-50%);width:min(49vw,535px);padding:3px 21px 5px 15px;line-height:1.16;min-height:66px}
 .dialog strong,.dialog span{display:block}.dialog strong{color:#f5d794;font-size:19px;margin-bottom:5px}
 .dialog span{color:#e6e0be;font-size:17px}.dialog i{position:absolute;right:3px;bottom:1px;color:#e5bb72;font-style:normal}
-.dialog #notice{color:#b2f1de}.dialog #notice:empty{display:none}.dialog:has(#notice:not(:empty)) #hint{display:none}
-.loadout{right:20px;bottom:17px;display:grid;grid-template-columns:repeat(4,48px);grid-template-rows:repeat(3,36px);align-items:center;justify-items:center;gap:0}
-.loadout button{position:relative;height:43px;width:43px;border:0;background:var(--icons) 33.333% 100%/400% 300%;image-rendering:pixelated;filter:drop-shadow(0 2px 1px #000);padding:7px}
-.loadout button .relic{width:29px;height:29px}.loadout button kbd{position:absolute;bottom:-3px;right:1px;font:600 14px Aethel,monospace;text-shadow:var(--shadow);color:#fff1c1}
+.dialog #notice{color:#f4e8c8}
+#read,#resume{border:11px solid transparent;border-image:var(--frame) 13 fill stretch;color:#ffdd94;background:none;text-shadow:var(--shadow);padding:1px 8px}
+#read{left:50%;bottom:84px;transform:translateX(-50%);font-size:18px}
+.loadout{right:24px;bottom:19px;display:grid;grid-template-columns:repeat(4,62px);grid-template-rows:repeat(3,55px);align-items:center;justify-items:center}
+.loadout button{height:58px;width:58px;border:0;background:var(--icons) 33.333% 100%/400% 300%;image-rendering:pixelated;filter:drop-shadow(0 2px 2px #000);display:grid;place-items:center;padding:0}
+.loadout button .relic{width:45px;height:45px}
 .loadout button:active,.loadout button.active,.loadout button:hover{filter:brightness(1.43) drop-shadow(0 0 3px #cfaa5790)}
-.loadout button[data-action=sword]{grid-column:1;grid-row:2;width:52px;height:52px;padding:9px}
-.loadout button[data-action=sword] .relic{width:34px;height:34px}
+.loadout button[data-action=sword]{grid-column:1;grid-row:2;width:72px;height:72px}
+.loadout button[data-action=sword] .relic{width:53px;height:53px}
 .loadout button[data-action=bow]{grid-column:3;grid-row:1}
 .loadout button[data-action=shield]{grid-column:2;grid-row:2}
 .loadout button[data-action=hook]{grid-column:4;grid-row:2}
@@ -62,11 +69,21 @@ letter-spacing:.09em;text-transform:uppercase;text-shadow:var(--shadow);animatio
 #boss{top:20px;left:50%;transform:translateX(-50%);width:min(300px,48vw);text-align:center;color:#f4d996;font-size:14px;padding:1px 7px 5px;letter-spacing:.07em}
 progress{margin-top:4px;width:100%;height:8px;display:block;appearance:none}
 progress::-webkit-progress-bar{background:#2a2528}progress::-webkit-progress-value{background:#d87666}
+#boss[data-phase="2"] progress::-webkit-progress-value{background:#f6a958}
+#boss[data-phase="3"] progress::-webkit-progress-value{background:#af9bfe}
 #notes{left:50%;bottom:140px;transform:translateX(-50%);text-align:center;padding:4px 8px;white-space:nowrap}
 #notes small{color:var(--mint);font-size:13px}#sequence{color:var(--gold);letter-spacing:6px;margin:7px}
 #notes button{background:#233334;border:1px solid #a38550;padding:3px 8px;color:var(--cream);font-size:17px}
-#notes kbd{font:inherit;font-size:12px;color:#e4bd75}
-#mute{left:21px;bottom:20px;width:34px;height:34px;border:0;background:var(--icons) 33.333% 100%/400% 300%;color:#f6d997;font-size:20px;text-shadow:var(--shadow)}
+#mute,#pause-button{bottom:20px;width:38px;height:38px;border:0;background:var(--icons) 33.333% 100%/400% 300%;color:#f6d997;font-size:20px;text-shadow:var(--shadow)}
+#mute{left:21px}#pause-button{left:65px}
+#pause{position:absolute;inset:0;display:grid;place-items:center;background:#060e18b8}
+.pause-frame{width:min(94vw,520px);max-height:95%;overflow:auto;border:19px solid transparent;border-image:var(--frame) 13 fill stretch;
+padding:6px clamp(4px,3vw,28px) 14px;text-align:center;text-shadow:var(--shadow)}
+.pause-frame p{margin:6px 0;color:var(--mint);letter-spacing:.2em}
+.pause-frame h2{font-size:clamp(32px,7vw,70px);line-height:.9;color:#ffda88;margin:0 0 18px}
+.pause-frame table{width:100%;border-collapse:collapse;font-size:clamp(13px,3vw,17px);margin-bottom:14px}
+.pause-frame td,.pause-frame th{padding:4px;text-align:left;border-bottom:1px solid #96a99d30}
+.pause-frame thead{color:var(--gold)}.pause-frame tbody th{font-weight:400;color:var(--mint)}
 #joystick{display:none;bottom:53px;left:16px;width:92px;height:92px;border-radius:50%;pointer-events:auto;
 background:radial-gradient(circle,#0a1119a8 0 53%,#263c38b0 55% 59%,#a48550b5 61% 65%,#101b24bb 67% 71%,#a4855070 73% 74%,transparent 76%)}
 #joystick div{position:absolute;inset:25px;background:var(--icons) 33.333% 100%/400% 300%;pointer-events:none;image-rendering:pixelated}
@@ -77,10 +94,12 @@ background:radial-gradient(circle,#0a1119a8 0 53%,#263c38b0 55% 59%,#a48550b5 61
  .inventory{font-size:18px}.inventory .relic{width:21px;height:21px}
  .cartography{right:9px;top:11px}.cartography figcaption{font-size:11px}
  #minimap{width:113px;height:72px;border-width:9px}
- .dialog{width:calc(100% - 20px);bottom:156px;min-height:65px;padding:1px 16px 2px 10px}
+ .dialog{width:calc(100% - 20px);bottom:178px;min-height:65px;padding:1px 16px 2px 10px}
  .dialog strong{font-size:17px}.dialog span{font-size:15px}
- .loadout{right:12px;bottom:22px;grid-template-columns:repeat(4,44px);grid-template-rows:repeat(3,35px)}
- .loadout button kbd{display:none}#mute{left:15px;bottom:16px}
+ .loadout{right:12px;bottom:22px;grid-template-columns:repeat(4,53px);grid-template-rows:repeat(3,45px)}
+ .loadout button{width:49px;height:49px}.loadout button .relic{width:38px;height:38px}
+ .loadout button[data-action=sword]{width:60px;height:60px}.loadout button[data-action=sword] .relic{width:46px;height:46px}
+ #read{bottom:174px}#mute{left:15px;bottom:12px}#pause-button{left:61px;bottom:12px}
  #boss{top:119px;width:65vw}#notes{bottom:255px}#notes button{padding:5px 11px}
 }
 @media(pointer:coarse),(max-width:650px){#joystick{display:block}}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {act,makeRun,SONG,step} from './temple.js';
+import {act,makeRun,SONG,step,TABLETS,wardenPhase} from './temple.js';
 
 const neutral={x:0,y:0,guard:false};
 function advance(s, seconds, input=neutral) {
@@ -30,6 +30,7 @@ test('sentry gate, bow switch, ordered song, grapple, and exposed Warden',()=>{
   const [sentry,,boss]=s.enemies;
   advance(s,1.4,{x:1,y:0,guard:false});
   assert.ok(p.x<450,'closed gate stops movement');
+  p.impulse=null;
   p.x=sentry.x-54;p.y=sentry.y;p.face={x:1,y:0};
   for(let i=0;i<3;i++) {
     act(s,'sword');advance(s,.36,{...neutral,guard:true});
@@ -45,16 +46,51 @@ test('sentry gate, bow switch, ordered song, grapple, and exposed Warden',()=>{
   act(s,'note2');assert.equal(s.note,0);
   for(const n of SONG) act(s,'note'+n);
   assert.equal(s.phase,'twilight');
+  assert.ok(s.effects.some(e=>e.type==='era'));
   advance(s,.22);act(s,'hook');
   assert.ok(s.rope);
   advance(s,.6,{...neutral,guard:true});
   assert.ok(p.x>=s.markers.a[0].x);
   p.x=boss.x-106;p.y=boss.y;p.face={x:1,y:0};
   act(s,'sword');assert.equal(boss.hp,8);
+  const phases=new Set(), targeted=new Set();
   for(let i=0;i<850 && s.mode==='play';i++) {
     step(s,.02,{...neutral,guard:true});
+    phases.add(wardenPhase(boss));
+    if(boss.target) targeted.add(wardenPhase(boss));
     if(boss.mode==='recover') act(s,'sword');
   }
+  assert.deepEqual([...phases],[1,2,3]);
+  assert.deepEqual([...targeted],[3]);
   assert.equal(s.mode,'win');
   assert.ok(s.score>0);
+});
+
+test('inscriptions open only when read nearby',()=>{
+  const s=makeRun(), tablet=TABLETS[0];
+  assert.equal(s.notice,'');
+  Object.assign(s.hero,{x:400,y:300});
+  act(s,'read');
+  assert.equal(s.notice,'');
+  Object.assign(s.hero,{x:tablet.x,y:tablet.y});
+  act(s,'read');
+  assert.equal(s.voice,tablet.voice);
+  assert.equal(s.notice,tablet.line);
+  act(s,'read');
+  assert.equal(s.noticeTime,0);
+});
+
+test('a successful sword hit freezes movement before applying knockback',()=>{
+  const s=makeRun(), e=s.enemies[0];
+  s.hero.x=e.x-50;
+  const x=e.x;
+  act(s,'sword');
+  assert.equal(e.hp,e.max-1);
+  assert.ok(s.shake>0);
+  step(s,.02,neutral);
+  assert.equal(e.x,x);
+  assert.ok(s.freeze>0);
+  step(s,.04,neutral);
+  step(s,.04,neutral);
+  assert.ok(e.x>x);
 });

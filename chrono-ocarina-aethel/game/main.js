@@ -1,4 +1,4 @@
-import {makeRun,act,step,objective,SONG,GLYPHS} from './temple.js';
+import {makeRun,act,step,areaName,nearbyTablet,wardenPhase,SONG,GLYPHS} from './temple.js';
 import {makePainter,drawMinimap} from './paint.js';
 
 const byId=id=>document.getElementById(id);
@@ -6,11 +6,11 @@ const [world,ink,cover,hud,play,notes,joystick]=['world','ink','cover','hud','pl
 const code={
   KeyW:'up',ArrowUp:'up',KeyS:'down',ArrowDown:'down',KeyA:'left',ArrowLeft:'left',
   KeyD:'right',ArrowRight:'right',KeyJ:'sword',Space:'sword',KeyK:'shield',KeyL:'bow',
-  KeyI:'hook',KeyO:'ocarina',Digit1:'note0',Digit2:'note1',Digit3:'note2',Enter:'start'
+  KeyI:'hook',KeyO:'ocarina',KeyE:'read',Escape:'pause',Digit1:'note0',Digit2:'note1',Digit3:'note2',Enter:'start'
 };
 const keys=new Set(), shieldPointers=new Set();
 const saveKey='aethel.best.v1';
-let best=0, painter, state, view='title', previous=0, lastPad=[], serial='', endingAt=0;
+let best=0, painter, state, view='title', previous=0, lastPad=[], serial='', endingAt=0, finish=0;
 let jsPointer=null, direction={x:0,y:0}, muted=false, ac, soundFiles;
 const samples={};
 best=readBest();
@@ -46,7 +46,7 @@ function sound(name,pitch) {
 
 function start() {
   if(!painter || performance.now()<endingAt+400 && endingAt) return;
-  audio(); state=makeRun(); view='playing'; serial=''; painter.reset();
+  audio(); state=makeRun(); view='playing'; serial=''; finish=0; painter.reset();
   cover.hidden=true; hud.hidden=false; play.blur();
 }
 
@@ -70,7 +70,17 @@ function end() {
 }
 
 function showBest() { byId('best').textContent=best?'BEST SCORE · '+best.toLocaleString():''; }
+function pauseGame() {
+  if(view==='playing' && state.mode==='play') {
+    view='paused';keys.clear();shieldPointers.clear();resetJoystick();
+    byId('pause').hidden=false;hud.inert=true;byId('resume').focus();
+  } else if(view==='paused') {
+    view='playing';byId('pause').hidden=true;hud.inert=false;byId('resume').blur();
+  }
+}
 function trigger(action) {
+  if(action==='pause') { pauseGame();return; }
+  if(view==='paused') return;
   if(view!=='playing') { start();return; }
   if(action!=='start') act(state,action);
 }
@@ -79,8 +89,9 @@ window.addEventListener('keydown',e=>{
   const action=code[e.code];
   if(!action || e.altKey||e.metaKey||e.ctrlKey) return;
   if(e.target===byId('mute') && (e.code==='Enter'||e.code==='Space')) return;
+  if(view==='paused' && (e.code==='Enter'||e.code==='Space')) return;
   e.preventDefault();
-  const fresh=!keys.has(e.code);
+  const fresh=!e.repeat&&!keys.has(e.code);
   keys.add(e.code);
   if(fresh) { audio(); trigger(action); }
 });
@@ -88,6 +99,9 @@ window.addEventListener('keyup',e=>{keys.delete(e.code);});
 window.addEventListener('blur',()=>{keys.clear();shieldPointers.clear();resetJoystick();});
 play.disabled=true;
 play.addEventListener('click',start);
+byId('pause-button').addEventListener('click',pauseGame);
+byId('resume').addEventListener('click',pauseGame);
+byId('read').addEventListener('click',()=>trigger('read'));
 byId('mute').addEventListener('click',e=>{
   audio(); muted=!muted; e.currentTarget.textContent=muted?'×':'♪';
   e.currentTarget.setAttribute('aria-pressed',String(muted)); e.currentTarget.blur();
@@ -131,31 +145,36 @@ function controller() {
   const newPress=i=>pressed(i)&&!prev[i];
   const axis=i=>Math.abs(p.axes[i]||0)>.24?p.axes[i]:0;
   const x=axis(0)+Number(pressed(15))-Number(pressed(14)), y=axis(1)+Number(pressed(13))-Number(pressed(12));
-  if(view!=='playing' && (lastPad.some((b,i)=>b&&!prev[i])||view==='title'&&(x||y))) start();
+  if((view==='playing'||view==='paused') && newPress(9)) pauseGame();
+  else if((view==='title'||view==='ending') && (lastPad.some((b,i)=>b&&!prev[i])||view==='title'&&(x||y))) start();
   else if(view==='playing') {
     const actions=state.tune?{0:'note0',2:'note1',3:'note2',5:'ocarina'}:
       {0:'sword',2:'bow',3:'hook',5:'ocarina'};
-    for(const [button,action] of Object.entries(actions)) if(newPress(Number(button))) trigger(action);
+    for(const [button,action] of Object.entries({...actions,8:'read'})) if(newPress(Number(button))) trigger(action);
   }
   return {x,y,guard:pressed(1)||pressed(4)};
 }
 
 function updateHud() {
-  const values=[state.hero.hp,state.phase,state.cleared,state.shrine,state.hero.x>990,state.tune,state.note,state.kills,
-    state.enemies[2].hp,state.hero.guard,state.noticeTime>0?state.notice:''];
+  const area=areaName(state.hero.x), tablet=nearbyTablet(state), warden=state.enemies[2];
+  const values=[state.hero.hp,state.phase,state.cleared,area,state.tune,state.note,state.kills,
+    warden.hp,state.hero.guard,tablet?.voice,state.noticeTime>0?state.notice:''];
   const key=values.join('|');
   if(key===serial) return;serial=key;
-  const [area,goal,hint]=objective(state);
-  byId('area').textContent=area;byId('objective').textContent=goal;byId('hint').textContent=hint;
+  byId('area').textContent=area;
   byId('hearts').innerHTML=Array.from({length:5},(_,i)=>`<i class="relic ${i<state.hero.hp?'life':'empty'}"></i>`).join('');
   byId('hearts').setAttribute('aria-label',`Health: ${state.hero.hp} of 5`);
-  byId('phase').textContent=state.phase==='day'?'Daylight':'Twilight';
+  byId('phase').setAttribute('aria-label',state.phase==='day'?'Daylight':'Twilight');
   byId('phase').dataset.era=state.phase;
   byId('rupees').textContent=String(state.kills*5).padStart(2,'0');
   byId('keys').textContent=state.cleared?'1':'0';
-  byId('boss').hidden=state.hero.x<=990;
-  byId('boss').querySelector('progress').value=state.enemies[2].hp;
+  byId('boss').hidden=state.hero.x<990;
+  byId('boss').dataset.phase=wardenPhase(warden);
+  byId('boss').querySelector('progress').value=warden.hp;
+  byId('dialog').hidden=state.noticeTime<=0;
+  byId('voice').textContent=state.voice;
   byId('notice').textContent=state.noticeTime>0?state.notice:'';
+  byId('read').hidden=!tablet||state.tune||state.noticeTime>0;
   notes.hidden=!state.tune;
   byId('sequence').textContent=SONG.map((n,i)=>i<state.note?'✓':GLYPHS[n]).join(' ');
   document.querySelector('[data-action="shield"]').classList.toggle('active',state.hero.guard);
@@ -173,12 +192,19 @@ function frame(now) {
     guard:pad.guard||down('shield')||shieldPointers.size>0
   };
   while(dt>0) {
-    step(state,Math.min(dt,.04),input);
+    if(state.mode==='play') step(state,Math.min(dt,.04),input);
+    else {
+      const tick=Math.min(dt,.04);
+      finish+=tick;
+      state.elapsed+=tick;
+      state.shake=Math.max(0,state.shake-tick);
+      if(state.mode==='win') state.enemies[2].death+=tick;
+    }
     dt-=.04;
   }
   for(const [name,pitch] of state.sounds.splice(0)) sound(name,pitch);
   painter.draw(state);updateHud();drawMinimap(byId('minimap'),state);
-  if(state.mode!=='play') end();
+  if(finish>.7) end();
 }
 
 showBest();

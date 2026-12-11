@@ -55,15 +55,27 @@ def run(browser, url, evidence):
         pause(ms)
         page.keyboard.up(key)
 
-    def goal(text):
-        expect(page.locator("#objective")).to_have_text(text, timeout=3000)
-
     page.keyboard.press("Enter")
     pause(80)
     expect(page.locator("#world")).to_have_attribute("data-renderer", "webgl2")
-    goal("Defeat the moss sentry")
+    expect(page.locator("#area")).to_have_text("Mosslight Courtyard")
+    expect(page.locator("#dialog")).to_be_hidden()
+    assert page.locator("#hud kbd").count() == 0
     pause(230)
     page.screenshot(path=evidence / "courtyard-1280x720.png")
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog",name="Paused")).to_be_visible()
+    expect(page.get_by_role("table",name="Controls")).to_be_visible()
+    page.screenshot(path=evidence / "pause-1280x720.png")
+    page.keyboard.press("Escape")
+    expect(page.locator("#pause")).to_be_hidden()
+    page.keyboard.press("e")
+    pause(40)
+    expect(page.locator("#voice")).to_have_text("Courtyard stele")
+    page.screenshot(path=evidence / "inscription-1280x720.png")
+    page.keyboard.press("e")
+    pause(40)
+    expect(page.locator("#dialog")).to_be_hidden()
     page.locator("#mute").focus()
     page.keyboard.press("Space")
     expect(page.locator("#mute")).to_have_text("×")
@@ -79,21 +91,23 @@ def run(browser, url, evidence):
     key("d", 670)
     page.keyboard.down("k")
     pause(1250)
-    expect(page.locator("#notice")).to_have_text("Blocked!", timeout=6500)
+    expect(shield_button).to_have_class("active")
     expect(page.locator("#hearts")).to_have_attribute("aria-label", "Health: 5 of 5")
     page.screenshot(path=evidence / "shield-1280x720.png")
     for _ in range(6):
-        if page.locator("#objective").inner_text() != "Defeat the moss sentry":
+        if page.locator("#keys").inner_text() == "1":
             break
         page.keyboard.press("j")
         pause(380)
-    goal("Shoot the crimson seal")
+    expect(page.locator("#keys")).to_have_text("1")
     page.keyboard.up("k")
     key("d", 2020)
     key("w", 145)
     page.keyboard.press("l")
-    pause(620)
-    goal("Play the shrine melody")
+    expect(page.locator("#area")).to_have_text("Twilight Gallery")
+    pause(165)
+    page.screenshot(path=evidence / "bow-seal-1280x720.png")
+    pause(455)
     pause(270)
     page.keyboard.press("o")
     pause(40)
@@ -101,17 +115,18 @@ def run(browser, url, evidence):
     page.screenshot(path=evidence / "shrine-1280x720.png")
     page.keyboard.press("3")
     pause(40)
-    expect(page.locator("#notice")).to_contain_text("melody slipped")
+    expect(page.locator("#notice")).to_contain_text("song falters")
     for glyph in "1321":
         page.keyboard.press(glyph)
-    pause(40)
-    goal("Grapple across the chasm")
-    expect(page.locator("#phase")).to_contain_text("Twilight")
+    pause(230)
+    expect(page.locator("#phase")).to_have_attribute("data-era", "twilight")
     page.screenshot(path=evidence / "twilight-1280x720.png")
     pause(250)
     page.keyboard.press("i")
-    pause(500)
-    goal("Defeat the Stone Warden")
+    pause(95)
+    page.screenshot(path=evidence / "hookshot-1280x720.png")
+    pause(405)
+    expect(page.locator("#area")).to_have_text("Inner Sanctum")
     expect(page.locator("#boss")).to_be_visible()
     key("d", 100)
     page.keyboard.down("k")
@@ -119,11 +134,17 @@ def run(browser, url, evidence):
     page.screenshot(path=evidence / "warden-1280x720.png")
     # Simulate a higher record saved elsewhere after this tab started the run.
     page.evaluate("localStorage.setItem('aethel.best.v1', '9000')")
-    for _ in range(47):
+    phases = set()
+    for _ in range(55):
         if page.locator("#cover").is_visible():
             break
         page.keyboard.press("j")
-        pause(380)
+        pause(425)
+        phase = page.locator("#boss").get_attribute("data-phase")
+        if phase not in phases:
+            page.screenshot(path=evidence / f"warden-phase-{phase}-1280x720.png")
+            phases.add(phase)
+    assert phases == {"1", "2", "3"}
     expect(page.locator("#subtitle")).to_have_text("THE STONE WARDEN FALLS", timeout=1500)
     page.keyboard.up("k")
     expect(page.locator("#best")).to_contain_text("BEST SCORE")
@@ -134,12 +155,12 @@ def run(browser, url, evidence):
     page.screenshot(path=evidence / "victory-1280x720.png")
     page.wait_for_timeout(430)
     page.locator("#play").click()
-    pause(11100)
+    pause(18000)
     expect(page.locator("#subtitle")).to_have_text("THE TEMPLE KEEPS ITS SECRET", timeout=20000)
     assert page.evaluate("Number(localStorage.getItem('aethel.best.v1'))") == best
     page.screenshot(path=evidence / "defeat-1280x720.png")
     assert not errors, errors
-    print("Chrome 1280×720: title, early audio decode, keyboard start, focused mute and HUD key suppression, sword, shield block, bow, wrong/correct notes, twilight grapple, Warden victory, retry, loss, and newer best score preserved")
+    print("Chrome 1280×720: title, early audio decode, focused mute and HUD key suppression, pause, inscription, sword/shield, bow seal, wrong/correct notes, era dial, grapple, three Warden phases, victory, defeat, and higher best preserved")
     page.close()
 
     mobile = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
@@ -151,7 +172,9 @@ def run(browser, url, evidence):
     mobile.locator("#play").tap()
     expect(mobile.locator("#world")).to_have_attribute("data-renderer", "webgl2")
     assert mobile.locator("#world").evaluate("c => c.width === 390 && c.height === 844")
-    expect(mobile.locator("#objective")).to_be_visible()
+    expect(mobile.locator("#minimap")).to_be_visible()
+    expect(mobile.locator("#phase")).to_be_visible()
+    expect(mobile.locator("#dialog")).to_be_hidden()
     expect(mobile.locator(".loadout")).to_be_visible()
     expect(mobile.locator("#joystick")).to_be_visible()
     shield = mobile.locator('[data-action="shield"]')
@@ -179,9 +202,10 @@ if __name__ == "__main__":
     args = argparse.ArgumentParser()
     args.add_argument("--url", default="http://127.0.0.1:8765/game/")
     args.add_argument("--evidence", type=Path, required=True)
+    args.add_argument("--gpu", action="store_true")
     options = args.parse_args()
     options.evidence.mkdir(exist_ok=True)
     with sync_playwright() as pw:
-        chrome = pw.chromium.launch(executable_path=environ.get("CHROME_PATH"),
-                                    args=["--enable-unsafe-swiftshader"])
+        chrome = pw.chromium.launch(executable_path=environ.get("CHROME_PATH"), headless=not options.gpu,
+                                    args=["--use-angle=gl-egl"] if options.gpu else ["--enable-unsafe-swiftshader"])
         run(chrome, options.url, options.evidence)

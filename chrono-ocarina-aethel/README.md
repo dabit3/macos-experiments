@@ -17,12 +17,14 @@ For an offline, double-clickable build, run `python3 pipeline/package_game.py` a
 | Hookshot | I | Y |
 | Ocarina | O | RB |
 | Play highlighted notes | 1, 2, 3 | A, X, Y |
+| Read an inscription | E | Back |
+| Pause / resume | Esc | Start |
 
 On touchscreens, drag the left joystick and tap the item buttons. You can hold the joystick and Shield at the same time. Tap the game or use the keyboard to unlock sound; browser autoplay policy can leave gamepad-only play muted until that gesture. Bow shots favor targets roughly in the direction you're facing. The best score is saved only after winning and is retained in memory if storage is blocked.
 
 ## Art and audio
 
-The pixel-art revision adds a second canonical style key, `assets/style/pixel_key.png`. Its locked-palette temple, painted logo and controls, and directional hero atlases are built by `python3 pipeline/pixel_assets.py all`. Start with `python3 pipeline/pixel_assets.py style` only if the canonical key is missing. The new temple and hero still use paired dense-perception normals; the earlier enemy and ability atlases remain in use for now. The pixel UI uses the SIL OFL-licensed Pixelify Sans, bundled with its license. The standalone packager embeds the font and all HUD artwork.
+The pixel-art revision uses `assets/style/pixel_key.png` as its style key. Generate the locked-palette temple, logo, controls, and hero atlases with `python3 pipeline/pixel_assets.py all`, then the three enemies, painted minimap, props, and VFX with `python3 pipeline/pixel_assets.py chapter`. Use `python3 pipeline/pixel_assets.py style` only if the style key is missing. The temple, actors, scenery and VFX use paired dense-perception normals. The standalone packager embeds the art and the SIL OFL-licensed Pixelify Sans font with its license.
 
 `assets/style/style_key.png` is the canonical 2K fal Nano Banana 3 painting. The pipeline conditions each subsequent paint edit on that key and uses the semantic color plan to derive both the temple painting and the collision / spawn grid. The entire temple fits in one generation, so it does not need stitched chunks. Per-character turnarounds and procedural pose strips guide the directional walking atlases; dense-perception outputs supply paired surface normals. The four VFX atlases were painted from tiled static references. Their lower spectrogram strips are cropped and rebuilt into WAVs with seeded Griffin–Lim phase reconstruction.
 
@@ -36,4 +38,4 @@ python3 pipeline/build_assets.py
 npm test
 ```
 
-The browser smoke test uses `pip install playwright` and `playwright install chromium` (or set `CHROME_PATH` to an installed Chrome). With the static server running, use `python3 game/browser_test.py --url http://localhost:8000/game/ --evidence ./screenshots`.
+The browser smoke test uses `pip install playwright` and `playwright install chromium` (or set `CHROME_PATH` to an installed Chrome). With the static server running, use `python3 game/browser_test.py --url http://localhost:8000/game/ --evidence ./screenshots`. On a Linux NVIDIA display, add `--gpu` to use headed Chrome with ANGLE GL/EGL.

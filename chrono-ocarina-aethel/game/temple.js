@@ -3,6 +3,14 @@ import {GRID, TILE} from './map.js';
 export const WIDTH = GRID[0].length * TILE, HEIGHT = GRID.length * TILE;
 export const SONG = [0, 2, 1, 0];
 export const GLYPHS = ['◇', '○', '△'];
+export const TABLETS = [
+  {x:170,y:430,voice:'Courtyard stele',line:'Let the axe fall upon your shield. Answer before the moss knight lifts it again.'},
+  {x:597,y:447,voice:'Gallery stele',line:'The red seal yields to an arrow. When it opens, sing upon the dais.'},
+  {x:833,y:493,voice:'Rift stele',line:'At twilight, the far ring wakes. Cast the Hookshot across the black water.'},
+  {x:1106,y:579,voice:'Sanctum stele',line:'The Warden’s heart opens after each assault. At the last bell, watch the stones beneath your feet.'}
+];
+export const nearbyTablet = s => TABLETS.find(t=>distance(s.hero,t)<82);
+export const wardenPhase = e => e.hp>5?1:e.hp>2?2:3;
 export const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const point = (world, key) => world.markers[key][0];
 const beat = {sword:.34, bow:.49, hook:.55, ocarina:.2};
@@ -30,10 +38,10 @@ export function makeRun(seed = 0xAE7E1) {
     hero:{...markers.p[0], hp:5, face:{x:1,y:0}, cd:0, inv:0, guard:false, walk:0},
     enemies:Object.entries(enemies).map(([key,e]) => ({
       ...e, ...markers[key][0], max:e.hp, mode:'idle', timer:0,
-      face:{x:-1,y:0}, walk:0, flash:0, key
+      face:{x:-1,y:0}, walk:0, flash:0, death:0, strikes:0, key
     })),
     effects:[], arrows:[], particles:[], elapsed:0, kills:0, mode:'play', notice:'', noticeTime:0,
-    sounds:[], score:0, rope:null, flags:{}
+    sounds:[], score:0, rope:null, flags:{}, voice:'', freeze:0, shake:0, eraBlend:0
   };
 }
 
@@ -54,10 +62,10 @@ function slide(s,p,dx,dy,r) {
   if (clear(p.x,p.y+dy)) p.y+=dy;
 }
 
-function say(s,message) { s.notice=message; s.noticeTime=2.6; }
+function say(s,message,voice='Ocarina') { s.notice=message; s.voice=voice; s.noticeTime=4.2; }
 function effect(s,type,x,y,life,angle=0) {
   s.effects.push({type,x,y,age:0,life,angle});
-  const tint={sword:'#ffcb7e',bow:'#ffe697',hook:'#99ddff',ocarina:'#8cf4dc',hurt:'#ff716f'}[type];
+  const tint={sword:'#ffcb7e',bow:'#ffe697',hook:'#99ddff',ocarina:'#8cf4dc',hurt:'#ff716f',era:'#87f4ff',surge:'#e4bbff'}[type];
   for(let i=0;i<9;i++) {
     const a=s.rng()*Math.PI*2, speed=35+s.rng()*185;
     s.particles.push({x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,age:0,life:.25+s.rng()*.34,tint});
@@ -68,14 +76,22 @@ function hit(s,e,dmg) {
   if (e.hp<=0) return;
   if (e.key==='k' && e.mode!=='recover') {
     effect(s,'hurt',e.x,e.y-29,.22);
-    say(s,'Wait for the Warden to strike, then attack its exposed core.');
     return;
   }
+  const phase=wardenPhase(e);
   e.hp=Math.max(0,e.hp-dmg); e.flash=.22;
+  const away=vector(s.hero,e);
+  e.impulse={x:away.x*(e.key==='k'?34:108),y:away.y*(e.key==='k'?34:108),time:.14};
+  s.freeze=e.key==='k'?.068:.045;s.shake=e.key==='k'?.26:.15;
   effect(s,'hurt',e.x,e.y-20,.21);
+  if(e.key==='k' && e.hp && wardenPhase(e)!==phase) {
+    e.strikes=0;
+    effect(s,'surge',e.x,e.y-17,.78);
+    s.sounds.push(['hook',.54]);
+  }
   if(e.hp) return;
   s.kills++;
-  if(e.key==='s') { s.cleared=true; say(s,'The eastern gate opens.'); }
+  if(e.key==='s') { s.cleared=true; effect(s,'ocarina',point(s,'G').x,point(s,'G').y,.7); }
   if(e.key==='k') {
     s.mode='win';
     s.score=Math.max(100,1600-Math.floor(s.elapsed*6)+s.kills*150+s.hero.hp*125);
@@ -95,15 +111,25 @@ function fire(s) {
 export function act(s,action) {
   if(s.mode!=='play') return;
   const p=s.hero, shrine=point(s,'o'), anchor=point(s,'a');
+  if(action==='read') {
+    const tablet=nearbyTablet(s);
+    if(tablet) {
+      if(s.noticeTime>0 && s.voice===tablet.voice) s.noticeTime=0;
+      else say(s,tablet.line,tablet.voice);
+    }
+    return;
+  }
   if(action.startsWith('note')) {
     if(!s.tune) return;
     const n=Number(action.slice(4));
     s.sounds.push(['ocarina',[.84,1,1.26][n]]);
     effect(s,'ocarina',shrine.x,shrine.y-12,.56);
-    if(n!==SONG[s.note]) { s.note=0; say(s,'The melody slipped. Start again with ◇.'); return; }
+    if(n!==SONG[s.note]) { s.note=0; say(s,'The song falters…'); return; }
     if(++s.note===SONG.length) {
       s.phase=s.phase==='day'?'twilight':'day'; s.tune=false; s.note=0;
-      say(s,s.phase==='twilight'?'Twilight reveals the grapple ring across the chasm.':'The temple returns to daylight.');
+      s.noticeTime=0;
+      effect(s,'era',shrine.x,shrine.y-12,1.15); s.shake=.32;
+      s.sounds.push(['ocarina',s.phase==='twilight'?.57:1.56]);
     }
     return;
   }
@@ -121,15 +147,15 @@ export function act(s,action) {
   if(action==='hook') {
     const dest=p.x<900?anchor:{x:855,y:anchor.y};
     if(s.phase!=='twilight' || distance(p,dest)>325) {
-      say(s,'The Hookshot needs a nearby twilight grapple ring.');
+      say(s,s.phase!=='twilight'?'The iron sleeps in daylight.':'The chain cannot reach from here.');
     } else {
       s.rope={from:{x:p.x,y:p.y},dest,age:0};
       effect(s,'hook',p.x,p.y-18,.55);
     }
   }
   if(action==='ocarina') {
-    if(distance(p,shrine)>113) say(s,'Play the ocarina beside the central shrine.');
-    else if(!s.shrine) say(s,'Strike the crimson seal to wake the shrine.');
+    if(distance(p,shrine)>113) say(s,'I hear an echo from the shrine.');
+    else if(!s.shrine) say(s,'The dais lies silent. A red seal holds its song.');
     else {
       s.tune=!s.tune; s.note=0; effect(s,'ocarina',shrine.x,shrine.y-12,.52);
     }
@@ -137,16 +163,19 @@ export function act(s,action) {
   if(action!=='hook' || s.rope) s.sounds.push([action,1+(s.rng()-.5)*.09]);
 }
 
-function attackHero(s,e) {
+function attackHero(s,e,reach=e.reach,origin=e) {
   const p=s.hero;
-  if(p.inv>0 || s.rope || distance(p,e)>e.reach+14) return;
+  if(p.inv>0 || s.rope || distance(p,origin)>reach+14) return;
   if(p.guard) {
     effect(s,'sword',p.x,p.y-24,.28);
     s.sounds.push(['sword',.67]); s.flags.shield=true;
-    say(s,'Blocked!');
+    s.freeze=.036;s.shake=.12;
     return;
   }
   p.hp--; p.inv=.82; s.tune=false;
+  const away=vector(origin,p);
+  p.impulse={x:away.x*235,y:away.y*235,time:.16};
+  s.freeze=.072;s.shake=.27;
   effect(s,'hurt',p.x,p.y-22,.35);
   s.sounds.push(['hook',.61]);
   if(p.hp===0) s.mode='loss';
@@ -156,10 +185,15 @@ export function step(s,dt,input) {
   if(s.mode!=='play') return;
   dt=Math.max(0,Math.min(dt,.04));
   s.elapsed+=dt; s.noticeTime-=dt;
+  s.shake=Math.max(0,s.shake-dt);
+  s.eraBlend=Math.min(1,Math.max(0,s.eraBlend+dt*(s.phase==='twilight'?1.55:-1.55)));
   const p=s.hero;
-  p.cd=Math.max(0,p.cd-dt); p.inv=Math.max(0,p.inv-dt);
-  p.swing=Math.max(0,(p.swing??0)-dt);
+  p.cd=Math.max(0,p.cd-dt);
   p.guard=input.guard;
+  if(s.freeze>0) { s.freeze=Math.max(0,s.freeze-dt); return; }
+  p.inv=Math.max(0,p.inv-dt);
+  p.swing=Math.max(0,(p.swing??0)-dt);
+  impulse(s,p,dt,13);
   if(s.rope) {
     const r=s.rope; r.age+=dt;
     const f=Math.min(1,r.age/.39), tween=1-(1-f)**2;
@@ -178,7 +212,8 @@ export function step(s,dt,input) {
   } else p.walk=0;
 
   for(const e of s.enemies) {
-    if(e.hp<=0) continue;
+    if(e.hp<=0) { e.death+=dt; continue; }
+    impulse(s,e,dt,e.key==='k'?26:12);
     e.flash=Math.max(0,e.flash-dt);
     e.timer-=dt;
     const d=distance(e,p), sameRoom=e.key==='k'?p.x>990:e.key==='w'?p.x>540:p.x<540;
@@ -186,14 +221,23 @@ export function step(s,dt,input) {
     if(e.mode==='windup') {
       if(e.timer<=0) {
         e.mode='recover'; e.timer=e.recover;
-        effect(s,e.key==='k'?'ocarina':'hurt',e.x,e.y,.36);
-        attackHero(s,e);
+        const origin=e.target??e;
+        effect(s,e.key==='k'?'ocarina':'hurt',origin.x,origin.y,.45);
+        if(e.key==='k') s.shake=.23;
+        attackHero(s,e,e.attackReach,origin);
       }
     } else if(e.mode!=='recover' || e.timer<=0) {
       e.mode='idle';
       if(sameRoom && !s.rope && d<e.aggro) {
         e.face=vector(e,p);
-        if(d<=e.reach) { e.mode='windup'; e.timer=e.wind; }
+        const phase=e.key==='k'?wardenPhase(e):1;
+        const remote=phase===3 && e.strikes%2===0;
+        if(d<=(remote?275:e.reach)) {
+          e.mode='windup';e.strikes++;
+          e.target=remote?{x:p.x,y:p.y}:null;
+          e.attackReach=remote?68:phase>1?e.reach+18:e.reach;
+          e.timer=e.wind*(remote?1.15:phase===1?1:.73);
+        }
         else {
           slide(s,e,e.face.x*e.speed*dt,e.face.y*e.speed*dt,e.key==='k'?26:12);
           e.walk=s.elapsed;
@@ -207,7 +251,6 @@ export function step(s,dt,input) {
     if(solid(s,a.x,a.y)) { a.life=0; continue; }
     if(!s.shrine && distance(a,sw)<28) {
       s.shrine=true; a.life=0; effect(s,'ocarina',sw.x,sw.y-14,.58);
-      say(s,'The shrine wakes. Use the ocarina on its dais.');
       continue;
     }
     const e=s.enemies.find(e=>e.hp>0 && distance(e,a)<(e.key==='k'?45:28));
@@ -220,10 +263,13 @@ export function step(s,dt,input) {
   s.particles=s.particles.filter(v=>v.age<v.life);
 }
 
-export function objective(s) {
-  if(s.hero.x>990) return ['III · Inner sanctum','Defeat the Stone Warden','Hold Shield through the slam, then strike its open core.'];
-  if(s.phase==='twilight') return ['II · Twilight gallery','Grapple across the chasm','Approach the rift and use Hookshot on the cyan ring.'];
-  if(s.shrine) return ['II · Twilight gallery','Play the shrine melody','Use Ocarina beside the dais, then follow the four glyphs.'];
-  if(s.cleared) return ['II · Twilight gallery','Shoot the crimson seal','Enter the gallery, face the red seal and use the Bow.'];
-  return ['I · Mosslight courtyard','Defeat the moss sentry','Face the sentry to swing. Hold Shield to block its strikes.'];
+function impulse(s,p,dt,r) {
+  if(!p.impulse?.time) return;
+  const v=p.impulse, t=Math.min(dt,v.time);
+  slide(s,p,v.x*t,v.y*t,r);
+  v.time-=t;
+}
+
+export function areaName(x) {
+  return x>=990?'Inner Sanctum':x>=540?'Twilight Gallery':'Mosslight Courtyard';
 }
