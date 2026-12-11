@@ -133,14 +133,19 @@ canvas.addEventListener('webglcontextlost', event => {
 });
 
 function loop(now) {
-  const dt = Math.min(.033, Math.max(0, (now - prev) / 1000));
+  const frameTime = Math.max(0, (now - prev) / 1000);
+  const dt = Math.min(.075, frameTime);
   prev = now;
   const input = controls.poll(view?.view, mission?.hero);
   if (!mission || mission.outcome) {
     if (input.padStart) start();
   } else if (document.visibilityState === 'visible') {
-    mission.step(dt, input);
-    view.frame(mission);
+    const steps = Math.max(1, Math.ceil(dt / .025));
+    for (let i = 0; i < steps; i++) {
+      mission.step(dt / steps, input);
+      input.actions.clear();
+    }
+    view.frame(mission, false, frameTime);
     view.draw(mission, input.aim);
     updateHud();
     if (mission.outcome) end();

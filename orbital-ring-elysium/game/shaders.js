@@ -39,8 +39,12 @@ void main() {
   n = normalize(vec3(n.x*uRot.x+n.y*uRot.y,n.x*uRot.y-n.y*uRot.x,max(.18,n.z)));
   vec3 light = mix(vec3(.88,.78,.68),vec3(.78,.85,.90),smoothstep(900.,1140.,vWorld.x));
   for (int i=0;i<8;i++) {
+    if (uLight[i].w <= 0.) break;
     vec2 delta = uLight[i].xy-vWorld;
-    float falloff = max(0.,1.-length(delta)/max(1.,uLight[i].z));
+    float radius = uLight[i].z;
+    float d2 = dot(delta,delta);
+    if (d2 >= radius*radius) continue;
+    float falloff = 1.-sqrt(d2)/radius;
     light += uColor[i]*falloff*falloff*uLight[i].w*(.2+.8*max(0.,dot(n,normalize(vec3(delta,85.)))));
   }
   outColor = vec4(albedo.rgb*uTint.rgb*light,albedo.a*uTint.a);

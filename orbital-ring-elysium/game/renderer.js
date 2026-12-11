@@ -44,6 +44,8 @@ export class ArenaView {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.clearColor(.045, .05, .075, 1);
     this.view = {x: 0, y: 0, width: 1, height: 1};
+    this.quality = 1;
+    this.sample = [];
   }
 
   async load(assets, atlas) {
@@ -66,9 +68,19 @@ export class ArenaView {
     return tex;
   }
 
-  frame(mission, snap = false) {
+  frame(mission, snap = false, frameTime = 0) {
     const gl = this.gl, c = this.canvas;
-    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    if (frameTime > 0 && frameTime < .25) {
+      this.sample.push(frameTime);
+      if (this.sample.length >= 14) {
+        this.sample.sort((a, b) => a - b);
+        const median = this.sample[7];
+        if (median > .039) this.quality = Math.max(.5, this.quality * .82);
+        else if (median < .018) this.quality = Math.min(1, this.quality + .05);
+        this.sample.length = 0;
+      }
+    }
+    const dpr = Math.min(1.5, window.devicePixelRatio || 1) * this.quality;
     const width = Math.max(1, Math.round(c.clientWidth * dpr)), height = Math.max(1, Math.round(c.clientHeight * dpr));
     if (c.width !== width || c.height !== height) {
       c.width = width;
