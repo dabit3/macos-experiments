@@ -16,21 +16,21 @@ def upload(path):
 
 def render(kind, path, prompt="", references=(), ratio="16:9", request_id=None):
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
+    if path.exists() and not request_id:
         return path
     endpoint = CONFIG[kind]
-    images = [upload(str(ref)) for ref in references]
-    if kind == "normals":
-        args = {"image_url": images[0], "task": "surface_normals", "seed": CONFIG["seed"],
-                "prompt": prompt}
-    else:
-        args = {"prompt": prompt, "aspect_ratio": ratio, "resolution": CONFIG["resolution"],
-                "output_format": "png", "seed": CONFIG["seed"]}
-        if images:
-            args["image_urls"] = images
     if request_id:
         result = fal_client.result(endpoint, request_id)
     else:
+        images = [upload(str(ref)) for ref in references]
+        if kind == "normals":
+            args = {"image_url": images[0], "task": "surface_normals", "seed": CONFIG["seed"],
+                    "prompt": prompt}
+        else:
+            args = {"prompt": prompt, "aspect_ratio": ratio, "resolution": CONFIG["resolution"],
+                    "output_format": "png", "seed": CONFIG["seed"]}
+            if images:
+                args["image_urls"] = images
         result = fal_client.subscribe(endpoint, arguments=args)
     candidates = result.get("images") or [result.get("image")]
     response = requests.get(candidates[0]["url"], timeout=90)
