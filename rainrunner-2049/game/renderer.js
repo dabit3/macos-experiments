@@ -183,7 +183,8 @@
       const [fx, fy] = player.facing;
       const lead = player.moving ? 22 : 6;
       const x = w * .5 - px * z - (fx - fy) * lead;
-      const y = h * .53 - py * z - (fx + fy) * lead * .6;
+      const framing = .55 + .13 * clamp((player.x + player.y - 139) / 29, 0, 1);
+      const y = h * framing - py * z - (fx + fy) * lead * .6;
       c.x += (x - c.x) * (snap ? 1 : .14);
       c.y += (y - c.y) * (snap ? 1 : .14);
       c.zoom = z;

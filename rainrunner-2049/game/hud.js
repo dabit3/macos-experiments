@@ -22,7 +22,7 @@
     }
 
     async load() {
-      await Promise.all(["title", "logo", "portrait", "frame"].map(id => new Promise((resolve, reject) => {
+      await Promise.all(["title", "logo", "portrait", "frame", "market"].map(id => new Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => { this.art[id] = img; resolve(); };
         img.onerror = reject;
@@ -78,7 +78,7 @@
       if (art) {
         const s = Math.max(w / art.width, h / art.height);
         const dw = art.width * s, dh = art.height * s;
-        c.drawImage(art, (w - dw) * (w < 550 ? .77 : .5), (h - dh) / 2, dw, dh);
+        c.drawImage(art, (w - dw) * (w < 550 ? .90 : .5), (h - dh) / 2, dw, dh);
       }
       const haze = c.createLinearGradient(0, 0, 0, h);
       haze.addColorStop(0, "#070d15d9");
@@ -127,6 +127,13 @@
       const p = (a, b) => [Math.round(cx + (a - b) * dx / 100), Math.round(cy + (a + b - 100) * dy / 100)];
       c.beginPath(); c.moveTo(...p(0, 0)); c.lineTo(...p(100, 0)); c.lineTo(...p(100, 100)); c.lineTo(...p(0, 100)); c.closePath();
       c.fillStyle = "#273c4c"; c.fill();
+      if (this.art.market) {
+        c.save();
+        c.clip();
+        c.globalAlpha = .72;
+        c.drawImage(this.art.market, 58, 237, 1420, 700, cx - dx, cy - dy, dx * 2, dy * 2);
+        c.restore();
+      }
       c.strokeStyle = "#526a73"; c.stroke();
       const dot = (o, color, size) => {
         const [u, v] = p(o.x, o.y);
@@ -148,7 +155,7 @@
     }
 
     game(m, clock, transmission, touch, stick) {
-      const { ctx: c, w, h } = this, compact = w < 660, thin = h < 495, base = h - (thin ? 65 : 86);
+      const { ctx: c, w, h } = this, compact = w < 660, thin = h < 495, base = h - (thin ? 65 : 99);
       const [heading, detail] = objectives[m.phase] || objectives.extract;
       this.text(heading, 17, 16, compact ? 1 : 2, m.phase === "ambush" ? "#ff897e" : colors.gold);
       this.text(m.phase === "ambush" ? `${m.enemies.length} HOSTILES  /  ${detail}` : detail, 17, compact ? 32 : 39, 1, colors.paper);
@@ -157,16 +164,16 @@
       }
       const mw = compact ? 75 : 138, mh = compact ? 54 : 97;
       this.map(m, w - mw - 12, compact ? 61 : h - mh - 12, mw, mh);
-      const sw = touch ? 42 : 39, plate = compact ? 38 : 56, jump = sw + 3;
+      const sw = compact || thin ? 42 : 49, plate = compact ? 38 : 64, jump = sw + 3;
       const total = plate + jump * slots.length + 19, x = Math.floor((w - total) / 2), barX = x + plate + 9;
       this.frame(x, base, total, h - base - 10);
       this.frame(x + 4, base + 4, plate, h - base - 18, "#111a24");
       const portraitSize = Math.min(plate - 4, h - base - 22);
       if (this.art.portrait) c.drawImage(this.art.portrait, x + 6, base + 6, portraitSize, portraitSize);
-      if (!thin && !compact) this.text("RR-04", x + 4 + plate / 2, base + 61, 1, colors.gold, "center");
+      if (!thin) this.text("RR-04", x + 4 + plate / 2, base + (compact ? 51 : 73), 1, colors.gold, "center");
       const sy = base + 4;
       slots.forEach(([id, key, color, glyph], i) => {
-        const bx = barX + i * jump, height = thin ? 31 : 41, pct = m.cooldowns[id] / cooldowns[id];
+        const bx = barX + i * jump, height = thin ? 31 : 44, pct = m.cooldowns[id] / cooldowns[id];
         this.frame(bx, sy, sw, height, "#202833");
         c.fillStyle = id === "patch" && !m.player.patches ? colors.muted : color;
         (glyph.match(/../g) || []).forEach((line, j) => {
@@ -178,9 +185,13 @@
         if (id === "patch") this.text(String(m.player.patches), bx + sw - 10, sy + 5, 1, colors.paper);
         this.target(id, bx, sy - 3, sw, height + 5);
       });
-      this.meter(barX, base + (thin ? 37 : 48), jump * 4 - 3, 7, m.player.health / 100, "#ff9a8d", "#b5484e");
-      this.meter(barX, base + (thin ? 46 : 58), jump * 4 - 3, 5,
+      this.meter(barX, base + (thin ? 37 : 51), jump * 4 - 3, 7, m.player.health / 100, "#ff9a8d", "#b5484e");
+      this.meter(barX, base + (thin ? 46 : 61), jump * 4 - 3, 5,
         1 - m.cooldowns.dash / cooldowns.dash, "#95eced", "#2a9ba7");
+      if (!thin) {
+        this.text(`INTEGRITY ${m.player.health}`, barX, base + 73, 1, colors.paper);
+        this.text("EMP CHARGE", barX + jump * 4 - 3, base + 73, 1, colors.cyan, "right");
+      }
       if (transmission && m.time - transmission.start < 5.6) {
         const yy = thin ? 67 : 81, xx = 13, tw = Math.min(w - (compact ? 101 : 30), 490);
         const lines = this.wrap(transmission.text.toUpperCase(), Math.floor((tw - 53) / 6));
