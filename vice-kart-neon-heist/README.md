@@ -20,11 +20,12 @@ Open **http://localhost:8765** in a WebGL2 browser and select **Start heist**. N
 | Steer | A / D or ← / → | ◀ / ▶ | Left stick |
 | Drift while steering | Space | ↯ | X |
 | Deploy gear | 1–4 | Gear strip | LB / RB / LT / RT |
-| Recover after spinning out | R | Recover | — |
+| Recover after spinning out | C | Recover | — |
+| Restart the current run | R | Restart | — |
 
 - **Nitro** boosts top speed. **EMP** stalls nearby pursuers. **Oil slick** drops a trap behind you. **Jammer** lowers heat and briefly disrupts the police. You start with one charge of each; drive through the matching diamonds to resupply.
 - Follow the mint gate marker and the minimap. A gate only counts in the direction of the circuit. The painted landscape beyond the curb is slow; crossing the barrier at speed can damage the hull.
-- Recover returns a stopped or off-track car to the circuit for a three-second penalty. The game stores personal bests and audio preference locally where storage is available.
+- Recover returns a stopped or off-track car to the circuit for a three-second penalty. Restart begins a fresh run without recording the abandoned one. The game stores personal bests from successful runs and audio preference locally where storage is available.
 
 ## Image-first pipeline
 

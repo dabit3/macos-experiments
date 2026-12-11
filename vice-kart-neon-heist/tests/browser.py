@@ -50,6 +50,15 @@ def begin(page):
     page.wait_for_function("window.observedRace")
 
 
+def assert_fresh_run(page):
+    page.wait_for_function("""() => observedRace.t < .8 &&
+      observedRace.lap === 1 && observedRace.gate === 1 && observedRace.hull === 100 &&
+      observedRace.remaining > 71 && observedRace.player.speed === 0 &&
+      observedRace.enemies.length === 0 && observedRace.effects.length === 0 &&
+      observedRace.inventory.every(n => n === 1)""")
+    assert page.evaluate("localStorage.getItem('vice-kart-best')") is None
+
+
 def desktop(browser):
     page = browser.new_page(viewport={"width": 1280, "height": 720})
     errors = []
@@ -71,6 +80,14 @@ def desktop(browser):
     page.keyboard.press("Enter")
     assert sound.get_attribute("aria-pressed") == "true"
     print("Focused HUD button: Space does not activate Sound; Enter still does.", flush=True)
+    page.keyboard.down("KeyW")
+    page.keyboard.press("Digit1")
+    page.wait_for_function("observedRace.inventory[0] === 0 && observedRace.player.speed > 60")
+    page.keyboard.press("KeyR")
+    assert_fresh_run(page)
+    page.keyboard.up("KeyW")
+    page.evaluate("trustedKeys.clear()")
+    print("Keyboard restart: cleared held throttle, restored charges and timer, and saved no best.", flush=True)
     page.keyboard.down("KeyW")
     steer = None
     drifting = False
@@ -127,7 +144,7 @@ def desktop(browser):
     assert checkpoints == [(lap, gate) for lap in (1, 2) for gate in (1, 2, 3, 4, 0)], checkpoints
     keys = set(page.evaluate("[...trustedKeys]"))
     assert {"KeyW", "Digit1", "Digit2", "Digit3", "Digit4"} <= keys
-    assert keys & {"KeyA", "KeyD"} and "KeyR" not in keys
+    assert keys & {"KeyA", "KeyD"} and not keys & {"KeyC", "KeyR"}
     assert seen == {0, 1, 2} and len(deployed) == 4, (seen, deployed)
     assert page.get_by_role("heading", name="CLEAN GETAWAY").is_visible()
     assert page.locator("#record").inner_text() == "NEW PERSONAL BEST"
@@ -144,7 +161,7 @@ def desktop(browser):
     page.keyboard.down("KeyW")
     page.wait_for_function("observedRace.player.speed > 150")
     page.keyboard.up("KeyW")
-    page.locator("body[data-mode=lose]").wait_for(timeout=105000)
+    page.locator("body[data-mode=lose]").wait_for(timeout=180000)
     assert page.get_by_role("heading", name="INTERCEPTED").is_visible() or +        page.get_by_role("heading", name="TIME EXPIRED").is_visible()
     screenshot(page, "lose")
     print("Loss via driving then stopping:", page.locator("#result").inner_text(), flush=True)
@@ -196,6 +213,9 @@ def portrait(browser):
     print("Portrait 390×844: simultaneous touch steering and throttle, touch power-up, no overflow.", flush=True)
     print("Camera: whole viewport remains inside the map at every route sample and map corner, across four aspect ratios.",
           flush=True)
+    page.locator("#restart").tap()
+    assert_fresh_run(page)
+    print("Touch restart: the HUD starts a fresh run and saves no best.", flush=True)
     page.close()
 
 

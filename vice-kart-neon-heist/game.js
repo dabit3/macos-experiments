@@ -145,10 +145,15 @@
   function start() {
     if (!ready) return;
     wakeSound();
+    for (const clip of contextAudio) {
+      clip.pause();
+      clip.currentTime = 0;
+    }
     clear();
     race.reset();
     document.body.dataset.mode = race.mode;
     lastHUD = -1;
+    clock = 0;
     accumulator = 0;
     message("DRIVE  /  FOLLOW THE MINT GATES", 3);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -222,7 +227,8 @@
     }
     if (event.repeat) return;
     if (/^Digit[1-4]$/.test(code)) race.fire(Number(code.at(-1))-1);
-    if (code === "KeyR") race.recover();
+    if (code === "KeyC") race.recover();
+    if (code === "KeyR") start();
   });
   window.addEventListener("keyup", event => keyboard.delete(event.code));
   window.addEventListener("blur", clear);
@@ -242,6 +248,7 @@
   }
   gear.forEach((button, i) => button.addEventListener("click", () => race.fire(i)));
   $("recover").addEventListener("click", () => race.recover());
+  $("restart").addEventListener("click", start);
   $("sound").addEventListener("click", () => {
     muted = !muted;
     storage.write("mute", muted ? "1" : "0");
