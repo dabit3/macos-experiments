@@ -22,6 +22,8 @@
     uniform vec3 colors[8];
     uniform int lightCount;
     uniform float emission;
+    uniform bool terrain;
+    uniform float clock;
     in vec2 uv;
     in vec2 world;
     out vec4 outputColor;
@@ -31,6 +33,7 @@
       vec3 n=normalize(texture(normals,uv).rgb*2.-1.+vec3(0.,0.,.0001));
       vec3 diffuse=vec3(.73,.81,.87);
       vec3 glow=vec3(0.);
+      vec3 shafts=vec3(0.);
       for(int i=0;i<lightCount;i++){
         vec2 d=lights[i].xy-world;
         float edge=1.-length(d)/lights[i].z;
@@ -40,8 +43,27 @@
         diffuse+=colors[i]*lambert*strength;
         float specular=lambert*lambert*lambert;
         glow+=colors[i]*specular*specular*strength;
+        if(terrain && i<3){
+          vec2 ray=vec2(d.x-d.y*.21,d.y);
+          float cone=1.-smoothstep(5.,32.+abs(ray.y)*.15,abs(ray.x));
+          float depth=smoothstep(14.,95.,-ray.y)*(1.-smoothstep(85.,210.,-ray.y));
+          float drizzle=.67+.33*sin(floor(world.x*.36)+floor(world.y*.18)+clock*8.);
+          shafts+=colors[i]*cone*depth*drizzle*.09;
+        }
       }
       vec3 c=a.rgb*(diffuse+emission)+glow*.14;
+      if(terrain){
+        vec2 px=1./vec2(textureSize(paint,0));
+        float wet=(1.-smoothstep(.035,.19,abs(n.x)+abs(n.y)))*smoothstep(.07,.25,a.b);
+        wet*=smoothstep(-.025,.11,a.b-a.r);
+        float ripple=sin(world.y*.29+clock*7.+sin(world.x*.15))*wet;
+        vec3 reflection=texture(paint,uv+px*vec2(ripple*3.,-4.)).rgb;
+        c=mix(c,reflection*diffuse,wet*.11)+shafts;
+        vec2 o=px*vec2(5.,4.);
+        vec3 neighbors=texture(paint,uv+o).rgb+texture(paint,uv-o).rgb+
+          texture(paint,uv+vec2(o.x,-o.y)).rgb+texture(paint,uv+vec2(-o.x,o.y)).rgb;
+        c+=max(neighbors*.25-.42,0.)*.27;
+      }
       outputColor=vec4(c,a.a);
     }`;
 
@@ -94,7 +116,7 @@
       this.software = /swiftshader|llvmpipe|software rasterizer/i.test(driver);
       const shader = program(gl);
       gl.useProgram(shader);
-      this.uniforms = Object.fromEntries(["rect", "frame", "camera", "viewport", "lights[0]", "colors[0]", "lightCount", "emission", "paint", "normals"]
+      this.uniforms = Object.fromEntries(["rect", "frame", "camera", "viewport", "lights[0]", "colors[0]", "lightCount", "emission", "paint", "normals", "terrain", "clock"]
         .map(name => [name, gl.getUniformLocation(shader, name)]));
       const buffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -190,7 +212,9 @@
       const sheet = this.sheets.market, { x, y, zoom, shakeX, shakeY } = this.camera;
       const bounds = [-(x + shakeX) / zoom, -(y + shakeY) / zoom, this.width / zoom, this.height / zoom];
       const uv = bounds.map((value, i) => value / (i % 2 ? sheet.height : sheet.width));
+      this.gl.uniform1i(this.uniforms.terrain, this.software ? 0 : 1);
       this.quad(sheet, bounds, uv, 0);
+      this.gl.uniform1i(this.uniforms.terrain, 0);
     }
 
     quad(sheet, rect, frame, emission) {
@@ -229,6 +253,7 @@
       const { gl, ctx, width: w, height: h, camera: c } = this;
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform2f(this.uniforms.viewport, w, h);
+      gl.uniform1f(this.uniforms.clock, time);
       gl.uniform3f(this.uniforms.camera, c.x + c.shakeX, c.y + c.shakeY, c.zoom);
       this.lighting(m, time);
       this.drawMarket();
