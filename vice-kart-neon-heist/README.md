@@ -50,7 +50,7 @@ Set `FAL_KEY` in the environment only when requesting new model outputs. Endpoin
 | Circuit | Python authors the [seven-color plan](assets/plan/surface_legend.json) and exports the 2240×1440 surface mask, centerline, and checkpoints. Nano Banana 3 Edit paints two overlapping halves, continuing the painted west strip in the east guide. The plan, not the painting, controls the road rules. |
 | Vehicles | A Nano Banana 3 Edit turnaround defines five vehicle designs. A separate pose guide then directs eight painted headings per vehicle; the renderer selects a heading relative to the camera. |
 | Props, pickups, and VFX | Nano Banana 3 Edit paints street props, item icons, and five four-frame ability sequences. The pipeline separates foreground art from its magenta backing and packs fixed-grid atlases. Props sit off the road, with independently projected height, ground shadows, and depth ordering relative to cars. |
-| Normal maps | Dense Perception produces normal maps for the circuit, karts, props, and VFX. WebGL2 shades these with headlights, police strobes, street lamps, and ability lights as the race progresses into night. |
+| Normal maps | Dense Perception produces normal maps for the circuit, karts, props, and VFX. WebGL2 shades these with headlights, police strobes, street lamps, and ability lights as the race progresses into night. Wet-road streaks respond to the moving lights. Supported hardware adds a floating-point scene buffer, quarter-resolution bloom, and tone mapping; the software path renders directly. |
 | Audio | The original four ability WAVs are reconstructed from the painted spectrogram sheet by `pipeline/build_assets.py`. Cash Drop shares the EMP clip. Web Audio synthesizes the engine, drift squeal, score, and race cues at runtime. |
 
 Raw paintings and perception outputs live in `assets/raw/`. HUD, road markings, ability rings and trails are drawn in code.
@@ -58,3 +58,5 @@ Raw paintings and perception outputs live in `assets/raw/`. HUD, road markings, 
 ## Verification
 
 From the game folder, run `node --test tests/race.test.cjs` and `python3 -m unittest discover -s tests -p 'test_*.py'`. With the local server running, install Playwright for Python, set `CHROME_PATH` to your Chrome executable, and run `python3 tests/browser.py`. Set `VICE_SCREENSHOTS=1` to refresh [docs/screenshots/](docs/screenshots/). The browser test drives all three laps with trusted keyboard input, checks two-finger touch controls and restart, and checks rotated camera coverage across four aspect ratios. Chrome's software rasterizer is for functional coverage, not a hardware GPU benchmark.
+
+On a Tesla T4 with an X display, run the same browser test with `VICE_GPU=1` for headed ANGLE OpenGL ES at 1920×1080. The test confirms the active WebGL renderer and floating-point buffer support and reports mean and median frame rate and p95 frame interval.
