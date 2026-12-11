@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const { track, gatePositions, abilities } = Vice;
+  const { track, gatePositions, gateHalfWidth, abilities } = Vice;
   const files = {
     coast: "assets/processed/coast.webp", landNormal: "assets/normals/coast.webp",
     plan: "assets/plan/map_plan.png", cars: "assets/processed/vehicles.webp",
@@ -256,10 +256,10 @@
       ctx.fillStyle = "#63ffbc22";
       ctx.shadowColor = "#45ffbc";
       ctx.shadowBlur = 11;
-      ctx.fillRect(-6, -59, 12, 118);
+      ctx.fillRect(-6, 1 - gateHalfWidth, 12, 2 * (gateHalfWidth - 1));
       ctx.setLineDash([8, 4]);
       ctx.lineDashOffset = -t * 34;
-      ctx.strokeRect(-7, -60, 14, 120);
+      ctx.strokeRect(-7, -gateHalfWidth, 14, 2 * gateHalfWidth);
       ctx.restore();
       ctx.fillStyle = "#c8ffee";
       ctx.font = "bold 8px monospace";

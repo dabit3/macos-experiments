@@ -45,6 +45,18 @@
   }
 
   const gatePositions = gates.map(i => onRoute(length[i]));
+  const gateHalfWidth = track.road / 2 - 1;
+
+  function crossesGate(gate, x, y, player) {
+    const dx = Math.cos(gate.angle), dy = Math.sin(gate.angle);
+    const before = (x - gate.x) * dx + (y - gate.y) * dy;
+    const after = (player.x - gate.x) * dx + (player.y - gate.y) * dy;
+    if (before >= 0 || after < 0) return false;
+    const t = -before / (after - before);
+    const crossX = x + (player.x - x) * t - gate.x;
+    const crossY = y + (player.y - y) * t - gate.y;
+    return Math.abs(crossY * dx - crossX * dy) <= gateHalfWidth;
+  }
   const pickPositions = Array.from({length: 12}, (_, i) => ({
     ...onRoute(210 + i * circuit / 12, i % 3 === 0 ? 0 : (i % 2 ? -24 : 24)), ability: i % 4
   }));
@@ -133,6 +145,7 @@
       this.slicks = this.slicks.filter(f => f.until > this.t);
 
       const p = this.player;
+      const {x: oldX, y: oldY} = p;
       const going = controls.go ? 1 : controls.back ? -1 : 0;
       const drift = controls.drift && Math.abs(p.speed) > 80 && !!controls.turn;
       const gx = Math.floor(p.x / track.stride), gy = Math.floor(p.y / track.stride);
@@ -157,7 +170,7 @@
       this.heat = clamp(this.heat + dt * (this.jam > 0 ? -.7 : 1.8 + (drift ? .7 : 0)), 4, 100);
 
       const gate = gatePositions[this.gate];
-      if (distance(p, gate) < 64 && Math.cos(p.angle - gate.angle) > .25 && p.speed > 20) {
+      if (p.speed > 20 && Math.cos(p.angle - gate.angle) > .25 && crossesGate(gate, oldX, oldY, p)) {
         this.gateFlash = 1.6;
         this.events.push({ kind: "gate" });
         this.remaining = Math.min(72, this.remaining + 3.5);
@@ -214,5 +227,5 @@
       }
     }
   }
-  globalThis.Vice = { Race, track, nearest, onRoute, circuit, gatePositions, abilities };
+  globalThis.Vice = { Race, track, nearest, onRoute, circuit, gatePositions, gateHalfWidth, abilities };
 })();
