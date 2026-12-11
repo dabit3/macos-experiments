@@ -70,17 +70,20 @@ export class ArenaView {
 
   frame(mission, snap = false, frameTime = 0) {
     const gl = this.gl, c = this.canvas;
-    if (frameTime > 0 && frameTime < .25) {
+    if (frameTime >= .2) {
+      this.quality = Math.max(.5, this.quality * .75);
+      this.sample.length = 0;
+    } else if (frameTime > 0) {
       this.sample.push(frameTime);
-      if (this.sample.length >= 14) {
+      if (this.sample.length >= 8) {
         this.sample.sort((a, b) => a - b);
-        const median = this.sample[7];
+        const median = this.sample[4];
         if (median > .039) this.quality = Math.max(.5, this.quality * .82);
         else if (median < .018) this.quality = Math.min(1, this.quality + .05);
         this.sample.length = 0;
       }
     }
-    const dpr = Math.min(1.5, window.devicePixelRatio || 1) * this.quality;
+    const dpr = Math.min(1, window.devicePixelRatio || 1) * this.quality;
     const width = Math.max(1, Math.round(c.clientWidth * dpr)), height = Math.max(1, Math.round(c.clientHeight * dpr));
     if (c.width !== width || c.height !== height) {
       c.width = width;
