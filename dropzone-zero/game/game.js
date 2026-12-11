@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { buildArena, buildStorm, coverMesh } from './arena.js'
 import { makeView, SHIELDS, setFrame, WEAPONS } from './effects.js'
-import { damageVitals, moveXZ, outcome, overlaps, route, stormRadius } from './rules.js'
+import { damageVitals, groundPathBlocked, moveXZ, outcome, overlaps, route, stormRadius } from './rules.js'
 
 const UP = new T.Vector3(0, 1, 0)
 const EYE = 1.7
@@ -428,10 +428,11 @@ export class Game {
     if ((kind !== 'sniper' || stormChase) && this.time >= enemy.mobilizeAt) {
       let goalX = 0, goalZ = 0
       if (enemy.stagger <= 0 && enemy.charge <= 0) {
-        if (stormChase || !clear || range > (kind === 'breacher' ? 5.6 : 16)) {
+        const groundBlocked = clear && !stormChase && groundPathBlocked(enemy, p, blockers)
+        if (stormChase || !clear || range > (kind === 'breacher' ? 5.6 : 16) || (kind === 'breacher' && groundBlocked)) {
           const destination = stormChase ? { x: 0, z: 0 } : p
           if (enemy.repath <= 0) {
-            enemy.next = clear && !stormChase ? null : route(this.arena.plan, enemy, destination, this.covers)
+            enemy.next = clear && !stormChase && !groundBlocked ? null : route(this.arena.plan, enemy, destination, this.covers)
             enemy.repath = 0.42
           }
           if (enemy.next && Math.hypot(enemy.next.x - enemy.x, enemy.next.z - enemy.z) < 0.38) enemy.repath = 0

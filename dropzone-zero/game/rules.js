@@ -60,6 +60,20 @@ export function moveXZ(actor, dx, dz, obstacles, feet = 0) {
   if (!hit(actor.x, actor.z + dz)) actor.z += dz
 }
 
+export function groundPathBlocked(from, goal, obstacles) {
+  const dx = goal.x - from.x, dz = goal.z - from.z
+  return obstacles.some(box => {
+    if (from.y >= box.h - 0.001) return false
+    const halfW = box.w / 2 + from.radius, halfD = box.d / 2 + from.radius
+    const x = from.x - box.x, z = from.z - box.z
+    if ((!dx && Math.abs(x) >= halfW) || (!dz && Math.abs(z) >= halfD)) return false
+    const tx1 = dx ? (-halfW - x) / dx : -Infinity, tx2 = dx ? (halfW - x) / dx : Infinity
+    const tz1 = dz ? (-halfD - z) / dz : -Infinity, tz2 = dz ? (halfD - z) / dz : Infinity
+    return Math.max(0, Math.min(tx1, tx2), Math.min(tz1, tz2)) <
+      Math.min(1, Math.max(tx1, tx2), Math.max(tz1, tz2))
+  })
+}
+
 export function route(plan, from, goal, blockers) {
   const { side, meters, cells, size } = plan
   const cellIndex = ({ x, z }) => {

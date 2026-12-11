@@ -1,6 +1,6 @@
 import { deepEqual, equal, ok, throws } from 'node:assert/strict'
 import { test } from 'node:test'
-import { damageVitals, mergeObstacles, moveXZ, outcome, overlaps, parseCells, route, stormRadius } from './rules.js'
+import { damageVitals, groundPathBlocked, mergeObstacles, moveXZ, outcome, overlaps, parseCells, route, stormRadius } from './rules.js'
 
 const legend = {
   cellsPerSide: 3, metersPerCell: 2, imagePixels: 3,
@@ -45,6 +45,23 @@ test('arena routes around obstacles and avoids a deployed barrier', () => {
   equal(route(plan, { x: -2, z: 0 }, { x: 2, z: 0 }, []).x, 0)
   equal(route(plan, { x: -2, z: 0 }, { x: 2, z: 0 }, [{ x: 0, z: 0, w: 1, d: 1 }]), null)
   equal(route(plan, { x: -2, z: 0 }, { x: -2, z: 0 }, []), null)
+})
+
+test('ground pursuit needs a detour when a low barricade blocks a clear firing lane', () => {
+  const openLane = pixels.slice()
+  openLane.set([98, 98, 98, 255], 24)
+  const plan = parseCells(openLane, 3, 3, legend)
+  const enemy = { x: -2, y: 0, z: 0, radius: 0.49 }
+  const player = { x: 2, z: 0 }
+  const barricade = { x: 0, z: 0, w: 1, d: 1, h: 1.1 }
+  equal(groundPathBlocked(enemy, player, [barricade]), true)
+  const next = route(plan, enemy, player, [barricade])
+  deepEqual([next.x, next.z], [-2, 2])
+  equal(groundPathBlocked(enemy, player, []), false)
+  equal(groundPathBlocked({ ...enemy, y: 1.2 }, player, [barricade]), false)
+  equal(groundPathBlocked({ ...enemy, z: 0.8 }, { ...player, z: 0.8 }, [barricade]), true)
+  equal(groundPathBlocked({ ...enemy, z: 1 }, { ...player, z: 1 }, [barricade]), false)
+  equal(groundPathBlocked(enemy, { x: -1, z: 0 }, [barricade]), false)
 })
 
 test('storm waits, closes, and stops; outcomes respect shield bypass and zero hostiles', () => {
