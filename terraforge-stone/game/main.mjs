@@ -9,7 +9,7 @@ const keys=new Set(), touches=new Map();
 const motionKeys={KeyW:'up',ArrowUp:'up',KeyA:'left',ArrowLeft:'left',KeyS:'down',ArrowDown:'down',KeyD:'right',ArrowRight:'right'};
 const gameKeys=new Set([...Object.keys(motionKeys),'Digit1','Digit2','Digit3','Digit4','KeyC','KeyE','Space','Enter']);
 let blueprint, render, state, ready=false, selection=0, aim=null, last=0, alertUntil=0, best=0;
-let padButtons=[], audio, muted=false, musicAt=0, chordIndex=0;
+let padButtons=[], audio, masterGain, muted=false, musicAt=0, chordIndex=0;
 const clips=new Map();
 const map=$('minimap'), mapContext=map.getContext('2d');
 const mapGround=document.createElement('canvas'), ground=mapGround.getContext('2d');
@@ -48,6 +48,8 @@ function enableAudio() {
     const Context=window.AudioContext??window.webkitAudioContext;
     if(!Context) return;
     try {audio=new Context();} catch {return;}
+    masterGain=audio.createGain();
+    masterGain.connect(audio.destination);
     for (const {id} of recipes) {
       void fetch(asset('audio/'+id+'.wav'))
         .then(r=>r.arrayBuffer()).then(data=>audio.decodeAudioData(data)).then(buffer=>clips.set(id,buffer)).catch(()=>{});
@@ -60,7 +62,7 @@ function sound(id) {
   const voice=audio.createBufferSource(), volume=audio.createGain();
   voice.buffer=clips.get(id); voice.playbackRate.value=.91+Math.random()*.18;
   volume.gain.value=id==='turret'?.25:.36;
-  voice.connect(volume).connect(audio.destination); voice.start();
+  voice.connect(volume).connect(masterGain); voice.start();
 }
 function tone(frequency,start,duration,level,type='sine'){
   const wave=audio.createOscillator(), volume=audio.createGain();
@@ -68,7 +70,7 @@ function tone(frequency,start,duration,level,type='sine'){
   volume.gain.setValueAtTime(.0001,start);
   volume.gain.exponentialRampToValueAtTime(level,start+Math.min(duration*.12,.42));
   volume.gain.exponentialRampToValueAtTime(.0001,start+duration);
-  wave.connect(volume).connect(audio.destination);
+  wave.connect(volume).connect(masterGain);
   wave.start(start);wave.stop(start+duration+.02);
 }
 function ambience(){
@@ -211,6 +213,11 @@ $('use').addEventListener('click',()=>act());
 $('dusk').addEventListener('click',()=>{if(state?.stage==='day') state.ready=true;});
 $('sound-toggle').addEventListener('click',()=>{
   muted=!muted;
+  if(masterGain) {
+    const now=audio.currentTime;
+    masterGain.gain.cancelAndHoldAtTime(now);
+    masterGain.gain.linearRampToValueAtTime(muted?0:1,now+.035);
+  }
   const button=$('sound-toggle'), label=muted?'Unmute sound':'Mute sound';
   button.setAttribute('aria-label',label); button.title=label;
   button.textContent=muted?'×':'♪';
