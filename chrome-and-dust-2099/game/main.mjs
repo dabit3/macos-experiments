@@ -113,6 +113,7 @@ document.addEventListener('mousemove',e=>{
   if(document.pointerLockElement||pointer)turn(e.movementX,e.movementY);
 });
 document.addEventListener('pointerlockchange',()=>{
+  ui.pause.hidden=Boolean(document.pointerLockElement);
   if (!document.pointerLockElement && phase==='play' && !touchMode) overlay('pause');
 });
 window.addEventListener('blur',()=>{if(phase==='play')overlay('pause');});
