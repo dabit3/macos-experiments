@@ -7,6 +7,7 @@
     "countdown","callout","finish-title","record","leaderboard","splits","touch","unavailable"])el[id]=$(id);
   el.wordmark.src=art.wordmark;el.chip.src=art["items-5"];
   document.body.style.setProperty("--poster","url("+art.key+")");
+  if(art.selector)document.body.style.setProperty("--selector","url("+art.selector+")");
   document.documentElement.style.setProperty("--selection",R.CREW[0].color);
   let mode="title",race=R.create(),pick=0,track,modeTime=0,previous=null,callTime=0,announce="",ready=false,finishAt=Infinity;
   const storageKey="sunset.oceandrive.best.v2";
