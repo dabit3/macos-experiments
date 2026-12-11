@@ -4,6 +4,7 @@ export const abilities = [
   { name: 'Shield Dome', cooldown: 8, color: [.2, 1, .67] },
   { name: 'Drone Hack', cooldown: 6, color: [.78, .35, 1] }
 ];
+export const domeDuration = 3.25;
 
 const unit = {
   scout: { row: 1, hp: 58, radius: 16, speed: 105, interval: 1.6, range: 355, damage: 9, score: 140 },
@@ -18,21 +19,20 @@ export class Mission {
   constructor(geometry, sound = () => {}) {
     const {tile, tiles} = geometry;
     Object.assign(this, {tile, tiles, width: tiles[0].length * tile, height: tiles.length * tile,
-      sound, stage: 0, elapsed: 0, score: 0, enemies: [], caches: [], cover: [], gates: [],
-      shots: [], fx: [], particles: [], flashes: [], outcome: null, notice: '', noticeTime: 0, heat: 0});
+      sound, stage: 0, elapsed: 0, score: 0, enemies: [], caches: [], gates: [],
+      shots: [], fx: [], particles: [], flashes: [], damageInk: [], outcome: null, notice: '', noticeTime: 0,
+      heat: 0, shake: 0, impactPause: 0});
     for (const [row, cells] of tiles.entries()) {
       for (const [col, type] of cells.entries()) {
         const center = {x: (col + .5) * tile, y: (row + .5) * tile};
         if (type === 'start') this.hero = {...center, hp: 100, radius: 14, facing: 0, shield: 0, phase: 0, moving: false, cooldown: [0, 0, 0, 0]};
         else if (type === 'medbay') this.medbay = center;
         else if (type === 'breach') this.gates.push(center);
-        else if (type === 'cover') this.cover.push(center);
         else if (type === 'cache') this.caches.push({...center, used: false});
         else if (unit[type]) this.enemies.push({...center, ...unit[type], maxHp: unit[type].hp, type, sector: col < 15 ? 0 : 1,
           cooldown: 1.15 + this.enemies.length * .21, phase: 0, facing: Math.PI, control: 0, hit: 0, moving: false});
       }
     }
-    this.announce('LINK ACTIVE · CLEAR THE YARD', 3);
   }
 
   announce(text, time = 2.4) {
@@ -102,16 +102,21 @@ export class Mission {
   spark(x, y, color, count = 12) {
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2, speed = 35 + Math.random() * 180;
-      this.particles.push({x, y, dx: Math.cos(angle) * speed, dy: Math.sin(angle) * speed, color, ttl: .17 + Math.random() * .37});
+      this.particles.push({x, y, dx: Math.cos(angle) * speed, dy: Math.sin(angle) * speed, color,
+        ttl: .17 + Math.random() * .37, size: 1.5 + Math.random() * 3.5});
     }
   }
 
   damage(enemy, hp) {
     if (enemy.hp <= 0) return;
+    this.damageInk.push({x: enemy.x, y: enemy.y - 32, hp: Math.min(hp, enemy.hp), ttl: .63});
     enemy.hp = Math.max(0, enemy.hp - hp);
     enemy.hit = .18;
     this.spark(enemy.x, enemy.y, [1, .41, .19], enemy.hp ? 7 : 23);
-    if (!enemy.hp) this.score += enemy.score;
+    if (!enemy.hp) {
+      enemy.death = 0;
+      this.score += enemy.score;
+    }
   }
 
   wound(hp) {
@@ -120,7 +125,9 @@ export class Mission {
       return;
     }
     this.hero.hp = Math.max(0, this.hero.hp - hp);
+    this.hero.hit = .18;
     this.heat = .42;
+    this.shake = Math.max(this.shake, .18);
     if (this.hero.hp <= 0) this.outcome = 'lost';
   }
 
@@ -135,6 +142,7 @@ export class Mission {
     const ability = abilities[index];
     let x = hero.x, y = hero.y, size = 145, ttl = .42, end;
     hero.cooldown[index] = ability.cooldown;
+    hero.attack = index === 1 ? .19 : .28;
     if (index === 0) {
       x += dx * 30;
       y += dy * 30;
@@ -142,7 +150,9 @@ export class Mission {
         const align = Math.cos(direction(hero, enemy) - angle);
         if (!enemy.control && distance(hero, enemy) <= enemy.radius + 84 && align > -.22 && this.clearLine(hero, enemy)) {
           this.damage(enemy, 76);
-          if (enemy.speed) this.move(enemy, dx * 30, dy * 30);
+          if (enemy.speed) enemy.knock = {x: dx * 290, y: dy * 290, ttl: .16};
+          this.impactPause = .045;
+          this.shake = .24;
         }
       }
     } else if (index === 1) {
@@ -161,7 +171,10 @@ export class Mission {
           reach = along;
         }
       }
-      if (hit) this.damage(hit, 36);
+      if (hit) {
+        this.damage(hit, 36);
+        this.shake = Math.max(this.shake, .105);
+      }
       end = {x: hero.x + dx * reach, y: hero.y + dy * reach};
       x += dx * Math.min(85, reach * .45);
       y += dy * Math.min(85, reach * .45);
@@ -169,8 +182,7 @@ export class Mission {
       ttl = .19;
       this.spark(end.x, end.y, ability.color, 7);
     } else if (index === 2) {
-      hero.shield = 3.25;
-      this.announce('DOME ACTIVE · INCOMING FIRE BLOCKED');
+      hero.shield = domeDuration;
       size = 178;
     } else {
       const target = this.nearest(hero, (enemy, d) => enemy.type !== 'warden' && !enemy.control && d < 370
@@ -179,10 +191,9 @@ export class Mission {
         target.control = 7;
         target.cooldown = .1;
         end = target;
-        this.announce('DRONE OVERRIDDEN · TEMPORARY ALLY');
       } else {
         hero.cooldown[index] = 1.1;
-        this.announce('NO LINK · AIM AT A DRONE WITHIN RANGE');
+        this.announce('No target');
       }
       size = 173;
     }
@@ -195,6 +206,8 @@ export class Mission {
     const hero = this.hero;
     const target = enemy.control ? this.nearest(enemy, (e, d) => !e.control && e !== enemy && d < 530) : hero;
     enemy.hit = Math.max(0, enemy.hit - dt);
+    enemy.attack = Math.max(0, (enemy.attack ?? 0) - dt);
+    enemy.warning = null;
     enemy.control = Math.max(0, enemy.control - dt);
     enemy.cooldown -= dt;
     enemy.moving = false;
@@ -203,7 +216,9 @@ export class Mission {
     if (d > 640) return;
     const visible = this.clearLine(enemy, target);
     enemy.facing = direction(enemy, target);
-    if (enemy.speed && (!visible || d > (enemy.type === 'warden' ? 95 : 185))) {
+    const windup = enemy.type === 'warden' ? .58 : enemy.type === 'turret' ? .45 : .23;
+    const charging = visible && d <= enemy.range && enemy.cooldown <= windup;
+    if (enemy.speed && !enemy.knock && !charging && (!visible || d > (enemy.type === 'warden' ? 95 : 185))) {
       if (!visible) {
         enemy.pathTime = (enemy.pathTime ?? 0) - dt;
         if (enemy.pathTime <= 0 || distance(enemy, enemy.corner) < 11) {
@@ -218,11 +233,15 @@ export class Mission {
       enemy.phase += dt * 7;
       enemy.moving = true;
     }
+    if (charging && enemy.cooldown > 0) enemy.warning = {x: target.x, y: target.y, charge: 1 - enemy.cooldown / windup};
     if (!visible || d > enemy.range || enemy.cooldown > 0) return;
     enemy.cooldown = enemy.interval;
+    enemy.attack = .23;
     const color = enemy.control ? [.62, .35, 1] : [1, .25, .3];
     const angle = direction(enemy, target);
     const muzzle = Math.min(enemy.radius + 8, distance(enemy, target));
+    this.flashes.push({x: enemy.x + Math.cos(angle) * muzzle, y: enemy.y + Math.sin(angle) * muzzle,
+      color, radius: 120, ttl: .16, life: .16});
     for (const spread of enemy.type === 'warden' ? [-.11, 0, .11] : [0]) {
       const a = angle + spread;
       this.shots.push({x: enemy.x + Math.cos(a) * muzzle, y: enemy.y + Math.sin(a) * muzzle,
@@ -235,6 +254,7 @@ export class Mission {
     if (this.outcome) return;
     this.elapsed += dt;
     this.heat = Math.max(0, this.heat - dt);
+    this.shake = Math.max(0, this.shake - dt);
     this.noticeTime = Math.max(0, this.noticeTime - dt);
     const hero = this.hero;
     const axis = Math.max(1, Math.hypot(controls.x, controls.y));
@@ -244,9 +264,21 @@ export class Mission {
     if (controls.aim) hero.facing = direction(hero, controls.aim);
     else if (hero.moving) hero.facing = Math.atan2(controls.y, controls.x);
     hero.shield = Math.max(0, hero.shield - dt);
+    hero.attack = Math.max(0, (hero.attack ?? 0) - dt);
+    hero.hit = Math.max(0, (hero.hit ?? 0) - dt);
     hero.cooldown = hero.cooldown.map(c => Math.max(0, c - dt));
     for (const index of controls.actions) this.cast(index, !controls.aim);
     for (const enemy of this.active()) this.enemyTurn(enemy, dt);
+    for (const enemy of this.enemies) {
+      if (enemy.knock) {
+        const k = enemy.knock;
+        this.move(enemy, k.x * dt, k.y * dt);
+        k.x *= Math.pow(.025, dt);
+        k.y *= Math.pow(.025, dt);
+        if ((k.ttl -= dt) <= 0) enemy.knock = null;
+      }
+      if (!enemy.hp) enemy.death += dt;
+    }
     for (const shot of this.shots) {
       shot.x += Math.cos(shot.angle) * shot.speed * dt;
       shot.y += Math.sin(shot.angle) * shot.speed * dt;
@@ -269,25 +301,26 @@ export class Mission {
       p.ttl -= dt;
     }
     this.particles = this.particles.filter(p => p.ttl > 0);
+    this.damageInk = this.damageInk.filter(mark => (mark.ttl -= dt) > 0);
     if (this.outcome) return;
     for (const cache of this.caches) {
       if (!cache.used && hero.hp < 100 && distance(hero, cache) < 25) {
         cache.used = true;
         hero.hp = Math.min(100, hero.hp + 43);
-        this.announce('FIELD PATCH · INTEGRITY RESTORED');
+        this.announce('Field patch');
       }
     }
     if (this.stage === 0 && !this.enemies.some(e => e.hp > 0 && !e.sector)) {
       this.stage = 1;
-      this.announce('BULKHEAD UNLOCKED · MOVE EAST', 3.5);
+      this.announce('Bulkhead unlocked', 3.5);
     }
     if (this.stage === 1 && hero.x >= this.gates[0].x + this.tile * .5) {
       this.stage = 2;
-      this.announce('RING BREACH · SECURE THE MED-BAY', 3.5);
+      this.announce('Ring breach', 3.5);
     }
     if (this.stage === 2 && !this.enemies.some(e => e.hp > 0 && e.sector)) {
       this.stage = 3;
-      this.announce('MED-BAY ONLINE · REACH THE GREEN BEACON', 3.5);
+      this.announce('Med-bay online', 3.5);
     }
     if (this.stage === 3 && distance(hero, this.medbay) <= 34) {
       this.score += 1000 + Math.max(0, 200 - Math.floor(this.elapsed)) * 5;

@@ -27,7 +27,7 @@ export class Controls {
         event.preventDefault();
         return;
       }
-      if (event.code === 'Enter' && !event.repeat && ready()) { start(); return; }
+      if (event.code === 'Enter' && !event.repeat && !event.target.matches?.('button') && ready()) { start(); return; }
       if (mapping[event.code] === undefined && !navigation.includes(event.code)) return;
       if (!abilityButton && event.target.matches?.('button') && event.code === 'Space') return;
       event.preventDefault();

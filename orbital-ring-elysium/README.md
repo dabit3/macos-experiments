@@ -25,8 +25,10 @@ Set `FAL_KEY` in your environment and install `pipeline/requirements.txt` into a
 
 - The canonical painting in `assets/style/style_key.png` anchors every edit. The dense-perception endpoint accepts only one source image, so it receives the corresponding style-anchored painting directly to preserve alignment.
 - The semantic PNG and its color legend drive collisions, pathfinding, gates, and spawns. Two overlapping edits paint the layout; the second gets a pasted strip from the first. The paired maps are feathered identically.
-- Four character turnaround sheets anchor four pose-guided motion strips. The postprocessor strips magenta, packs reusable albedo/normal atlases and exports frame metadata.
-- Four effect designs become one animation sheet with four painted spectrograms. Seeded Griffin–Lim reconstruction turns them into short Web Audio clips. The renderer combines the sheets with gameplay indicators, moving lights, and additive-looking beams.
+- After generating the base assets, run `python3 pipeline/edition.py ui`, `python3 pipeline/edition.py world`, and `python3 pipeline/edition.py motion` for the playable edition's menu art, arena textures, and animation atlases. Its four turnarounds anchor four-direction locomotion and idle, attack, hit, and defeat poses with paired normals.
+- Four effect designs become one animation sheet with four painted spectrograms. Seeded Griffin–Lim reconstruction turns them into short Web Audio clips. The renderer combines the sheets with gameplay indicators, moving lights, and beams. A separate low Web Audio drone changes tone after breaching the ring.
+
+The bundled Rajdhani font is licensed under the [SIL Open Font License](assets/fonts/OFL.txt).
 
 The committed WebP textures and WAV clips are the runtime assets. Fresh model outputs can vary even with the same seed; processing a fixed set of source images is deterministic.
 

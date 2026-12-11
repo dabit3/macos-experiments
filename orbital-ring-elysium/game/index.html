@@ -3,55 +3,74 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#101316">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23141520'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23ffd66e' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23ffd66e'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#11141a">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2311141a'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23d7b57e' stroke-width='2'/%3E%3Cpath fill='%2385e7ec' d='m16 6 2 8 8 2-8 2-2 8-2-8-8-2 8-2z'/%3E%3C/svg%3E">
   <title>Orbital Ring: Elysium Break</title>
   <link rel="stylesheet" href="ui.css">
 </head>
 <body>
   <main id="game" aria-label="Orbital Ring: Elysium Break">
     <canvas id="arena" aria-hidden="true"></canvas>
+    <canvas id="battle-ink" aria-hidden="true"></canvas>
+
     <div id="hud" hidden>
-      <div class="mission">
-        <div class="eyebrow"><span class="live-dot"></span> SALVAGE OPS <span class="divider">/</span> <span id="sector">01</span></div>
-        <div id="objective">Clear the scrapyard</div>
-        <div id="subobjective"></div>
+      <div class="journal">
+        <span class="crest" aria-hidden="true"></span>
+        <div><div id="sector">Scrapyard</div><div id="objective">Clear the scrapyard</div><div id="subobjective"></div></div>
       </div>
-      <div class="telemetry">
-        <div class="eyebrow">INTEGRITY <b id="hp">100</b></div>
-        <div class="meter" role="meter" aria-label="Suit integrity" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="life"></i></div>
-        <div class="eyebrow">SCORE <b id="score">00000</b></div>
+      <div class="radar" aria-label="Minimap">
+        <canvas id="map" width="256" height="108" aria-hidden="true"></canvas>
       </div>
-      <div class="comms" id="comms" role="status"></div>
-      <div class="pad" id="pad"><span id="stick"></span></div>
-      <div class="abilities" id="abilities" aria-label="Suit abilities">
-        <button class="ability punch" data-ability="0"><kbd>SPACE</kbd><span class="glyph">✦</span><span>Exo-Punch</span><i></i></button>
-        <button class="ability rail" data-ability="1"><kbd>LMB</kbd><span class="glyph">↗</span><span>Rail Rifle</span><i></i></button>
-        <button class="ability shield" data-ability="2"><kbd>Q</kbd><span class="glyph">◈</span><span>Shield Dome</span><i></i></button>
-        <button class="ability hack" data-ability="3"><kbd>E</kbd><span class="glyph">⌁</span><span>Drone Hack</span><i></i></button>
+      <div id="comms" class="stinger" role="status"></div>
+      <div id="pad" class="pad" aria-label="Movement joystick"><span id="stick"></span></div>
+      <div class="instrument">
+        <div class="suit">
+          <div class="portrait" aria-hidden="true"></div>
+          <div class="vitals">
+            <div class="suit-mark">SALVAGER<span id="score" aria-label="Score">00000</span></div>
+            <div class="meter integrity" role="meter" aria-label="Suit integrity" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="life"></i><b id="hp">100</b></div>
+            <div class="meter dome" role="meter" aria-label="Shield dome" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="dome"></i></div>
+          </div>
+        </div>
+        <div class="abilities" id="abilities" aria-label="Suit abilities">
+          <button class="ability punch" data-ability="0" aria-label="Exo-Punch"><span aria-hidden="true"></span><kbd>Space</kbd><i aria-hidden="true"></i></button>
+          <button class="ability rail" data-ability="1" aria-label="Rail Rifle"><span aria-hidden="true"></span><kbd>LMB</kbd><i aria-hidden="true"></i></button>
+          <button class="ability shield" data-ability="2" aria-label="Shield Dome"><span aria-hidden="true"></span><kbd>Q</kbd><i aria-hidden="true"></i></button>
+          <button class="ability hack" data-ability="3" aria-label="Drone Hack"><span aria-hidden="true"></span><kbd>E</kbd><i aria-hidden="true"></i></button>
+        </div>
       </div>
     </div>
-    <section id="briefing" class="overlay">
-      <div class="frame-corner tl"></div><div class="frame-corner tr"></div>
-      <div class="frame-corner bl"></div><div class="frame-corner br"></div>
-      <header class="brand"><span class="mark">◉</span> ORBITAL OPERATIONS <span class="divider">/</span> FIELD TERMINAL 08</header>
-      <div class="poster">
-        <div class="eyebrow"><span class="live-dot"></span> UNAUTHORIZED RESCUE MISSION</div>
-        <h1>ORBITAL<br>RING<span>.</span></h1>
-        <h2>ELYSIUM BREAK</h2>
-        <p>One suit. One shot at the cure. Cross the scrapyard, breach the private ring, and reach the orbital med-bay.</p>
-        <button id="launch" class="primary" disabled>LOADING FIELD KIT</button>
-        <div id="loading" role="status" class="eyebrow">ESTABLISHING UPLINK…</div>
+
+    <section id="briefing" class="briefing">
+      <div class="embers" aria-hidden="true"></div>
+      <h1 class="wordmark"><span>Orbital Ring: Elysium Break</span></h1>
+      <nav class="menu" aria-label="Main menu">
+        <button id="launch" class="metal" disabled>Start</button>
+        <button id="controls-menu" class="menu-link" aria-expanded="false" aria-controls="bindings">Controls</button>
+        <span id="loading" role="status">Loading</span>
+      </nav>
+      <div id="bindings" class="bindings ornate" hidden>
+        <h2>Controls</h2>
+        <dl>
+          <dt>Move</dt><dd>WASD / Left stick</dd>
+          <dt>Aim</dt><dd>Mouse / Right stick</dd>
+          <dt>Rail Rifle</dt><dd>Left click / RT</dd>
+          <dt>Exo-Punch</dt><dd>Space / A</dd>
+          <dt>Shield Dome</dt><dd>Q / LB</dd>
+          <dt>Drone Hack</dt><dd>E / RB</dd>
+        </dl>
+        <p>On touch, drag the stick and tap an ability.</p>
+        <button id="controls-back" class="menu-link">Back</button>
       </div>
-      <footer class="brief-controls"><span><b>WASD</b> Move</span><span><b>MOUSE</b> Aim &amp; fire</span><span><b>SPACE</b> Punch</span><span><b>Q</b> Shield</span><span><b>E</b> Hack</span><span>TOUCH / GAMEPAD READY</span></footer>
     </section>
-    <section id="result" class="overlay result" hidden>
-      <div class="poster">
-        <div id="result-label" class="eyebrow"></div>
+
+    <section id="result" class="result" hidden>
+      <div class="outcome ornate">
+        <div class="medal" aria-hidden="true"></div>
+        <div id="result-label"></div>
         <h2 id="result-title"></h2>
-        <p id="result-subtitle"></p>
-        <div id="result-score" class="eyebrow"></div>
-        <button id="retry" class="primary">REDEPLOY <span>↗</span></button>
+        <div id="result-score"></div>
+        <button id="retry" class="metal">Redeploy</button>
       </div>
     </section>
   </main>

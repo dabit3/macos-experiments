@@ -1,21 +1,24 @@
-import { abilities, Mission } from './mission.js';
+import { abilities, domeDuration, Mission } from './mission.js';
 import { ArenaView } from './renderer.js';
 import { Controls } from './input.js';
 
 const el = id => document.getElementById(id);
 const canvas = el('arena'), hud = el('hud'), briefing = el('briefing'), result = el('result');
 const launch = el('launch'), loading = el('loading'), retry = el('retry');
+const menu = el('controls-menu'), bindings = el('bindings'), back = el('controls-back');
+const map = el('map'), scope = map.getContext('2d');
+const battle = el('battle-ink'), ink = battle.getContext('2d');
 const buttons = [...document.querySelectorAll('[data-ability]')];
 const bestKey = 'orbital-ring-elysium.best';
 const stages = [
-  ['01 / SCRAPYARD', 'Clear the scrapyard'],
-  ['02 / AIRLOCK', 'Breach the bulkhead'],
-  ['03 / ELYSIUM', 'Secure the orbital ward'],
-  ['04 / MED-BAY', 'Reach the medical beacon']
+  ['Scrapyard', 'Clear the scrapyard'],
+  ['Airlock', 'Breach the bulkhead'],
+  ['Elysium', 'Secure the orbital ward'],
+  ['Med-bay', 'Reach the medical beacon']
 ];
 const offline = globalThis.ELY_FILES;
-const art = Object.fromEntries(['arena', 'actors', 'effects'].flatMap(name => [
-  [name, '../assets/processed/' + name + '.webp'], [name + 'Normal', '../assets/normals/' + name + '_normal.webp']
+const art = Object.fromEntries(Object.entries({arena: 'edition-arena', actors: 'edition-motion', effects: 'effects'}).flatMap(([name, file]) => [
+  [name, '../assets/processed/' + file + '.webp'], [name + 'Normal', '../assets/normals/' + file + '_normal.webp']
 ]));
 const sounds = ['punch', 'rail', 'shield', 'hack'].map(name => '../assets/audio/' + name + '.wav');
 const source = path => offline?.[path] ?? path;
@@ -30,6 +33,7 @@ class AudioBank {
   constructor() {
     this.samples = [];
     this.ready = false;
+    this.ambience = null;
   }
   preload() {
     this.ready = Promise.all(sounds.map(async path => {
@@ -52,10 +56,32 @@ class AudioBank {
           try { return clip && await this.context.decodeAudioData(clip); } catch { return null; }
         }))).then(clips => { this.samples = clips; });
       }
-      this.context.resume().catch(() => {});
+      this.context.resume().then(() => {
+        if (!this.ambience) this.startAmbience();
+      }).catch(() => {});
     } catch {
       // The arena remains playable if audio is unavailable.
     }
+  }
+  startAmbience() {
+    const context = this.context, gain = context.createGain(), swell = context.createOscillator();
+    const depth = context.createGain(), filter = context.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 195;
+    gain.gain.value = .012;
+    swell.frequency.value = .17;
+    depth.gain.value = .005;
+    swell.connect(depth).connect(gain.gain);
+    for (const frequency of [41.2, 61.74, 83.1]) {
+      const voice = context.createOscillator();
+      voice.type = 'triangle';
+      voice.frequency.value = frequency;
+      voice.connect(filter);
+      voice.start();
+    }
+    filter.connect(gain).connect(context.destination);
+    swell.start();
+    this.ambience = filter;
   }
   play(index) {
     const context = this.context, buffer = this.samples[index];
@@ -72,15 +98,58 @@ class AudioBank {
 let best = 0;
 try { best = Math.max(0, Number(localStorage.getItem(bestKey)) || 0); } catch {}
 const audio = new AudioBank();
-let mission, view, geometry, assetsReady = false;
-let prev = performance.now();
+let mission, view, geometry, mapBase, assetsReady = false;
+let prev = performance.now(), freeze = 0, inkDrawn = false;
+let mapTime = -1;
+const pending = new Set();
+
+function showBindings(open) {
+  bindings.hidden = !open;
+  launch.parentElement.hidden = open;
+  menu.setAttribute('aria-expanded', open);
+  (open ? back : menu).focus();
+}
+
+function makeMap(plan) {
+  const base = document.createElement('canvas');
+  base.width = map.width;
+  base.height = map.height;
+  const ink = base.getContext('2d');
+  const sx = base.width / plan.tiles[0].length, sy = base.height / plan.tiles.length;
+  plan.tiles.forEach((row, y) => row.forEach((tile, x) => {
+    const warm = x < 15;
+    ink.fillStyle = ({wall: '#101720', cover: warm ? '#4b382e' : '#334454', breach: '#7e5a43'})[tile]
+      ?? (warm ? '#795a42' : '#426375');
+    ink.fillRect(x * sx, y * sy, sx, sy);
+  }));
+  return base;
+}
+
+function updateMap(m) {
+  scope.drawImage(mapBase, 0, 0);
+  const sx = map.width / m.width, sy = map.height / m.height;
+  const box = view.view;
+  scope.strokeStyle = '#d9e9df80';
+  scope.strokeRect(box.x * sx, box.y * sy, box.width * sx, box.height * sy);
+  function marker(point, color, size) {
+    scope.fillStyle = color;
+    scope.fillRect(point.x * sx - size / 2, point.y * sy - size / 2, size, size);
+  }
+  for (const enemy of m.active()) marker(enemy, enemy.control ? '#c7a0ff' : '#ff8866', 4);
+  if (m.stage === 1) m.gates.forEach(gate => marker(gate, '#e9c17f', 4));
+  if (m.stage >= 2) marker(m.medbay, '#88ffbe', 7);
+  marker(m.hero, '#e1ffff', 6);
+}
 
 function start() {
-  if (!assetsReady || (mission && !mission.outcome)) return;
+  if (!assetsReady || !bindings.hidden || (mission && !mission.outcome)) return;
   audio.unlock();
   controls.reset();
+  pending.clear();
+  freeze = 0;
   mission = new Mission(geometry, index => audio.play(index));
   view.frame(mission, true);
+  mapTime = -1;
   briefing.hidden = result.hidden = true;
   hud.hidden = false;
   document.activeElement?.blur?.();
@@ -89,39 +158,83 @@ function start() {
 
 function updateHud() {
   const m = mission, h = m.hero;
+  if (audio.ambience) audio.ambience.frequency.value = m.stage < 2 ? 195 : 112;
   el('sector').textContent = stages[m.stage][0];
   el('objective').textContent = stages[m.stage][1];
   const threats = m.enemies.filter(e => e.hp > 0 && e.sector === (m.stage >= 2 ? 1 : 0)).length;
-  el('subobjective').textContent = m.stage === 1 ? 'Airlock open · east →'
-    : m.stage === 3 ? 'Follow the green cross · east →'
-    : threats + (threats === 1 ? ' hostile remaining' : ' hostiles remaining');
+  el('subobjective').textContent = m.stage === 1 ? 'Airlock →'
+    : m.stage === 3 ? 'Beacon →'
+    : threats + (threats === 1 ? ' hostile' : ' hostiles');
   el('hp').textContent = h.hp;
   el('life').style.width = h.hp + '%';
   el('life').parentNode.setAttribute('aria-valuenow', h.hp);
+  const shield = Math.round(100 * h.shield / domeDuration);
+  el('dome').style.width = shield + '%';
+  el('dome').parentNode.setAttribute('aria-valuenow', shield);
   el('score').textContent = String(m.score).padStart(5, '0');
   const notice = m.noticeTime ? m.notice : '';
   if (el('comms').textContent !== notice) el('comms').textContent = notice;
+  const keys = controls.mode === 'gamepad' ? ['A', 'RT', 'LB', 'RB'] : ['Space', 'LMB', 'Q', 'E'];
   buttons.forEach((button, index) => {
-    button.lastElementChild.style.width = Math.min(100, (1 - h.cooldown[index] / abilities[index].cooldown) * 100) + '%';
+    button.style.setProperty('--sweep', (1 - h.cooldown[index] / abilities[index].cooldown) * 360 + 'deg');
+    button.querySelector('kbd').textContent = keys[index];
   });
+  if (m.elapsed >= mapTime) {
+    updateMap(m);
+    mapTime = m.elapsed + .12;
+  }
 }
 
 function end() {
   const win = mission.outcome === 'won';
   best = Math.max(best, mission.score);
   try { localStorage.setItem(bestKey, String(best)); } catch {}
-  el('result-label').textContent = win ? 'COMPLETE / EXTRACTION SECURED' : 'TERMINATED / SUIT OFFLINE';
-  el('result-title').textContent = win ? 'MED-BAY SECURED.' : 'SIGNAL LOST.';
-  el('result-subtitle').textContent = win ? 'The treatment uplink is open. Bring them home.' : 'The ring held. Patch your suit and try the breach again.';
+  result.dataset.outcome = mission.outcome;
+  el('result-label').textContent = win ? 'Victory' : 'Defeat';
+  el('result-title').textContent = win ? 'MED-BAY SECURED' : 'SIGNAL LOST';
   el('result-score').textContent = 'SCORE ' + mission.score + '  /  BEST ' + best;
   result.hidden = false;
   hud.hidden = true;
   retry.focus();
 }
 
-const controls = new Controls(canvas, el('pad'), start, () => assetsReady && (!mission || !!mission.outcome));
+function drawInk(m) {
+  const width = battle.clientWidth, height = battle.clientHeight;
+  if (!m.damageInk.length) {
+    if (inkDrawn) ink.clearRect(0, 0, battle.width, battle.height);
+    inkDrawn = false;
+    return;
+  }
+  if (battle.width !== width || battle.height !== height) {
+    battle.width = width;
+    battle.height = height;
+  }
+  ink.clearRect(0, 0, width, height);
+  inkDrawn = true;
+  const box = view.view;
+  ink.font = '700 23px Rajdhani, monospace';
+  ink.textAlign = 'center';
+  ink.lineWidth = 3;
+  for (const mark of m.damageInk) {
+    const x = (mark.x - box.x) * width / box.width;
+    const y = (mark.y - box.y) * height / box.height - (.63 - mark.ttl) * 53;
+    ink.globalAlpha = Math.min(1, mark.ttl * 4);
+    ink.fillStyle = '#ffe6aa';
+    ink.strokeStyle = '#1c1119';
+    ink.strokeText(mark.hp, x, y);
+    ink.fillText(mark.hp, x, y);
+  }
+  ink.globalAlpha = 1;
+}
+
+const controls = new Controls(canvas, el('pad'), start, () => assetsReady && bindings.hidden && (!mission || !!mission.outcome));
 launch.addEventListener('click', start);
 retry.addEventListener('click', start);
+menu.addEventListener('click', () => showBindings(true));
+back.addEventListener('click', () => showBindings(false));
+addEventListener('keydown', event => {
+  if (event.code === 'Escape' && !bindings.hidden) showBindings(false);
+});
 canvas.addEventListener('webglcontextlost', event => {
   event.preventDefault();
   assetsReady = false;
@@ -129,7 +242,7 @@ canvas.addEventListener('webglcontextlost', event => {
   hud.hidden = result.hidden = true;
   briefing.hidden = false;
   launch.disabled = true;
-  loading.textContent = 'GRAPHICS CONTEXT LOST · RELOAD TO REDEPLOY';
+  loading.textContent = 'Graphics interrupted. Reload to play.';
 });
 
 function loop(now) {
@@ -140,13 +253,24 @@ function loop(now) {
   if (!mission || mission.outcome) {
     if (input.padStart) start();
   } else if (document.visibilityState === 'visible') {
-    const steps = Math.max(1, Math.ceil(dt / .025));
-    for (let i = 0; i < steps; i++) {
-      mission.step(dt / steps, input);
-      input.actions.clear();
+    for (const action of input.actions) pending.add(action);
+    const activeTime = Math.max(0, dt - freeze);
+    freeze = Math.max(0, freeze - dt);
+    if (activeTime > 0) {
+      const steps = Math.ceil(activeTime / .025);
+      for (let i = 0; i < steps; i++) {
+        mission.step(activeTime / steps, {...input, actions: pending});
+        pending.clear();
+        if (mission.impactPause > 0) {
+          freeze = mission.impactPause;
+          mission.impactPause = 0;
+          break;
+        }
+      }
     }
     view.frame(mission, false, frameTime);
     view.draw(mission, input.aim);
+    drawInk(mission);
     updateHud();
     if (mission.outcome) end();
   }
@@ -159,14 +283,14 @@ async function initialize() {
     audio.preload();
     const [plan, atlas] = await Promise.all([data('../assets/plan/geometry.json'), data('../assets/processed/atlas.json')]);
     geometry = plan;
+    mapBase = makeMap(plan);
     await view.load(Object.fromEntries(Object.entries(art).map(([name, path]) => [name, source(path)])), atlas);
     assetsReady = true;
     launch.disabled = false;
-    launch.innerHTML = 'BEGIN BREACH <span>↗</span>';
-    loading.textContent = best ? 'FIELD RECORD / ' + best : 'STATUS / UPLINK ACTIVE';
+    loading.textContent = '';
     requestAnimationFrame(loop);
   } catch (error) {
-    loading.textContent = 'UNABLE TO DEPLOY · ' + error.message;
+    loading.textContent = 'Unable to start: ' + error.message;
   }
 }
 

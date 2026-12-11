@@ -17,14 +17,15 @@ def data_url(path):
 def build():
     html = (GAME / "index.html").read_text()
     css = (GAME / "ui.css").read_text()
-    cover = "../assets/processed/cover.webp"
-    css = css.replace(cover, data_url(GAME / cover))
+    styles = set(re.findall(r'url\("([^"]+)"\)', css))
+    for path in sorted(styles):
+        css = css.replace(path, data_url(GAME / path))
     urls = {}
     for folder in ("processed", "normals", "audio", "plan"):
         for path in sorted((ROOT / "assets" / folder).iterdir()):
             if path.name not in ("atlas.json", "geometry.json") and path.suffix not in (".webp", ".wav"):
                 continue
-            if path.name == "cover.webp":
+            if f"../assets/{folder}/{path.name}" in styles or path.name == "cover.webp":
                 continue
             urls[f"../assets/{folder}/{path.name}"] = json.loads(path.read_text()) if path.suffix == ".json" else data_url(path)
     scripts = []

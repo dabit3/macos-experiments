@@ -33,9 +33,14 @@ def desktop(browser, url, save, errors):
     page.route("**/main.js", lambda route: route.fulfill(
         response=(response := route.fetch()), body=response.text() + TRACE))
     page.goto(url)
-    launch = page.get_by_role("button", name="BEGIN BREACH")
+    launch = page.get_by_role("button", name="Start")
     launch.wait_for()
     save(page, "title")
+    page.get_by_role("button", name="Controls").focus()
+    page.keyboard.press("Enter")
+    assert page.locator("#bindings").is_visible()
+    page.keyboard.press("Escape")
+    assert launch.is_visible()
     launch.click()
     state = lambda: page.evaluate("breachTrace()")
     page.wait_for_function("breachTrace().audio === 'running' && breachTrace().clips === 4")
@@ -61,6 +66,7 @@ def desktop(browser, url, save, errors):
             page.mouse.up()
 
     ability(2, "q", "shield")
+    assert int(page.locator(".dome").get_attribute("aria-valuenow")) > 0
     page.wait_for_function("breachTrace().target?.type === 'scout'", timeout=8000)
     s = state()
     aim(s["target"], s["view"])
@@ -126,11 +132,11 @@ def desktop(browser, url, save, errors):
     if firing:
         page.mouse.up()
     assert state()["outcome"] == "won", json.dumps(state(), default=str)
-    assert page.locator("#result-title").inner_text() == "MED-BAY SECURED."
+    assert page.locator("#result-title").inner_text() == "MED-BAY SECURED"
     best = page.evaluate("Number(localStorage.getItem('orbital-ring-elysium.best'))")
     assert best > 0
     save(page, "win")
-    page.get_by_role("button", name="REDEPLOY").click()
+    page.get_by_role("button", name="Redeploy").click()
     assert state()["hero"]["hp"] == 100
     page.keyboard.down("w")
     page.wait_for_function("breachTrace().hero.y < 367", timeout=8000)
@@ -139,10 +145,10 @@ def desktop(browser, url, save, errors):
     page.wait_for_function("breachTrace().hero.x > 421", timeout=8000)
     page.keyboard.up("d")
     page.wait_for_function("breachTrace().outcome === 'lost'", timeout=45000)
-    assert page.locator("#result-title").inner_text() == "SIGNAL LOST."
+    assert page.locator("#result-title").inner_text() == "SIGNAL LOST"
     assert page.evaluate("Number(localStorage.getItem('orbital-ring-elysium.best'))") == best
     save(page, "loss")
-    page.get_by_role("button", name="REDEPLOY").click()
+    page.get_by_role("button", name="Redeploy").click()
     focused_shortcuts(page)
     print(f"Desktop: keyboard, mouse, four abilities, audio, win and loss; {refresh:.1f} observed RAF FPS; best {best}")
     page.close()
@@ -191,7 +197,7 @@ def touch(browser, url, save, errors):
     page.route("**/main.js", lambda route: route.fulfill(
         response=(response := route.fetch()), body=response.text() + TRACE))
     page.goto(url)
-    page.get_by_role("button", name="BEGIN BREACH").tap()
+    page.get_by_role("button", name="Start").tap()
     pos = page.evaluate("breachTrace().hero.x")
     pad = page.locator("#pad").bounding_box()
     session = page.context.new_cdp_session(page)
