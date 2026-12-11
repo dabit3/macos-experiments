@@ -1,0 +1,64 @@
+import { deepEqual, equal, ok, throws } from 'node:assert/strict'
+import { test } from 'node:test'
+import { damageVitals, mergeObstacles, moveXZ, outcome, overlaps, parseCells, route, stormRadius } from './rules.js'
+
+const legend = {
+  cellsPerSide: 3, metersPerCell: 2, imagePixels: 3,
+  surfaces: {
+    ground: { color: '#626262', kind: 'floor' },
+    wall: { color: '#000000', kind: 'obstacle', heightMeters: 3 },
+    player: { color: '#111111', kind: 'spawn', actor: 'player' },
+    sniper: { color: '#222222', kind: 'spawn', actor: 'sniper', elevationMeters: 1.1, supportMaterial: 'wall' },
+  },
+}
+const pixels = new Uint8ClampedArray([0, 0, 98, 17, 98, 98, 34, 98, 98].flatMap(v => [v, v, v, 255]))
+
+test('semantic plan centers cells, merges obstacles, and preserves spawn elevations', () => {
+  const map = parseCells(pixels, 3, 3, legend)
+  deepEqual(map.spawns.map(({ actor, x, z }) => [actor, x, z]), [['player', -2, 0], ['sniper', -2, 2]])
+  deepEqual(mergeObstacles(map).map(({ id, w, h, d }) => [id, w, h, d]), [['wall', 4, 3, 2], ['vantage', 2, 1.1, 2]])
+})
+
+test('semantic plan rejects dimensions, unknown and transparent colors, and missing spawn', () => {
+  throws(() => parseCells(pixels, 2, 3, legend), /dimensions/)
+  for (const rgb of [[77, 77, 77, 255], [0, 0, 0, 0], [98, 98, 98, 255]]) {
+    const changed = pixels.slice()
+    changed.set(rgb, 12)
+    throws(() => parseCells(changed, 3, 3, legend), /color|player spawn/)
+  }
+})
+
+test('wall collisions allow sliding and jumping above low cover', () => {
+  const actor = { x: -1.5, z: 0, radius: 0.43 }
+  const wall = { x: 0, z: 0, w: 1, d: 4, h: 1 }
+  ok(overlaps(-0.8, 0, actor.radius, wall))
+  moveXZ(actor, 1, 0.2, [wall])
+  deepEqual(actor, { x: -1.5, z: 0.2, radius: 0.43 })
+  moveXZ(actor, 1, 0, [wall], 1.1)
+  equal(actor.x, -0.5)
+  moveXZ(actor, 1, 0, [])
+  equal(actor.x, 0.5)
+})
+
+test('arena routes around obstacles and avoids a deployed barrier', () => {
+  const plan = parseCells(pixels, 3, 3, legend)
+  equal(route(plan, { x: -2, z: 0 }, { x: 2, z: 0 }, []).x, 0)
+  equal(route(plan, { x: -2, z: 0 }, { x: 2, z: 0 }, [{ x: 0, z: 0, w: 1, d: 1 }]), null)
+  equal(route(plan, { x: -2, z: 0 }, { x: -2, z: 0 }, []), null)
+})
+
+test('storm waits, closes, and stops; outcomes respect shield bypass and zero hostiles', () => {
+  equal(stormRadius(0), 46)
+  equal(stormRadius(18), 46)
+  equal(stormRadius(68), 26.5)
+  equal(stormRadius(200), 7)
+  const vitals = { health: 100, shield: 75 }
+  damageVitals(vitals, 15)
+  deepEqual(vitals, { health: 100, shield: 60 })
+  damageVitals(vitals, 7, true)
+  deepEqual(vitals, { health: 93, shield: 60 })
+  equal(outcome(vitals.health, 1), null)
+  equal(outcome(vitals.health, 0), 'victory')
+  damageVitals(vitals, 200)
+  equal(outcome(vitals.health, 0), 'defeat')
+})

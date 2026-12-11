@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111526">
+  <meta name="description" content="A first-person survival arena. Eight hostiles. One collapsing perimeter.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='9' fill='%23131726'/%3E%3Cpath d='M24 5 42 37H6zM24 17l-9 16h18z' fill='%23ffb85e' fill-rule='evenodd'/%3E%3C/svg%3E">
+  <title>Dropzone Zero</title>
+</head>
+<body>
+  <canvas id="arena" aria-label="First-person arena"></canvas>
+  <div id="shade" aria-hidden="true"></div>
+  <div id="hud" hidden>
+    <header class="hud-header">
+      <div class="plate signal"><span class="eyebrow"><i></i> ARENA // 01</span><strong>DROPZONE ZERO</strong><small>SOLO SURVIVAL</small></div>
+      <div id="zone" class="plate zone"><span id="zone-label">STORM IN</span><strong id="zone-time">0:18</strong><span class="divider"></span><span>HOSTILES</span><strong id="hostiles">08</strong></div>
+      <div class="plate radar"><div><span class="eyebrow">TACTICAL RADAR</span><span aria-hidden="true">N ▲</span></div><canvas id="radar" width="192" height="192" aria-label="Tactical radar"></canvas></div>
+    </header>
+    <div class="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div id="hitmarker" aria-hidden="true">✕</div>
+    <div id="notice" class="notice" role="status"></div>
+    <footer class="hud-footer">
+      <div class="plate vitals">
+        <span class="eyebrow">OPERATOR VITALS</span>
+        <div class="vital-row"><span>SHIELD</span><strong id="shield">75</strong><div class="bar"><i id="shield-bar"></i></div></div>
+        <div class="vital-row"><span>HEALTH</span><strong id="health">100</strong><div class="bar"><i id="health-bar"></i></div></div>
+      </div>
+      <div class="loadout" aria-label="Weapon slots">
+        <div class="slot" data-weapon="0"><kbd>1</kbd><span>ASSAULT RIFLE</span></div>
+        <div class="slot" data-weapon="1"><kbd>2</kbd><span>SHOTGUN</span></div>
+        <div class="slot" data-weapon="2"><kbd>3</kbd><span>RAILGUN</span></div>
+      </div>
+      <div class="plate equipment">
+        <span class="eyebrow" id="weapon-name">ASSAULT RIFLE</span>
+        <div class="magazine"><strong id="ammo">30</strong><span id="reserve">/ 120</span><small id="reload-state">R RELOAD</small></div>
+        <div class="cover-status"><kbd>Q</kbd> TACTICAL COVER <strong id="cover-charges">02</strong><span id="recharge"></span></div>
+      </div>
+    </footer>
+  </div>
+
+  <section id="title" class="screen title-screen" aria-labelledby="title-heading">
+    <div class="mission-bar"><div class="brand"><span>▲</span> DZ–00</div><div><i></i> LINK ESTABLISHED <span class="mission-divider">/</span> SOLO OPS</div></div>
+    <div class="title-core">
+      <div class="eyebrow title-eyebrow"><i></i> TACTICAL ARENA <span></span> FIELD BRIEF 01</div>
+      <h1 id="title-heading">DROPZONE<br><em>ZERO<span>.</span></em></h1>
+      <p>Eight hostiles. One collapsing perimeter.<br>Deploy cover, control the center, and survive.</p>
+      <button id="deploy" type="button" disabled>DEPLOY <span aria-hidden="true">↗</span></button>
+      <div id="load-status" class="load-status" role="status">ESTABLISHING ARENA LINK…</div>
+    </div>
+    <div class="brief">
+      <div><strong>01 / MOVEMENT</strong><span><kbd>WASD</kbd> Move <kbd>SHIFT</kbd> Sprint <kbd>SPACE</kbd> Jump</span></div>
+      <div><strong>02 / COMBAT</strong><span><kbd>MOUSE</kbd> Aim / Fire <kbd>1–3</kbd> Weapons <kbd>R</kbd> Reload</span></div>
+      <div><strong>03 / COVER</strong><span><kbd>Q</kbd> <kbd>E</kbd> <kbd>RMB</kbd> Deploy wall</span><small>Keyboard aim: arrows · Fire: F</small></div>
+    </div>
+  </section>
+
+  <section id="result" class="screen result-screen" hidden aria-labelledby="result-heading">
+    <div class="result-card">
+      <span id="result-kicker" class="eyebrow">MISSION REPORT / DROPZONE 01</span>
+      <h2 id="result-heading"></h2>
+      <p id="result-detail"></p>
+      <div id="result-stats" class="result-stats"></div>
+      <button id="replay" type="button">PLAY AGAIN <span aria-hidden="true">↗</span></button>
+    </div>
+  </section>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

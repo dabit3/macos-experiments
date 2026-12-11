@@ -1,0 +1,21 @@
+{
+  "name": "dropzone-zero",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "oxlint",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "three": "^0.185.1"
+  },
+  "devDependencies": {
+    "oxlint": "^1.79.0",
+    "playwright": "^1.61.1",
+    "vite": "^8.2.2"
+  }
+}

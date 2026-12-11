@@ -1,0 +1,30 @@
+{
+  "models": {
+    "generate": "google/nano-banana-3",
+    "edit": "google/nano-banana-3/edit",
+    "dense": "google/nano-banana-3/dense-perception"
+  },
+  "palette": {
+    "chroma_key": "#FF00FF",
+    "storm": "#7762FF",
+    "twilight": "#1B2140",
+    "concrete": "#7B8496",
+    "tactical_amber": "#FFB545",
+    "tactical_cyan": "#59E9FF"
+  },
+  "image": {
+    "resolution": "2K",
+    "style_aspect_ratio": "16:9",
+    "output_format": "png"
+  },
+  "audio": {
+    "sample_rate": 44100,
+    "min_hz": 80,
+    "max_hz": 14000,
+    "duration": 0.7,
+    "fft_size": 1024,
+    "hop_size": 256,
+    "iterations": 32
+  },
+  "style_prompt": "Stylized painterly 2.5D/3D tactical sci-fi urban dropzone arena at twilight, crisp bold brushwork, vibrant storm-lit purple-blue sky with glowing amber/cyan tactical barricades, weathered concrete courtyard, shipping containers, neon-trimmed cover walls, dramatic rim lighting, high-contrast readable shapes, Fortnite meets Call of Duty tactical arena aesthetic."
+}

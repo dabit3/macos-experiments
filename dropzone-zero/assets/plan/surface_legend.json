@@ -1,0 +1,19 @@
+{
+  "imagePixels": 1024,
+  "cellsPerSide": 32,
+  "metersPerCell": 2.5,
+  "worldOrigin": "center",
+  "imageAxes": { "right": "+X", "down": "+Z" },
+  "surfaces": {
+    "courtyard": { "color": "#71859A", "kind": "floor" },
+    "dropzone": { "color": "#DBAB49", "kind": "floor" },
+    "perimeter": { "color": "#2E3346", "kind": "obstacle", "heightMeters": 7, "material": "wall_concrete" },
+    "container": { "color": "#43675F", "kind": "obstacle", "heightMeters": 3.1, "material": "container_metal" },
+    "barricade": { "color": "#A99C87", "kind": "obstacle", "heightMeters": 1.1, "material": "wall_concrete" },
+    "player": { "color": "#38D6F0", "kind": "spawn", "actor": "player" },
+    "trooper": { "color": "#F26560", "kind": "spawn", "actor": "trooper" },
+    "breacher": { "color": "#FF843C", "kind": "spawn", "actor": "breacher" },
+    "sniper": { "color": "#BCA7FF", "kind": "spawn", "actor": "sniper", "elevationMeters": 1.1, "supportMaterial": "wall_concrete" },
+    "storm": { "color": "#7037B8", "kind": "hazard" }
+  }
+}

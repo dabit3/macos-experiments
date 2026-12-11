@@ -1,0 +1,25 @@
+{
+  "frameSize": 512,
+  "columns": 4,
+  "rows": 1,
+  "frames": {
+    "idle": 0,
+    "advance": 1,
+    "fire": 2,
+    "stagger": 3
+  },
+  "archetypes": {
+    "trooper": {
+      "albedo": "processed/enemy_trooper_sheet.png",
+      "normal": "normals/enemy_trooper_sheet_normal.png"
+    },
+    "breacher": {
+      "albedo": "processed/enemy_breacher_sheet.png",
+      "normal": "normals/enemy_breacher_sheet_normal.png"
+    },
+    "sniper": {
+      "albedo": "processed/enemy_sniper_sheet.png",
+      "normal": "normals/enemy_sniper_sheet_normal.png"
+    }
+  }
+}
