@@ -8,6 +8,7 @@ Run from `sands-of-arrakis/` with Python 3, Pillow, NumPy and SciPy. For fal cal
 | `python pipeline/build_world.py` | Style key, terrain albedo, and paired surface normals. Cached raw chunks let an interrupted run resume; delete the matching `assets/raw/map-chunk-*.png` files after changing the plan, style or paint prompt. |
 | `python pipeline/build_assets.py` | Character turnarounds, pose guides, sprites, props, effects, and painted audio. Up to four fal jobs run concurrently; rerun to resume from cached raw images. Use `--only hero thumper worm_roar` to build selected assets. |
 | `python pipeline/build_ui.py` | Painted title, results banners, portrait, and ability icons in `assets/ui/`. Up to four fal jobs run concurrently; use `--only title_logo` to rebuild one image. Delete its `assets/raw/ui-*.png` cache entry to repaint it. |
+| `python pipeline/build_ui.py --only btn_play btn_play_again` | Painted menu plaques referencing the processed `assets/ui/title_logo.png`. |
 | `python pipeline/pose_guides.py guide.png idle stride brace lunge kneel` | Equal magenta-backed mannequin poses for image conditioning. |
 | `python pipeline/postprocess.py sprite-sheet.png atlas.png --cols 5 --rows 1` | RGBA atlas padded to power-of-two dimensions and JSON frame metadata with bottom-center pivots. |
 | `python pipeline/spectrogram_to_audio.py spectrogram.png fx.wav --duration 0.8 --frequency-scale log` | Mono 32 kHz WAV. Paint time left-to-right, logarithmic frequency bottom-to-top (80 Hz–14 kHz), and amplitude as brightness above black. |

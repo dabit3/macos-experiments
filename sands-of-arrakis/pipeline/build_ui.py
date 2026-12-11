@@ -25,6 +25,8 @@ LETTERING = {
                       "small crimson-ember seams. Dark and solemn, with high-contrast lettering."),
 }
 
+MENU = {"btn_play": "PLAY", "btn_play_again": "PLAY AGAIN"}
+
 SQUARES = {
     "hero_portrait": "Tight three-quarter head-and-shoulders portrait of a Fremen desert warrior "
                      "in a dark stillsuit hood and weathered ochre cloth. Unmistakable glowing "
@@ -63,9 +65,21 @@ def finish(image, width, transparent):
 
 
 def build_one(client, name, style_ref, output):
-    transparent = name in LETTERING
-    if transparent:
+    transparent = name in LETTERING or name in MENU
+    if name in MENU:
+        width, ratio = 640, "4:1"
+        subject = (
+            f'Replace the title with a single menu plaque reading exactly "{MENU[name]}". '
+            "Match the reference lettering: warm chiseled serif capitals in worn gold relief. "
+            "Lettering large and centered, crisp at small scale. Straight-edged rectangular "
+            "basalt slab, dark nearly black face with restrained layered stone bevels and a "
+            "narrow burnished iron lip. Four small dark forged iron rivets at the corners. "
+            "Wide, flat backplate, roughly four times wider than tall. Full straight horizontal "
+            "and vertical sides, square corners, no flares, points, polygon, extension, or glow."
+        )
+    elif transparent:
         width, ratio, subject = LETTERING[name]
+    if transparent:
         layout = ("Individual sculpted commercial game title art, front-on orthographic, "
                   "horizontal centered silhouette fully inside frame. Outside the exact outline "
                   "use perfectly flat solid #FF00FF RGB magenta, including gaps between letters; "
@@ -76,8 +90,10 @@ def build_one(client, name, style_ref, output):
         layout = ("Full-bleed square hand-painted in-game artwork. One clear central focal point "
                   "with crisp value separation at 48 pixels. No text, numerals, border, "
                   "frame, UI chrome, watermark or composite sheet.")
-    prompt = ("Use the reference for the Arrakis material and lighting palette only; do not "
-              "reproduce its scene. Painterly high-end dark-fantasy game art, sharp shape design, "
+    reference = ("Use the reference for the material and letterforms, not its outline or words. "
+                 if name in MENU else
+                 "Use the reference for the Arrakis material and lighting palette only; do not reproduce its scene. ")
+    prompt = (reference + "Painterly high-end dark-fantasy game art, sharp shape design, "
               "hand-worked surfaces, confident lighting and detail concentrated at the focal "
               f"point. {subject} {layout}")
     key = f"ui-{name}"
@@ -91,31 +107,46 @@ def build_one(client, name, style_ref, output):
     return image.size
 
 
+def build_batch(pool, client, names, reference, output):
+    jobs = {pool.submit(build_one, client, name, reference, output): name for name in names}
+    failures = []
+    for job in as_completed(jobs):
+        name = jobs[job]
+        try:
+            width, height = job.result()
+        except Exception as exc:
+            failures.append(name)
+            print(f"{name}: FAILED: {exc}", flush=True)
+        else:
+            print(f"{name}: {width}x{height}", flush=True)
+    return failures
+
+
 def build_ui(client, names):
     output = ASSETS / "ui"
     output.mkdir(exist_ok=True)
-    style = open_rgb(ASSETS / "style" / "style_key.png")
-    style.thumbnail((1280, 1280), Image.Resampling.LANCZOS)
-    style_ref = image_uri(style, "JPEG", quality=89)
+    artwork = [name for name in names if name not in MENU]
+    menu = [name for name in names if name in MENU]
     failures = []
     with ThreadPoolExecutor(max_workers=4) as pool:
-        jobs = {pool.submit(build_one, client, name, style_ref, output): name for name in names}
-        for job in as_completed(jobs):
-            name = jobs[job]
-            try:
-                width, height = job.result()
-            except Exception as exc:
-                failures.append(name)
-                print(f"{name}: FAILED: {exc}", flush=True)
-            else:
-                print(f"{name}: {width}x{height}", flush=True)
+        if artwork:
+            style = open_rgb(ASSETS / "style" / "style_key.png")
+            style.thumbnail((1280, 1280), Image.Resampling.LANCZOS)
+            failures.extend(build_batch(pool, client, artwork, image_uri(style, "JPEG", quality=89), output))
+        if menu:
+            title_path = output / "title_logo.png"
+            if "title_logo" in failures or not title_path.is_file():
+                raise SystemExit("Menu plaques require title_logo.png; build title_logo first.")
+            with Image.open(title_path) as title:
+                reference = image_uri(title)
+            failures.extend(build_batch(pool, client, menu, reference, output))
     if failures:
         raise SystemExit(f"{len(failures)} UI jobs failed: {', '.join(failures)}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Paint title, results banners, and HUD art with fal")
-    options = tuple((*LETTERING, *SQUARES))
+    options = tuple((*LETTERING, *SQUARES, *MENU))
     parser.add_argument("--only", nargs="+", choices=options, default=options)
     args = parser.parse_args()
     build_ui(FalClient(), dict.fromkeys(args.only))

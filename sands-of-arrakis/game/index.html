@@ -17,7 +17,9 @@
     <section id="title-screen" class="screen title-screen" aria-labelledby="game-title">
       <div class="title-dust" aria-hidden="true"></div>
       <h1 id="game-title"><img src="../assets/ui/title_logo.png" alt="Sands of Arrakis: Spice Siege"></h1>
-      <button class="primary" id="start" type="button" disabled>PLAY</button>
+      <button class="menu-plaque" id="start" type="button" aria-label="Play" disabled>
+        <img src="../assets/ui/btn_play.png" alt="">
+      </button>
       <p id="loading" role="status">Loading…</p>
       <noscript>JavaScript is required to play.</noscript>
     </section>
@@ -70,7 +72,9 @@
       <dl class="results"><div><dt>Spice</dt><dd id="final-spice"></dd></div>
         <div><dt>Defeated</dt><dd id="final-kills"></dd></div>
         <div><dt>Time</dt><dd id="final-time"></dd></div></dl>
-      <button class="primary" type="button" id="again">PLAY AGAIN</button>
+      <button class="menu-plaque" id="replay" type="button" aria-label="Play Again">
+        <img src="../assets/ui/btn_play_again.png" alt="">
+      </button>
     </section>
 
     <button id="mute" type="button" aria-label="Mute audio" aria-pressed="false">

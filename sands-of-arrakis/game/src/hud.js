@@ -124,7 +124,7 @@ export class HUD {
     play.disabled = false;
     play.addEventListener("click", start);
     play.focus({ preventScroll: true });
-    $("again").addEventListener("click", start);
+    $("replay").addEventListener("click", start);
     const mute = $("mute");
     mute.addEventListener("click", () => {
       audio.unlock();
@@ -147,7 +147,7 @@ export class HUD {
         setText($("final-spice"), `${g.spice} / ${QUOTA}`);
         setText($("final-kills"), String(g.kills));
         setText($("final-time"), clock(g.time));
-        $("again").focus({ preventScroll: true });
+        $("replay").focus({ preventScroll: true });
       }
     }
     if (g.phase !== "playing") return;
