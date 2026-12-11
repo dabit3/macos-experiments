@@ -76,7 +76,7 @@
   const neon = [
     { x: 29, y: 84, text: "NIGHT", tag: "MARKET / 09", color: "#7df5fa", rgb: [.18, .8, .9] },
     { x: 63, y: 24, text: "VOID", tag: "TRANSIT SYS.", color: "#ffbc76", rgb: [1, .48, .14] },
-    { x: 89, y: 78, text: "RR–09", tag: "EXTRACTION", color: "#79f2e3", rgb: [.12, .85, .67] }
+    { x: 89, y: 78, text: "RR-09", tag: "TRANSIT HUB", color: "#79f2e3", rgb: [.12, .85, .67] }
   ];
   const rainy = Array.from({ length: 180 }, (_, i) => ({ x: (i * .618034) % 1, y: (i * .414214) % 1,
     speed: 425 + i % 7 * 40, length: 8 + i % 13, layer: i % 3 }));
@@ -111,27 +111,29 @@
     }
 
     async load() {
-      const ids = ["market", "detective", "stalker", "gunner", "warden", "blaster", "scanner", "dash", "patch"];
-      if (location.protocol === "file:") await loadOfflineTextures();
+      const ids = ["market", "detective", "stalker", "gunner", "warden", "blaster", "scanner", "dash", "patch",
+        "bolt", "impact", "splash", "death"];
+      if (location.protocol === "file:" && !window.OFFLINE_TEXTURES) await loadOfflineTextures();
       await Promise.all(ids.map(async id => {
         const sources = await Promise.all(["processed", "normals"].map(dir => {
           const file = `${dir}/${id}.webp`;
           return loadImage(window.OFFLINE_TEXTURES?.[file] || `assets/${file}`);
         }));
-        this.sheets[id] = { textures: sources.map(image => this.texture(image)), width: sources[0].width, height: sources[0].height };
+        this.sheets[id] = { textures: sources.map((image, i) => this.texture(image, i === 0)),
+          width: sources[0].width, height: sources[0].height };
       }));
     }
 
-    texture(image) {
+    texture(image, pixelated) {
       const gl = this.gl;
       const texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      const filter = pixelated ? gl.NEAREST : gl.LINEAR;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-      gl.generateMipmap(gl.TEXTURE_2D);
       return texture;
     }
 
@@ -152,26 +154,30 @@
       }
     }
 
-    follow(player, snap) {
+    follow(player, snap, shake, time) {
       const w = this.width, h = this.height, c = this.camera;
       const z = clamp(Math.max(w / 1320, h / 810), .78, 1.4);
       const [px, py] = project(player.x, player.y);
-      const x = w * .5 - px * z;
-      const y = h * .53 - py * z;
+      const [fx, fy] = player.facing;
+      const lead = player.moving ? 22 : 6;
+      const x = w * .5 - px * z - (fx - fy) * lead;
+      const y = h * .53 - py * z - (fx + fy) * lead * .6;
       c.x += (x - c.x) * (snap ? 1 : .14);
       c.y += (y - c.y) * (snap ? 1 : .14);
       c.zoom = z;
+      c.shakeX = Math.round(Math.sin(time * 111) * shake);
+      c.shakeY = Math.round(Math.cos(time * 96) * shake * .55);
     }
 
     screen(x, y, offset = 0) {
       const c = this.camera;
       const [u, v] = project(x, y);
-      return [u * c.zoom + c.x, (v - offset) * c.zoom + c.y];
+      return [u * c.zoom + c.x + c.shakeX, (v - offset) * c.zoom + c.y + c.shakeY];
     }
 
     aim(x, y) {
       const c = this.camera;
-      return unproject((x - c.x) / c.zoom, (y - c.y) / c.zoom);
+      return unproject((x - c.x - c.shakeX) / c.zoom, (y - c.y - c.shakeY) / c.zoom);
     }
 
     draw(id, x, y, w, h, emission = 0, cell = 0, row = 0, cols = 1, rows = 1) {
@@ -181,8 +187,8 @@
     }
 
     drawMarket() {
-      const sheet = this.sheets.market, { x, y, zoom } = this.camera;
-      const bounds = [-x / zoom, -y / zoom, this.width / zoom, this.height / zoom];
+      const sheet = this.sheets.market, { x, y, zoom, shakeX, shakeY } = this.camera;
+      const bounds = [-(x + shakeX) / zoom, -(y + shakeY) / zoom, this.width / zoom, this.height / zoom];
       const uv = bounds.map((value, i) => value / (i % 2 ? sheet.height : sheet.width));
       this.quad(sheet, bounds, uv, 0);
     }
@@ -219,28 +225,41 @@
 
     render(m, time, snap) {
       this.resize();
-      this.follow(m.player, snap);
+      this.follow(m.player, snap, m.shake || 0, time);
       const { gl, ctx, width: w, height: h, camera: c } = this;
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform2f(this.uniforms.viewport, w, h);
-      gl.uniform3f(this.uniforms.camera, c.x, c.y, c.zoom);
+      gl.uniform3f(this.uniforms.camera, c.x + c.shakeX, c.y + c.shakeY, c.zoom);
       this.lighting(m, time);
       this.drawMarket();
-      const actors = [{ ...m.player, type: "detective" }, ...m.enemies].sort((a, b) => (a.x + a.y) - (b.x + b.y));
+      const actors = [{ ...m.player, type: "detective" }, ...m.enemies, ...m.fallen]
+        .sort((a, b) => (a.x + a.y) - (b.x + b.y));
       for (const a of actors) {
         const [x, y] = project(a.x, a.y);
         const size = a.type === "warden" ? 99 : 78;
-        const col = a.action > 0 || a.dashing > 0 ? 3 : a.moving ? 1 + Math.floor(m.time * 9) % 2 : 0;
+        const col = a.gone ? 7 : a.flash > 0 ? 6 : a.telegraph ? 4 : a.action > 0 ? (a.action > .13 ? 5 : 4)
+          : a.moving ? 2 + Math.floor(m.time * 10) % 2 : Math.floor(m.time * 2) % 2;
+        if (a.dashing) for (let i = 3; i > 0; i--) {
+          const [u, v] = project(a.x - a.dashDirection[0] * i * 1.5, a.y - a.dashDirection[1] * i * 1.5);
+          this.draw(a.type, u - size * .45, v - size + 4, size * .9, size, -.34 + (3 - i) * .14,
+            col, a.direction, ...ATLASES.character);
+        }
         this.draw(a.type, x - size * .5, y - size + 4, size, size,
-          a.type === "detective" ? .32 : .12, col, a.direction, ...ATLASES.character);
+          a.flash > 0 ? .85 : a.type === "detective" ? .32 : .12, col, a.direction, ...ATLASES.character);
       }
       for (const e of m.effects) {
         if (!this.sheets[e.id]) continue;
         const [x, y] = project(e.x, e.y);
         const frame = Math.min(3, Math.floor(4 * e.age / e.ttl));
-        const size = { scanner: 94, blaster: 52, dash: 88, patch: 63 }[e.id];
+        const size = { scanner: 94, blaster: 52, dash: 88, patch: 63, splash: 25, impact: 42, death: 81 }[e.id];
         this.draw(e.id, x - size / 2, y - size * .64 - (e.id === "blaster" ? 28 : 0), size, size,
           .65, frame % 2, Math.floor(frame / 2), ...ATLASES.gadget);
+      }
+      for (const bolt of m.bolts) {
+        const [x, y] = project(bolt.x, bolt.y);
+        const frame = Math.min(3, Math.floor(4 * bolt.age / bolt.ttl));
+        this.draw("bolt", x - 9, y - (bolt.friendly ? 39 : 29), 18, 15, .68,
+          frame % 2, Math.floor(frame / 2), ...ATLASES.gadget);
       }
       ctx.clearRect(0, 0, w, h);
       this.markers(m, time);
@@ -274,10 +293,8 @@
         ctx.fillRect(-3, -26 * z, frame, 32 * z);
         ctx.strokeRect(-3, -26 * z, frame, 32 * z);
         ctx.fillStyle = color;
-        ctx.font = `900 ${17 * z}px monospace`;
-        ctx.fillText(text, 4, -8 * z);
-        ctx.font = `700 ${7 * z}px monospace`;
-        ctx.fillText(tag, 4, 1 * z);
+        RainPixel.draw(ctx, text, 4, -19 * z, 2, color);
+        RainPixel.draw(ctx, tag, 4, -2 * z, 1, color);
         ctx.restore();
       }
       for (const clue of m.evidence) {
@@ -300,19 +317,22 @@
         ctx.restore();
         if (distance(player, clue) < 16) {
           ctx.fillStyle = "#ffe2aa";
-          ctx.font = "700 10px monospace";
-          ctx.fillText("BASELINE / 0" + (clue.index + 1), x + 9, sy - 4);
+          RainPixel.draw(ctx, "BASELINE / 0" + (clue.index + 1), x + 9, sy - 4, 1, "#ffe2aa");
         }
       }
       if (m.phase === "extract") {
         const [x, y] = this.screen(m.exit.x, m.exit.y);
         for (let i = 0; i < 3; i++) this.ellipse(x, y, (18 + i * 9 + Math.sin(time * 5) * 3) * z, "#75ffc7", 1 - i * .2);
         ctx.fillStyle = "#9fffd8";
-        ctx.font = "bold 12px monospace";
-        ctx.fillText("EXTRACTION", x + 13, y - 20);
+        RainPixel.draw(ctx, "EXTRACTION", x + 13, y - 20, 1, "#9fffd8");
       }
       this.ellipse(...this.screen(player.x, player.y), 13 * z, player.immune > 0 ? "#eeeaff" : "#83e9f2", .75);
       for (const e of m.enemies) {
+        if (e.telegraph) {
+          const [u, v] = this.screen(e.x, e.y);
+          this.ellipse(u, v, 20 * z, e.spec.color, .85);
+          RainPixel.draw(ctx, "!", u - 5, v - 78 * z, 2, e.spec.color);
+        }
         const [x, y] = this.screen(e.x, e.y, e.type === "warden" ? 96 : 75);
         ctx.fillStyle = "#161c26";
         ctx.fillRect(x - 11, y, 22, 3);
@@ -334,6 +354,7 @@
         ctx.restore();
       }
       for (const e of m.effects) {
+        if (e.id === "splash" || e.id === "death") continue;
         const t = e.age / e.ttl;
         const [x, y] = this.screen(e.x, e.y, e.id === "impact" ? 30 : 0);
         const r = (e.id === "scanner" ? 133 : e.id === "dash" ? 68 : 26) * t + 4;

@@ -7,8 +7,8 @@ from PIL import Image, ImageDraw
 
 from chunk_stitcher import SIZE, context, stitch
 from nb_fal import ROOT, render
-from pose_guides import guide
-from postprocess import atlas
+from pose_guides import POSES, guide
+from postprocess import atlas, pixel_art
 from spectrogram_to_audio import convert
 
 ASSETS = ROOT / "assets"
@@ -19,13 +19,16 @@ PLAN = ASSETS / "plan/map_plan.png"
 NORMALS = ASSETS / "normals"
 AUDIO = ASSETS / "audio"
 STYLE_PROMPT = (
-    "Original AAA neo-noir game style key for Rainrunner 2049, an isometric 2.5D painted overhead shot "
-    "of a rain-soaked futuristic Asian night market beneath an elevated transit line. A small anonymous "
-    "detective in a charcoal raincoat stands in the broad wet pedestrian street. Cinematic real materials, "
-    "bold pools of icy cyan and warm amber practical lights, bruised indigo shadows, dark roofs with corrugated "
-    "metal, translucent cyan holo signs and one orange noodle shop lantern, reflected neon in asphalt puddles, "
-    "rain mist, rich detailed slick concrete and moody chiaroscuro, legible silhouettes, diagonal isometric "
-    "architecture. No text or borders."
+    "A real screenshot of an exceptionally beautiful hand-pixeled isometric arcade RPG environment: Rainrunner 2049. "
+    "Each square pixel cluster has a deliberate hard aliased silhouette; pixel-level readability and contrasting chunky "
+    "color ramps like a high-end vintage arcade cabinet, NOT a smooth illustration. Low 2.5D overhead game view showing "
+    "broad rain drenched stone street and densely clustered futuristic Asian night market stalls framing the edge, cyan "
+    "and amber, asymmetric palette. Strong value hierarchy: slate blue-silver pavement (middle values), bright rich amber "
+    "orange noodle stalls (not brown), saturated deep petrol and turquoise reflections, ice cyan holographic signs, purple "
+    "shadows as accents. Bright pools are small and concentrated; visibly wet pavement, irregular flat puddles, grates, "
+    "rusted rails, wires, neon tubes; no characters, type, HUD, blur, bloom, photography or 3D render. Very dense industrial "
+    "layers at the perimeter, rainy night, many intense cyan or yellow lights but mostly midtone paving. Dark shadow border "
+    "with crossing maintenance walkway."
 )
 SURFACES = {
     "roof": "#17303f", "lane": "#434d55", "market": "#575154", "tram": "#54483e",
@@ -46,6 +49,18 @@ GADGETS = {
     "scanner": ("thin cyan sonar ring viewed at a shallow angle", "two rising narrow blue harmonics amid quiet mid-frequency ripples", 0.58),
     "dash": ("violet elliptical motion wake with electric sparks", "purple downward shear with crackling high scattered frequencies", 0.44),
     "patch": ("green concentric healing glow over a small cross", "two rising soft emerald harmonic steps with fast decay", 0.52),
+}
+EXTRA_EFFECTS = {
+    "bolt": "a short narrow glowing horizontal plasma projectile, amber core and white-hot tip",
+    "impact": "a hot white and amber collision of tiny angular metal shards and electrical sparks",
+    "splash": "a tiny low cyan rain splash and fading puddle ring at ground level",
+    "death": "a violent flash of violet electrical discharge and disintegrating replicant fragments",
+}
+INTERFACE = {
+    "title": ("01a2643a-2de2-76f1-bb2a-731853459d26", (800, 450), 96),
+    "logo": ("01a2643a-5d6a-7a50-a97c-2ac5a8f2d951", (440, 150), 64),
+    "portrait": ("01a2643a-2dd5-7b91-80f4-481099cba0d9", (96, 96), 40),
+    "frame": ("01a2643a-2ddf-7cc0-bcc4-569631d627db", (64, 64), 24),
 }
 
 
@@ -94,13 +109,15 @@ def normal(sheet, label, prompt):
 def world():
     prompt = (
         "Paint the second reference, the semantic map tile, into the exact overhead isometric rainy "
-        "neo-noir elaborated material style of the FIRST reference. The SEMANTIC IMAGE is the exact composition "
+        "hand-pixeled, hard-edge, isometric game style of the FIRST reference. The SEMANTIC IMAGE is the exact composition "
         "to reproduce edge to edge (do not recenter, crop or add framing). Dark navy southeast-facing exterior "
         "roof/street edge; neutral gray giant empty central open walkable wet asphalt and concrete; warm gray "
         "mid-tone patches are flat inset market pavement and tram tracks. Purple and teal rectangles inside "
         "the pavement diamond are small tightly bounded low obstacles only. Preserve all masses, diagonals and "
         "negative space exactly. Render textures, puddles, cables, painted marks and grounded practical "
-        "lighting; dark futuristic market booths, cyan light bars and amber lanterns ONLY around the edges. "
+        "lighting; dark futuristic market booths, holographic cyan signs and rich amber noodle stall lanterns "
+        "ONLY around the edges. Large irregular puddles with turquoise and amber reflections, textured slate paving, "
+        "crisp clustered pixel detail. Do not use generic blank asphalt, blurred bloom or realistic render. "
         "Ground view from about 48 degrees above; no foreground obstructions, people, labels or text. "
     )
     left = render("edit", RAW / "market-west.png", prompt, [STYLE, context(PLAN, RAW / "plan-west.png")], "4:5")
@@ -108,7 +125,7 @@ def world():
                    [STYLE, context(PLAN, RAW / "plan-east.png", left)], "4:5")
     color = stitch(left, right)
     color.save(RAW / "market.png")
-    color.save(PLAY / "market.webp", quality=91)
+    pixel_art(color, (768, 512), 96).resize(SIZE, Image.Resampling.NEAREST).save(PLAY / "market.webp", lossless=True)
     for side, file in (("west", left), ("east", right)):
         normal(file, "market-" + side, "Camera-space normals for a wet ground plane and market roofs, ignore color and reflections.")
     stitch(RAW / "market-west_normal.png", RAW / "market-east_normal.png").save(NORMALS / "market.webp", lossless=True)
@@ -118,26 +135,34 @@ def character(item):
     name, description = item
     design = render("edit", RAW / f"{name}-design.png",
                     f"Four-view production turnaround front, three-quarter, profile, and back, {description}. "
-                    "Same cinematic painted realism as style reference. Full body, bright solid #FF00FF background, no text.",
+                    "Arcade pixel-art figure with a bold readable silhouette, controlled color ramps, clean pixel "
+                    "clusters, and sharper, brighter rim lighting than the style reference environment. Full body, "
+                    "bright solid #FF00FF background, no text.",
                     [STYLE])
-    poses = guide(RAW / f"{name}-poses.png")
-    sheet = render("edit", RAW / f"{name}.png",
-                   f"Exactly four columns x four rows, no borders or letters; paint the exact costume and materials from reference two ({description}) "
-                   "over each mannequin in reference three, keeping consistent scale and feet contacts. Front three-quarter facing left, "
-                   "front three-quarter right, back three-quarter left, back three-quarter right, one per row. Columns are idle, "
-                   "walk contact left, walk contact right, leaning action. Each cell must contain an entire isolated figure, "
-                   "from boots to head, on an EXACT pure magenta #FF00FF background, no shadows, 48-degree overhead game camera.",
-                   [STYLE, design, poses], "3:4")
-    norm = normal(sheet, name, "Camera-space normals for each character; ignore the flat magenta background.")
-    flags, directions = atlas(sheet, norm, 4, 4, 128)
-    flags.save(PLAY / f"{name}.webp", quality=94)
-    directions.save(NORMALS / f"{name}.webp", lossless=True)
+    color, normals = [Image.new("RGBA", (512, 256)) for _ in range(2)]
+    for group, moves in enumerate(POSES):
+        label = f"{name}-{'action' if group else 'movement'}"
+        poses = guide(RAW / f"{label}-poses.png", action=bool(group))
+        sheet = render("edit", RAW / f"{label}.png",
+                       f"Exactly four columns x four rows. Trace each pose and position in the third reference, using "
+                       f"the single consistent costume from reference two ({description}). Use exquisite hard-edged "
+                       "arcade game pixel art with few colors, clear sharp sprites, no soft rendering. Front three-quarter "
+                       "left, front three-quarter right, back three-quarter left, back three-quarter right, one per row. "
+                       f"From left to right the columns are {', '.join(moves)}. Each cell contains exactly one whole body "
+                       "at constant scale on pure #FF00FF, no floor shadow, no labels or grid lines. 48-degree game camera.",
+                       [STYLE, design, poses], "3:4")
+        norm = normal(sheet, label, "Camera-space normals for each character; ignore the flat magenta background.")
+        flags, directions = atlas(sheet, norm, 4, 4, 64, pixel_colors=36)
+        color.paste(flags, (group * 256, 0))
+        normals.paste(directions, (group * 256, 0))
+    color.save(PLAY / f"{name}.webp", lossless=True)
+    normals.save(NORMALS / f"{name}.webp", lossless=True)
 
 
 def gadget(item):
     name, (subject, audio, duration) = item
     base = render("edit", RAW / f"{name}-static.png",
-                  f"Single centered special-effect sprite: {subject}, high quality painted sci-fi game art, on perfectly flat #FF00FF.",
+                  f"Single centered special-effect sprite: {subject}, crisp high-contrast arcade pixel art on perfectly flat #FF00FF.",
                   [STYLE], "1:1")
     tile = Image.open(base).convert("RGB")
     tile.thumbnail((400, 400), Image.Resampling.LANCZOS)
@@ -156,7 +181,7 @@ def gadget(item):
                    f"Time runs left to right over {duration} seconds. Frequencies are log spaced: 80Hz bottom to 14kHz top.",
                    [STYLE, base, RAW / f"{name}-guide.png"], "1:1")
     norm = normal(sheet, name, "Camera-space surface normals for luminous effects; ignore the bottom black panel.")
-    flags, normals = atlas(sheet, norm, 2, 2, 128, .75)
+    flags, normals = atlas(sheet, norm, 2, 2, 64, .75, pixel_colors=32)
     flags.save(PLAY / f"{name}.webp", lossless=True)
     normals.save(NORMALS / f"{name}.webp", lossless=True)
     image = Image.open(sheet)
@@ -165,9 +190,38 @@ def gadget(item):
     convert(spectrum, AUDIO / f"{name}.wav", duration, 2049)
 
 
+def effect(item):
+    name, subject = item
+    sheet = render("edit", RAW / f"{name}.png",
+                   f"Draw a perfectly aligned 2 by 2 arcade pixel art animation sheet for {subject}. "
+                   "Four isolated frames, each centered in its own equal cell with generous empty padding. "
+                   "In reading order: first instant, full shape, fragmentation, final fading specks. "
+                   "Use hard pixel clusters with pure #FF00FF background. No lines, labels, gradients or rules.",
+                   [STYLE], "1:1")
+    norm = normal(sheet, name, "Camera-space normals for luminous effects; ignore the flat magenta background.")
+    flags, normals = atlas(sheet, norm, 2, 2, 64, pixel_colors=32)
+    flags.save(PLAY / f"{name}.webp", lossless=True)
+    normals.save(NORMALS / f"{name}.webp", lossless=True)
+
+
+def interface():
+    for name, (request, size, colors) in INTERFACE.items():
+        raw = RAW / f"ui-{name}.png"
+        if not raw.exists():
+            render("edit", raw, request_id=request)
+        art = Image.open(raw).convert("RGB")
+        if name in ("logo", "frame"):
+            mask = art.point(lambda value: 255 if value > 32 else 0).convert("L")
+            art = art.crop(mask.getbbox())
+        art = pixel_art(art, size, colors)
+        if name in ("logo", "frame"):
+            art.putalpha(art.convert("L").point(lambda value: 0 if value < 15 else 255))
+        art.save(PLAY / f"{name}.webp", lossless=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("phase", choices=["style", "world", "characters", "effects", "all"])
+    parser.add_argument("phase", choices=["style", "world", "characters", "effects", "interface", "package", "all"])
     parser.add_argument("--style-request")
     args = parser.parse_args()
     for folder in (RAW, PLAY, PLAN.parent, NORMALS, AUDIO):
@@ -183,11 +237,15 @@ def main():
     if args.phase in ("effects", "all"):
         with ThreadPoolExecutor(max_workers=4) as jobs:
             list(jobs.map(gadget, GADGETS.items()))
+            list(jobs.map(effect, EXTRA_EFFECTS.items()))
         bank = {key: b64encode((AUDIO / f"{key}.wav").read_bytes()).decode("ascii") for key in GADGETS}
         (AUDIO / "bank.js").write_text("window.RAIN_AUDIO = " + json.dumps(bank) + ";\n")
-    (PLAY / "atlases.js").write_text("window.ATLASES = {character: [4, 4], gadget: [2, 2]};\n")
+    if args.phase in ("interface", "all"):
+        interface()
+    (PLAY / "atlases.js").write_text("window.ATLASES = {character: [8, 4], gadget: [2, 2]};\n")
     textures = [folder / f"{name}.webp" for folder in (PLAY, NORMALS)
-                for name in ("market", *CAST, *GADGETS)]
+                for name in ("market", *CAST, *GADGETS, *EXTRA_EFFECTS)]
+    textures.extend(PLAY / f"{name}.webp" for name in INTERFACE)
     if all(file.exists() for file in textures):
         offline = {file.relative_to(ASSETS).as_posix(): "data:image/webp;base64," + b64encode(file.read_bytes()).decode("ascii")
                    for file in textures}

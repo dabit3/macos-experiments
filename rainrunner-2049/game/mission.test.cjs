@@ -144,3 +144,35 @@ test("patches are limited, and hostile damage can end the mission", () => {
   assert.equal(m.phase, "lost");
   assert.equal(new Mission(sector).player.health, 100);
 });
+
+test("a telegraphed gunner shot keeps its original aim", () => {
+  const m = new Mission(sector);
+  m.ambush();
+  const gunner = m.enemies.find(e => e.type === "gunner");
+  m.enemies = [gunner];
+  Object.assign(gunner, { x: 21, y: 23, stun: 0, attack: 0 });
+  Object.assign(m.player, { x: 29, y: 23 });
+  m.enemyStep(gunner, 1 / 60);
+  assert(gunner.telegraph > 0);
+  assert.equal(m.bolts.length, 0);
+  m.player.y += 6;
+  m.enemyStep(gunner, .4);
+  assert.equal(m.bolts.length, 1);
+  assert.equal(m.bolts[0].vx, 27);
+  assert.equal(m.bolts[0].vy, 0);
+});
+
+test("blaster impacts recoil, freeze briefly, and leave a fallen sprite on death", () => {
+  const m = new Mission(sector);
+  m.ambush();
+  const stalker = m.enemies[0];
+  Object.assign(m.player, { x: 21, y: 23 });
+  Object.assign(stalker, { x: 24, y: 23, health: 1 });
+  m.enemies = [stalker];
+  m.activate("blaster", stalker);
+  assert(!m.boltStep(m.bolts[0], 1 / 60));
+  assert(stalker.x > 24);
+  assert(m.hitStop > 0);
+  assert.equal(m.fallen[0].gone, true);
+  assert.equal(m.effects.at(-1).id, "death");
+});

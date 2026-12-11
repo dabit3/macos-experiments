@@ -34,6 +34,7 @@
       }));
       this.exit = place(sector.markers.extract[0]);
       this.enemies = [];
+      this.fallen = [];
       this.bolts = [];
       this.effects = [];
       this.events = [];
@@ -42,6 +43,8 @@
       this.time = 0;
       this.found = 0;
       this.down = 0;
+      this.shake = 0;
+      this.hitStop = 0;
     }
 
     solid(x, y) {
@@ -116,6 +119,7 @@
       this.events.push({ sound: id });
       p.action = .19;
       if (id === "blaster") {
+        this.shake = Math.max(this.shake, 2.1);
         const [dx, dy] = aim ? unit(aim.x - p.x, aim.y - p.y) : p.facing;
         if (dx || dy) p.facing = [dx, dy];
         p.direction = direction(p.facing);
@@ -168,13 +172,16 @@
       if (enemy.gone) return;
       enemy.gone = true;
       this.down++;
-      this.effect("impact", enemy, .53, enemy.spec.color);
+      this.fallen.push({ ...enemy, expires: this.time + .8 });
+      this.effect("death", enemy, .53, enemy.spec.color);
     }
 
     hurt(damage) {
       const p = this.player;
       if (p.immune > 0) return;
       p.immune = .31;
+      p.flash = .18;
+      this.shake = 7;
       p.health = Math.max(0, p.health - damage);
       this.effect("impact", p, .28, "#ff5556");
       if (!p.health) this.phase = "lost";
@@ -183,7 +190,11 @@
     update(dt, controls = {}) {
       if (this.phase === "won" || this.phase === "lost") return;
       this.time += dt;
+      this.shake = Math.max(0, this.shake - dt * 25);
+      this.hitStop = Math.max(0, this.hitStop - dt);
+      if (this.hitStop > 0) return;
       const p = this.player;
+      p.flash = Math.max(0, (p.flash || 0) - dt);
       p.immune = Math.max(0, p.immune - dt);
       p.action = Math.max(0, p.action - dt);
       for (const key of Object.keys(this.cooldowns)) this.cooldowns[key] = Math.max(0, this.cooldowns[key] - dt);
@@ -201,10 +212,15 @@
       } else {
         this.move(p, x * dt * 22 * magnitude, y * dt * 22 * magnitude);
       }
+      if (p.moving && this.time >= (p.stepAt || 0)) {
+        p.stepAt = this.time + .18;
+        this.effect("splash", p, .26, "#98d3dc");
+      }
       for (const act of controls.acts || []) this.activate(act, controls.aim);
       for (const enemy of this.enemies) this.enemyStep(enemy, dt);
       this.bolts = this.bolts.filter(bolt => this.boltStep(bolt, dt));
       this.enemies = this.enemies.filter(e => !e.gone);
+      this.fallen = this.fallen.filter(e => e.expires > this.time);
       for (const effect of this.effects) effect.age += dt;
       this.effects = this.effects.filter(e => e.age < e.ttl);
       if (this.phase === "ambush" && !this.enemies.length) {
@@ -220,9 +236,26 @@
       enemy.attack -= dt;
       enemy.action = Math.max(0, enemy.action - dt);
       enemy.stun -= dt;
+      enemy.flash = Math.max(0, (enemy.flash || 0) - dt);
       enemy.moving = false;
-      if (enemy.stun > 0) return;
+      if (enemy.stun > 0) {
+        enemy.telegraph = 0;
+        return;
+      }
       const canSee = this.clearPath(enemy, p);
+      if (enemy.telegraph) {
+        enemy.telegraph = Math.max(0, enemy.telegraph - dt);
+        if (enemy.telegraph) return;
+        enemy.action = .32;
+        enemy.attack = spec.delay;
+        if (!canSee || distance(enemy, p) > spec.reach) return;
+        const [x, y] = enemy.attackAim;
+        enemy.type === "stalker"
+          ? this.hurt(spec.damage)
+          : this.bolts.push({ x: enemy.x, y: enemy.y, vx: x * 27, vy: y * 27, damage: spec.damage,
+            age: 0, ttl: 1.3, color: spec.color, friendly: false });
+        return;
+      }
       if (!canSee && (this.time >= (enemy.reroute || 0) || !enemy.turn || distance(enemy, enemy.turn) < .48)) {
         enemy.turn = this.route(enemy, p);
         enemy.reroute = this.time + .4;
@@ -236,12 +269,8 @@
         return;
       }
       if (enemy.attack > 0) return;
-      enemy.action = .32;
-      enemy.attack = spec.delay;
-      enemy.type === "stalker"
-        ? this.hurt(spec.damage)
-        : this.bolts.push({ x: enemy.x, y: enemy.y, vx: x * 27, vy: y * 27, damage: spec.damage,
-          age: 0, ttl: 1.3, color: spec.color, friendly: false });
+      enemy.telegraph = enemy.type === "stalker" ? .22 : .38;
+      enemy.attackAim = [x, y];
     }
 
     boltStep(bolt, dt) {
@@ -256,6 +285,12 @@
         if (hit) {
           hit.health -= bolt.damage;
           hit.stun = Math.max(hit.stun, .17);
+          hit.flash = .14;
+          this.hitStop = .028;
+          this.shake = Math.max(this.shake, 4.5);
+          const [dx, dy] = unit(bolt.vx, bolt.vy);
+          const recoil = hit.type === "warden" ? .45 : 1.2;
+          this.move(hit, dx * recoil, dy * recoil);
           this.effect("impact", hit, .24, hit.spec.color);
           if (hit.health <= 0) this.kill(hit);
           return false;

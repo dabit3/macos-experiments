@@ -17,11 +17,13 @@ Download or clone the repository and open `rainrunner-2049/index.html` in a WebG
 | Field patch | E; restores up to 36 integrity, twice per run | Tap **Patch** |
 | Pause | Escape; choose **Resume** or **Restart case** | Switch away from the tab |
 
-The top-right control toggles audio. Touch controls work in portrait and landscape. [Case briefing](screenshots/briefing.png) · [Portrait screenshot](screenshots/portrait.png).
+Press M or use the speaker glyph to toggle audio. Touch controls work in portrait and landscape. [Case briefing](screenshots/briefing.png) · [Portrait screenshot](screenshots/portrait.png).
 
 ## Development
 
-Run `node --test game/mission.test.cjs` from this directory. The static game has no runtime dependencies. `game/mission.js` owns collisions, abilities and combat; `game/renderer.js` lights paired color/normal textures in WebGL2 and draws the rain, holograms, and targeting HUD; `game/game.js` binds input and plays decoded spectrogram samples through Web Audio.
+Run `node --test game/mission.test.cjs` from this directory. The static game has no runtime dependencies. `game/mission.js` owns collisions, abilities and combat; `game/renderer.js` lights paired color/normal textures in WebGL2 and draws the rain and holograms; `game/hud.js` paints the interface in canvas; `game/game.js` binds input and plays decoded spectrogram samples through Web Audio.
+
+Build a single offline file with `python3 pipeline/package_html.py Rainrunner-2049.html`. The original bitmap glyphs in `game/pixel-font.js` are dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 ### Regenerate assets
 
@@ -32,6 +34,7 @@ python pipeline/build.py style
 python pipeline/build.py world
 python pipeline/build.py characters
 python pipeline/build.py effects
+python pipeline/build.py interface
 ```
 
-Review the style key before moving on. All subsequent paint requests reference it. The world pass converts the color-coded plan into collision and spawn data and passes the completed west tile’s border into the east edit. Character strips use turnaround and pose guides; effects repeat one canonical prop into numbered animation cells above a painted spectrogram. Dense Perception takes a single source image, so each normal request uses its aligned color sheet or tile. Locally the pipeline keys and slices atlases, stitches world tiles, and converts the four spectrograms to PCM with Griffin–Lim phase reconstruction. The shipped files include the canonical style key, plan, atlases, normal maps, spectrograms, and playable WAVs. Raw render intermediates are cached under `assets/raw/` and ignored by Git. Re-running phases reuses cached images; regeneration without the cache bills your Fal account and can produce different art even with the same seed.
+Review the style key before moving on. To fetch the selected production key, run `python pipeline/build.py style --style-request 01a26438-2807-7433-84b8-afed5e494859`. The world pass converts the color-coded plan into collision and spawn data and passes the completed west tile’s border into the east edit. Character strips use a shared turnaround and two pose guides; each direction has motion, firing, hit and fall poses. Dense Perception uses each aligned color sheet or tile. Postprocessing snaps world and sprite colors to limited palettes and reconstructs playable WAVs from painted spectrograms. The interface phase uses the selected Fal request IDs in `pipeline/build.py`. Raw intermediates are cached under `assets/raw/` and ignored by Git. Dependent edits and normal maps are invalidated by changes to style or reference bytes. Regeneration without those cached intermediates bills your Fal account and can produce different art even with the same seed. Run `python pipeline/build.py package` to refresh the offline texture bundle from the existing assets without issuing Fal requests.
