@@ -10,7 +10,7 @@
   document.documentElement.style.setProperty("--selection",R.CREW[0].color);
   let mode="title",race=R.create(),pick=0,track,modeTime=0,previous=null,callTime=0,announce="",ready=false;
   const storageKey="sunset.oceandrive.best.v2";
-  let storageBest=readBest(),padButtons=[],touchSeen=false,virtual=new Map(),keys=new Set(),lastInput="keyboard";
+  let storageBest=readBest(),padButtons=[],touchSeen=false,virtual=new Map(),keys=new Set(),lastInput="keyboard",itemPressed=false;
   const keymap={ArrowUp:"go",KeyW:"go",ArrowDown:"brake",KeyS:"brake",ArrowLeft:"left",KeyA:"left",ArrowRight:"right",KeyD:"right",Space:"drift",ShiftLeft:"drift",ShiftRight:"drift",KeyX:"use",KeyE:"use"};
   function readBest(){
     try {const n=Number(localStorage.getItem(storageKey));return Number.isFinite(n)&&n>0?n:Infinity;}
@@ -109,7 +109,7 @@
   function begin(){
     if(!ready)return;
     sound.unlock();sound.tone(830);
-    race=R.create(pick);virtual.clear();callTime=0;announce="";display("intro");
+    race=R.create(pick);virtual.clear();itemPressed=false;callTime=0;announce="";display("intro");
   }
   function enterRace(){
     if(mode!=="intro")return;
@@ -208,7 +208,11 @@
     if(e.altKey||e.ctrlKey||e.metaKey)return;
     lastInput="keyboard";sound.unlock();
     const input=keymap[e.code];
-    if(mode==="race"&&input){e.preventDefault();keys.add(e.code);return;}
+    if(mode==="race"&&input){
+      e.preventDefault();keys.add(e.code);
+      if(input==="use"&&!e.repeat)itemPressed=true;
+      return;
+    }
     if(mode==="select"&&(input==="left"||input==="right")){
       e.preventDefault();if(!e.repeat)choose(pick+(input==="left"?-1:1));
     }else if(!e.repeat&&e.code==="Escape"){
@@ -219,11 +223,12 @@
     else if(!e.repeat&&e.code==="KeyM")sound.toggle();
   });
   window.addEventListener("keyup",e=>keys.delete(e.code));
-  window.addEventListener("blur",()=>{keys.clear();virtual.clear();previous=null;});
+  window.addEventListener("blur",()=>{keys.clear();virtual.clear();itemPressed=false;previous=null;});
   for(const b of el.touch.querySelectorAll("button")){
     b.addEventListener("pointerdown",e=>{
       e.preventDefault();b.setPointerCapture(e.pointerId);touchSeen=true;lastInput="touch";
       sound.unlock();virtual.set(e.pointerId,b.dataset.input);b.classList.add("active");
+      if(b.dataset.input==="use")itemPressed=true;
     });
     for(const type of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(type,e=>{
       virtual.delete(e.pointerId);b.classList.toggle("active",[...virtual.values()].includes(b.dataset.input));
@@ -235,7 +240,8 @@
   },{passive:true});
   function read(pad){
     const held=new Set(virtual.values());for(const k of keys)held.add(keymap[k]);
-    return {go:held.has("go")||pad.go,brake:held.has("brake")||pad.brake,drift:held.has("drift")||pad.drift,use:held.has("use")||pad.use,
+    const use=itemPressed||held.has("use")||pad.use;itemPressed=false;
+    return {go:held.has("go")||pad.go,brake:held.has("brake")||pad.brake,drift:held.has("drift")||pad.drift,use,
       steer:(+held.has("right")-+held.has("left"))||(pad.steer||0)};
   }
   function frame(now){

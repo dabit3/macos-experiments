@@ -485,6 +485,7 @@
       const c=race.player;
       if(lastRace!==race){
         lastRace=race;camLane=c.lane;trails=0;burstTime=0;
+        race.cars.forEach((car,i)=>setPaint(karts[i],R.CREW[car.skin].color));
         for(const m of skids)m.visible=false;
         for(const q of pool){q.life=0;q.m.visible=false;}
       }
