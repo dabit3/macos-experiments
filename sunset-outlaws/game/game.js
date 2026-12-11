@@ -12,7 +12,10 @@
     ArrowRight:"right",KeyD:"right",Space:"drift",ShiftLeft:"boost",ShiftRight:"boost",
     KeyQ:"ram",KeyE:"pulse",KeyF:"action",KeyR:"restart"
   };
-  try { best=Math.max(0,Number(localStorage.getItem(bestKey))||0); } catch {}
+  function storedBest() {
+    try { return Math.max(0,Number(localStorage.getItem(bestKey))||0); } catch { return 0; }
+  }
+  best=storedBest();
   const record=()=>{by("record").textContent="◆   LOCAL BEST   "+(best||"—");};
   record();
   const meters=ABILITIES.map(a=>{
@@ -73,11 +76,12 @@
   }
   function finish() {
     release();
+    best=Math.max(best,storedBest());
     if(state.score>best) {
       best=state.score;
       try { localStorage.setItem(bestKey,String(best)); } catch {}
-      record();
     }
+    record();
     const victory=state.run==="won";
     text("result-label",victory?"03 / 03 • DISTRICT SECURED":"RUN OVER • DEL SOL");
     text("result-title",victory?"The coast is yours.":"Wiped out.");
