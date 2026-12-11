@@ -478,8 +478,9 @@
       if(mode==="title")return;
       if(mode==="results"){
         for(const car of race.cars)if(car.place<=3)setPaint(podiumKarts[car.place-1],R.CREW[car.skin].color);
-        podiumCamera.position.set(.36+Math.sin(t*.25)*.8,4.15,width<height?15.5:13);
-        podiumCamera.lookAt(0,width<height?-.62:1.03,0);podiumCamera.updateProjectionMatrix();
+        const portrait=width<height;
+        podiumCamera.position.set(.36+Math.sin(t*.25)*.65,4.15,portrait?15.5:17.3);
+        podiumCamera.lookAt(portrait?0:.84,portrait?-.62:1.03,0);podiumCamera.updateProjectionMatrix();
         render(podium,podiumCamera,t);return;
       }
       const c=race.player;
