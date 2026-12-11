@@ -23,12 +23,30 @@
     return place([(v + u) / 2, (v - u) / 2]);
   };
   const direction = ([x, y]) => (x + y < 0 ? 2 : 0) + (x >= y ? 1 : 0);
+  const strideLength = { detective: 8, stalker: 9, gunner: 6, warden: 7.5 };
+  const face = (actor, direction, now) => {
+    if (actor.direction !== direction) actor.turned = now;
+    actor.direction = direction;
+  };
+  const pose = (actor, now) => {
+    if (actor.gone) return 20 + clamp(Math.floor((now - actor.fell) * 9), 0, 3);
+    if (actor.flash > 0) return actor.flash > .08 ? 16 : 17;
+    if (actor.dashing > 0) return actor.dashing > .165 ? 18 : 19;
+    if (actor.telegraph) return 12;
+    if (actor.action > 0 && (!actor.moving || actor.action > .12)) {
+      return actor.action > .24 ? 13 : actor.action > .13 ? 14 : 15;
+    }
+    if (now - actor.turned < .085) return 3;
+    if (actor.moving) return 4 + Math.floor((actor.stride || 0) * 8) % 8;
+    const breath = Math.floor(now * 4) % 4;
+    return breath === 3 ? 1 : breath;
+  };
 
   class Mission {
     constructor(sector) {
       this.sector = sector;
       this.player = { ...place(sector.markers.detective[0]), health: 100, direction: 2, facing: [-.7, -.7],
-        moving: false, patches: 2, dashing: 0, immune: 0, action: 0 };
+        moving: false, patches: 2, dashing: 0, immune: 0, action: 0, vx: 0, vy: 0 };
       this.evidence = sector.markers.clue.map((point, index) => ({
         ...place(point), index, name: dossiers[index][0], message: dossiers[index][1], logged: false
       }));
@@ -113,19 +131,30 @@
       }
     }
 
+    step(actor, dx, dy, dt, type = actor.type) {
+      const x = actor.x, y = actor.y;
+      this.move(actor, dx, dy);
+      const length = Math.hypot(actor.x - x, actor.y - y);
+      actor.moving = length > dt * .35;
+      if (!actor.moving) return false;
+      const previous = actor.stride || 0;
+      actor.stride = (previous + length / strideLength[type]) % 1;
+      return Math.floor(previous * 2) !== Math.floor(actor.stride * 2);
+    }
+
     activate(id, aim) {
       const p = this.player;
       if (this.phase === "won" || this.phase === "lost" || this.cooldowns[id] > 0) return;
       if (id === "patch" && (!p.patches || p.health === 100)) return;
       this.cooldowns[id] = cooldowns[id];
       this.events.push({ sound: id });
-      p.action = .19;
       if (id === "blaster") {
         this.shots++;
+        p.action = .29;
         this.shake = Math.max(this.shake, 2.1);
         const [dx, dy] = aim ? unit(aim.x - p.x, aim.y - p.y) : p.facing;
         if (dx || dy) p.facing = [dx, dy];
-        p.direction = direction(p.facing);
+        face(p, direction(p.facing), this.time);
         this.bolts.push({ x: p.x, y: p.y, vx: p.facing[0] * 87, vy: p.facing[1] * 87,
           damage: 1, age: 0, ttl: .94, color: "#ffc77e", friendly: true });
         this.effect("blaster", { x: p.x + dx * 2.2, y: p.y + dy * 2.2 }, .24, "#ffd09a");
@@ -141,6 +170,8 @@
         if (this.found === this.evidence.length && this.phase === "investigate") this.ambush();
       } else if (id === "dash") {
         p.dashing = .24;
+        p.vx *= .25;
+        p.vy *= .25;
         p.immune = Math.max(p.immune, .47);
         p.dashDirection = [...p.facing];
         this.effect(id, p, .51, "#b2a0ff");
@@ -175,7 +206,7 @@
       if (enemy.gone) return;
       enemy.gone = true;
       this.down++;
-      this.fallen.push({ ...enemy, expires: this.time + .8 });
+      this.fallen.push({ ...enemy, fell: this.time, expires: this.time + .86 });
       this.effect("death", enemy, .53, enemy.spec.color);
     }
 
@@ -187,7 +218,11 @@
       this.shake = 7;
       p.health = Math.max(0, p.health - damage);
       this.effect("impact", p, .28, "#ff5556");
-      if (!p.health) this.phase = "lost";
+      if (!p.health) {
+        p.gone = true;
+        p.fell = this.time;
+        this.phase = "lost";
+      }
     }
 
     update(dt, controls = {}) {
@@ -204,19 +239,21 @@
       let [x, y] = controls.move || [0, 0];
       const magnitude = clamp(Math.hypot(x, y), 0, 1);
       [x, y] = unit(x / 7.1 + y / 3.5, -x / 7.1 + y / 3.5);
-      p.moving = magnitude > .06 || p.dashing > 0;
       if (magnitude > .06 && !p.dashing) {
         p.facing = [x, y];
-        p.direction = direction(p.facing);
+        face(p, direction(p.facing), this.time);
       }
+      let contact;
       if (p.dashing > 0) {
         p.dashing = Math.max(0, p.dashing - dt);
-        this.move(p, p.dashDirection[0] * dt * 69, p.dashDirection[1] * dt * 69);
+        contact = this.step(p, p.dashDirection[0] * dt * 69, p.dashDirection[1] * dt * 69, dt, "detective");
       } else {
-        this.move(p, x * dt * 22 * magnitude, y * dt * 22 * magnitude);
+        const ramp = 1 - Math.exp(-dt * (magnitude > .06 ? 17 : 26));
+        p.vx += (x * 22 * magnitude - p.vx) * ramp;
+        p.vy += (y * 22 * magnitude - p.vy) * ramp;
+        contact = this.step(p, p.vx * dt, p.vy * dt, dt, "detective");
       }
-      if (p.moving && this.time >= (p.stepAt || 0)) {
-        p.stepAt = this.time + .18;
+      if (contact && !p.dashing) {
         this.effect("splash", p, .26, "#98d3dc");
       }
       for (const act of controls.acts || []) this.activate(act, controls.aim);
@@ -253,10 +290,11 @@
         enemy.attack = spec.delay;
         if (!canSee || distance(enemy, p) > spec.reach) return;
         const [x, y] = enemy.attackAim;
-        enemy.type === "stalker"
-          ? this.hurt(spec.damage)
-          : this.bolts.push({ x: enemy.x, y: enemy.y, vx: x * 27, vy: y * 27, damage: spec.damage,
-            age: 0, ttl: 1.3, color: spec.color, friendly: false });
+        if (enemy.type === "stalker") {
+          this.move(enemy, x * 1.2, y * 1.2);
+          this.hurt(spec.damage);
+        } else this.bolts.push({ x: enemy.x, y: enemy.y, vx: x * 27, vy: y * 27, damage: spec.damage,
+          age: 0, ttl: 1.3, color: spec.color, friendly: false });
         return;
       }
       if (!canSee && (this.time >= (enemy.reroute || 0) || !enemy.turn || distance(enemy, enemy.turn) < .48)) {
@@ -265,13 +303,21 @@
       }
       const target = (!canSee && enemy.turn) || p;
       const [x, y] = unit(target.x - enemy.x, target.y - enemy.y);
-      enemy.direction = direction([x, y]);
+      face(enemy, direction([x, y]), this.time);
       if (!canSee || distance(enemy, p) > spec.reach) {
-        enemy.moving = true;
-        this.move(enemy, x * spec.speed * dt, y * spec.speed * dt);
+        const pace = enemy.type === "warden" ? .78 + .44 * Math.cos((enemy.stride || 0) * Math.PI * 4) ** 2 : 1;
+        if (this.step(enemy, x * spec.speed * dt * pace, y * spec.speed * dt * pace, dt) && enemy.type === "warden") {
+          this.effect("splash", enemy, .26, "#aeb8cb");
+        }
         return;
       }
-      if (enemy.attack > 0) return;
+      if (enemy.attack > 0) {
+        if (enemy.type === "gunner" && enemy.action <= 0 && distance(enemy, p) > 8) {
+          const side = Math.sign(Math.sin(this.time * 1.3 + enemy.x * .1));
+          this.step(enemy, -y * side * dt * 4.5, x * side * dt * 4.5, dt);
+        }
+        return;
+      }
       enemy.telegraph = enemy.type === "stalker" ? .22 : .38;
       enemy.attackAim = [x, y];
     }
@@ -307,7 +353,7 @@
     }
   }
 
-  const api = { Mission, project, unproject, distance, clamp, cooldowns };
+  const api = { Mission, project, unproject, distance, clamp, cooldowns, pose };
   if (typeof module === "object") module.exports = api;
   else root.Rainrunner = api;
 })(globalThis);

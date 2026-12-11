@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
-const { Mission, project, unproject, distance } = require("./mission.js");
+const { Mission, project, unproject, distance, pose } = require("./mission.js");
 
 const world = { window: {} };
 vm.runInNewContext(fs.readFileSync(require.resolve("../assets/processed/sector.js"), "utf8"), world);
@@ -195,4 +195,30 @@ test("the results accuracy counts successful blaster shots, not EMP damage or co
   assert.deepEqual([m.shots, m.hits], [2, 1]);
   const fresh = new Mission(sector);
   assert.deepEqual([fresh.shots, fresh.hits], [0, 0]);
+});
+
+test("locomotion ramps up, samples all eight stride poses, and stops cycling at walls", () => {
+  const m = new Mission(sector), p = m.player;
+  Object.assign(p, { x: 45, y: 45 });
+  const origin = { ...p }, frames = new Set();
+  m.update(1 / 60, { move: [1, 0] });
+  assert(distance(p, origin) < 22 / 60);
+  for (let i = 0; i < 60; i++) {
+    m.update(1 / 60, { move: [1, 0] });
+    const col = pose(p, m.time);
+    if (col >= 4 && col < 12) frames.add(col);
+  }
+  assert.equal(frames.size, 8);
+  const moving = { ...p };
+  m.update(1 / 60);
+  assert(distance(p, moving) > 0);
+  run(m, .4);
+  assert(!p.moving);
+  Object.assign(p, { x: 65, y: 19 });
+  const stride = p.stride;
+  m.step(p, 0, 2, 1 / 60, "detective");
+  assert.equal(p.y, 19);
+  assert.equal(p.stride, stride);
+  assert(!p.moving);
+  assert(pose(p, m.time) < 4);
 });

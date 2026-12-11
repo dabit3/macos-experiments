@@ -210,7 +210,7 @@
         mission.shake = Math.max(0, mission.shake - dt * 4);
       }
       const elapsed = outcome ? clock - resultAt : 0;
-      renderer.render(mission, outcome ? resultAt + Math.min(2.5, elapsed) * .15 : clock, snap, touch);
+      renderer.render(mission, outcome ? resultAt + Math.min(2.5, elapsed) * .15 : clock, snap, touch, elapsed);
       snap = false;
       hud.begin(renderer.width, renderer.height);
       if (outcome) hud.result(mission.phase, mission, elapsed);

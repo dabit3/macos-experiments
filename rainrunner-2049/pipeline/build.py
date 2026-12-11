@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw
 
 from chunk_stitcher import SIZE
 from nb_fal import ROOT, render
-from pose_guides import POSES, guide
+from pose_guides import MOTION, motion_guide
 from postprocess import atlas, pixel_art
 from spectrogram_to_audio import convert
 
@@ -150,7 +150,7 @@ def result_plate(item):
     art.crop(alpha.getbbox()).save(PLAY / f"{name}.webp", lossless=True)
 
 
-def character(item):
+def character_design(item):
     name, description = item
     design = render("edit", RAW / f"{name}-design.png",
                     f"Four-view production turnaround front, three-quarter, profile, and back, {description}. "
@@ -158,24 +158,38 @@ def character(item):
                     "clusters, and sharper, brighter rim lighting than the style reference environment. Full body, "
                     "bright solid #FF00FF background, no text.",
                     [STYLE])
-    color, normals = [Image.new("RGBA", (512, 256)) for _ in range(2)]
-    for group, moves in enumerate(POSES):
-        label = f"{name}-{'action' if group else 'movement'}"
-        poses = guide(RAW / f"{label}-poses.png", action=bool(group))
-        sheet = render("edit", RAW / f"{label}.png",
-                       f"Exactly four columns x four rows. Trace each pose and position in the third reference, using "
-                       f"the single consistent costume from reference two ({description}). Use exquisite hard-edged "
-                       "arcade game pixel art with few colors, clear sharp sprites, no soft rendering. Front three-quarter "
-                       "left, front three-quarter right, back three-quarter left, back three-quarter right, one per row. "
-                       f"From left to right the columns are {', '.join(moves)}. Each cell contains exactly one whole body "
-                       "at constant scale on pure #FF00FF, no floor shadow, no labels or grid lines. 48-degree game camera.",
-                       [STYLE, design, poses], "3:4")
-        norm = normal(sheet, label, "Camera-space normals for each character; ignore the flat magenta background.")
-        flags, directions = atlas(sheet, norm, 4, 4, 64, pixel_colors=36)
-        color.paste(flags, (group * 256, 0))
-        normals.paste(directions, (group * 256, 0))
-    color.save(PLAY / f"{name}.webp", lossless=True)
-    normals.save(NORMALS / f"{name}.webp", lossless=True)
+    return name, design
+
+
+def character_motion(item):
+    name, design, group, moves = item
+    label = f"{name}-cycle-{group}"
+    poses = motion_guide(RAW / f"{label}-poses.png", group, name)
+    sheet = render("edit", RAW / f"{label}.png",
+                   "Paint a seamless animation as a sprite atlas with EXACTLY FOUR columns and FOUR rows. "
+                   "The FIRST image is the pose atlas and fixes every cell, crop, direction, size and foot placement. "
+                   "Trace it precisely in order. The SECOND image fixes the costume and colors; use exactly that "
+                   f"one character ({CAST[name]}) in each cell. Front-left, front-right, back-left, back-right rows. "
+                   f"Columns in order: {', '.join(moves)}. Each cell contains one complete separate body on pure "
+                   "#FF00FF. Crisp hard cluster arcade pixel art, overhead 48-degree camera. Preserve scale, lighting "
+                   "and character features across cells. No text, borders, shadows, effects, multiple views per cell "
+                   "or trimming. In movement sequences the coat, shoulder and weapon follow the stride.",
+                   [poses, design, STYLE], "3:4")
+    norm = normal(sheet, label, "Camera-space normals for each character; ignore the flat magenta background.")
+    return name, group, atlas(sheet, norm, 4, 4, 64, pixel_colors=40, scale=.137)
+
+
+def characters():
+    with ThreadPoolExecutor(max_workers=12) as jobs:
+        designs = list(jobs.map(character_design, CAST.items()))
+        tiles = {(name, group): atlases for name, group, atlases in jobs.map(
+            character_motion, [(name, design, group, poses) for name, design in designs for group, poses in MOTION])}
+    for name in CAST:
+        for layer, path in enumerate((PLAY, NORMALS)):
+            sheet = Image.new("RGBA", (256 * len(MOTION), 256))
+            for i, (group, _) in enumerate(MOTION):
+                sheet.paste(tiles[name, group][layer], (256 * i, 0))
+            sheet.save(path / f"{name}.webp", lossless=True)
 
 
 def gadget(item):
@@ -251,8 +265,7 @@ def main():
         plan()
         world()
     if args.phase in ("characters", "all"):
-        with ThreadPoolExecutor(max_workers=4) as jobs:
-            list(jobs.map(character, CAST.items()))
+        characters()
     if args.phase in ("effects", "all"):
         with ThreadPoolExecutor(max_workers=4) as jobs:
             list(jobs.map(gadget, GADGETS.items()))
@@ -263,7 +276,7 @@ def main():
         interface()
         with ThreadPoolExecutor(max_workers=2) as jobs:
             list(jobs.map(result_plate, RESULT_PLATES.items()))
-    (PLAY / "atlases.js").write_text("window.ATLASES = {character: [8, 4], gadget: [2, 2]};\n")
+    (PLAY / "atlases.js").write_text(f"window.ATLASES = {{character: [{len(MOTION) * 4}, 4], gadget: [2, 2]}};\n")
     textures = [folder / f"{name}.webp" for folder in (PLAY, NORMALS)
                 for name in ("market", *CAST, *GADGETS, *EXTRA_EFFECTS)]
     textures.extend(PLAY / f"{name}.webp" for name in (*INTERFACE, *RESULT_PLATES))

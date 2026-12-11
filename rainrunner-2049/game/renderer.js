@@ -1,5 +1,5 @@
 (() => {
-  const { project, unproject, clamp, distance } = Rainrunner;
+  const { project, unproject, clamp, distance, pose } = Rainrunner;
   const vertex = `#version 300 es
     layout(location=0) in vec2 corner;
     uniform vec4 rect;
@@ -269,7 +269,7 @@
       this.gl.uniform1i(this.uniforms.lightCount, emitters.length);
     }
 
-    render(m, time, snap, touch) {
+    render(m, time, snap, touch, elapsed = 0) {
       this.resize();
       this.follow(m.player, snap, m.shake || 0, time);
       const { gl, ctx, width: w, height: h, camera: c } = this;
@@ -286,14 +286,14 @@
       for (const a of actors) {
         const [x, y] = project(a.x, a.y);
         const [aw, ah] = body[a.type];
-        const col = a.gone ? 7 : a.flash > 0 ? 6 : a.telegraph ? 4 : a.action > 0 ? (a.action > .13 ? 5 : 4)
-          : a.moving ? 2 + Math.floor(m.time * 10) % 2 : Math.floor(m.time * 2) % 2;
+        const col = pose(a, m.time + (a.gone ? elapsed * .36 : 0));
+        const kick = col === 13 && a.facing ? (a.facing[0] - a.facing[1]) * 1.2 : 0;
         if (a.dashing) for (let i = 3; i > 0; i--) {
           const [u, v] = project(a.x - a.dashDirection[0] * i * 1.5, a.y - a.dashDirection[1] * i * 1.5);
           this.draw(a.type, u - aw * .45, v - ah + 4, aw * .9, ah, -.34 + (3 - i) * .14,
             col, a.direction, ...ATLASES.character);
         }
-        this.draw(a.type, x - aw * .5, y - ah + 4, aw, ah,
+        this.draw(a.type, x - aw * .5 - kick, y - ah + 4, aw, ah,
           a.flash > 0 ? .35 : a.type === "detective" ? .34 : .24, col, a.direction, ...ATLASES.character);
       }
       for (const e of m.effects) {
@@ -340,10 +340,11 @@
         ctx.fillRect(-3, -3, 6, 6);
         ctx.restore();
         if (distance(player, clue) < 13) {
-          const label = touch ? "TAP SCAN" : "[Q] SCAN", ww = RainPixel.width(label, 1);
+          const label = touch ? "TAP SCAN" : "[Q] SCAN", scale = this.width < 600 ? 1 : 2;
+          const ww = RainPixel.width(label, scale), left = Math.round(x + 8), top = Math.round(sy - 7 * scale / 2 - 4);
           ctx.fillStyle = "#101a25";
-          ctx.fillRect(Math.round(x + 7), Math.round(sy - 9), ww + 10, 16);
-          RainPixel.draw(ctx, label, x + 12, sy - 5, 1, "#ffe2aa");
+          ctx.fillRect(left, top, ww + 10, 7 * scale + 8);
+          RainPixel.draw(ctx, label, left + 5, top + 4, scale, "#ffe2aa");
         }
       }
       if (m.phase === "extract") {
@@ -352,7 +353,7 @@
         ctx.fillStyle = "#9fffd8";
         RainPixel.draw(ctx, "EXTRACTION", x + 13, y - 20, 1, "#9fffd8");
       }
-      this.ellipse(...this.screen(player.x, player.y), 13 * z, player.immune > 0 ? "#eeeaff" : "#83e9f2", .75);
+      if (!player.gone) this.ellipse(...this.screen(player.x, player.y), 13 * z, player.immune > 0 ? "#eeeaff" : "#83e9f2", .75);
       for (const e of m.enemies) {
         if (e.telegraph) {
           const [u, v] = this.screen(e.x, e.y);

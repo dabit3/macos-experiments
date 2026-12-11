@@ -1,1 +1,1 @@
-window.ATLASES = {character: [8, 4], gadget: [2, 2]};
+window.ATLASES = {character: [24, 4], gadget: [2, 2]};

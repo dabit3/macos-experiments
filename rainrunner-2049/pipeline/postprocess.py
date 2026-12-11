@@ -17,7 +17,7 @@ def keyed(image):
     return Image.fromarray(np.dstack([data, 255 * alpha]).astype("uint8"), "RGBA")
 
 
-def atlas(sheet, normal, cols, rows, cell, height_fraction=1, pixel_colors=None):
+def atlas(sheet, normal, cols, rows, cell, height_fraction=1, pixel_colors=None, scale=None):
     color = Image.open(sheet).convert("RGB")
     normal = Image.open(normal).convert("RGB").resize(color.size, Image.Resampling.BILINEAR)
     w, h = color.size
@@ -31,6 +31,9 @@ def atlas(sheet, normal, cols, rows, cell, height_fraction=1, pixel_colors=None)
             if not bounds:
                 continue
             tile = tile.crop(bounds)
+            if scale:
+                ratio = scale * 2048 / h
+                tile = tile.resize(tuple(max(1, round(d * ratio)) for d in tile.size), Image.Resampling.LANCZOS)
             tile.thumbnail((cell - 8, cell - 8), Image.Resampling.LANCZOS)
             if pixel_colors is not None:
                 alpha = tile.getchannel("A").point(lambda value: 255 if value >= 128 else 0)
