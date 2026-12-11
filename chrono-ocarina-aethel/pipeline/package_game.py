@@ -32,6 +32,8 @@ if __name__ == "__main__":
     html = (game / "index.html").read_text(encoding="utf-8")
     html = html.replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
     html = html.replace('<script type="module" src="main.js"></script>', f'<script type="module">{script}</script>')
+    license_text = (assets / "processed/pixelify-OFL.txt").read_text(encoding="utf-8")
+    html = html.replace("</body>", f'<script type="text/plain" id="pixelify-license">\n{license_text}</script>\n</body>')
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
     out = dist / "index.html"
