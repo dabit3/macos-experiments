@@ -129,7 +129,8 @@ try {
   await key('Digit1','1');
   await moveTo(11,11);
   await moveTo(13,11);
-  await moveTo(15.55,11.15);
+  await moveTo(13,12);
+  await moveTo(15.8,12);
   for(let i=0;i<3;i++){await tile(17,11);await wait(430);}
   await until('Number(document.getElementById("bag-iron").textContent) >= 2');
   if(await text('bag-timber')==='0') {
@@ -140,13 +141,14 @@ try {
   await key('Digit4','4');
   await key('KeyC','c');
   await until('document.querySelectorAll(".slot small")[3].textContent === "1"');
-  await moveTo(14.55,11.15);
+  await moveTo(14.45,12);
   await tile(13,11);
   await until('document.querySelector(".pickup.placed .icon.turret")');
   await key('Digit1','1');
   await moveTo(13.1,12.15);
   await moveTo(11,12.15);
-  await moveTo(8.9,12);
+  await moveTo(9,11);
+  await moveTo(7,11);
   await moveTo(7,12);
   await shot('shoreline');
   await until('document.getElementById("phase").textContent === "Nightfall"',160000);
