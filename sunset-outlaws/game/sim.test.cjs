@@ -122,6 +122,22 @@ test("results wait for every racer to physically cross the finish line", () => {
   assert.ok(ordered.every(c=>Math.abs(c.finish-c.lapTimes.reduce((total,split)=>total+split,0))<.001));
 });
 
+test("each split includes the entire driven lap, including the final lap", () => {
+  const s=R.create(), p=s.player, crossings=[0];
+  go(s,3.01);
+  for(let i=0;i<7000&&p.finish===null;i++){
+    const before=p.s, time=s.clock, line=R.LENGTH*crossings.length;
+    R.step(s,{go:true},.02);
+    if(before<line&&p.s>=line)crossings.push(time+.02*(line-before)/(p.s-before));
+  }
+  assert.equal(crossings.length,4);
+  p.lapTimes.forEach((split,i)=>{
+    assert.ok(split>R.LENGTH/47);
+    assert.ok(Math.abs(split-(crossings[i+1]-crossings[i]))<1e-9);
+  });
+  assert.equal(p.lapTimes.length,3);
+});
+
 test("a Star hits a lapped rival at the physically overlapping course position", () => {
   const s=R.create();
   s.phase="race";

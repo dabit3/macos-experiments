@@ -8,6 +8,7 @@
   el.wordmark.src=art.wordmark;el.chip.src=art["items-5"];
   document.body.style.setProperty("--poster","url("+art.key+")");
   if(art.selector)document.body.style.setProperty("--selector","url("+art.selector+")");
+  for(const name of ["roulette","plaque"])if(art[name])document.body.style.setProperty("--"+name,"url("+art[name]+")");
   document.documentElement.style.setProperty("--selection",R.CREW[0].color);
   let mode="title",race=R.create(),pick=0,track,modeTime=0,previous=null,callTime=0,announce="",ready=false,finishAt=Infinity;
   const storageKey="sunset.oceandrive.best.v2";
@@ -90,6 +91,7 @@
   el.map.append(...dots.slice(1),dots[0]);
   R.CREW.forEach((c,i)=>{
     const b=document.createElement("button");b.style.setProperty("--kart",c.color);b.setAttribute("aria-label",c.name);
+    b.textContent=String(i+1).padStart(2,"0");
     b.addEventListener("click",()=>choose(i));el.swatches.append(b);
   });
   function choose(i){

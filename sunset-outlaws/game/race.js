@@ -64,7 +64,7 @@
       id, skin, s: -2-(Math.floor((id+4)%8/2))*4.8, lane: ((id+4)%2 ? -1 : 1)*2.45,
       speed:0, slide:0, steer:0, drift:0, charge:0, air:0, airMax:0, trick:false,
       boost:0, boostLevel:1, shield:0, spin:0, invuln:0, held:false, useHeld:false, item:null, roll:0, money:0,
-      pad:-1, ramp:-1, finish:null, lapTimes:[], lap:1, place:1
+      pad:-1, ramp:-1, finish:null, lapTimes:[], lapStarted:0, lap:1, place:1
     }));
     const state = { cars, player:cars[0], time:0, clock:0, phase:"countdown", seed,
       pickups:BOXES.map(() => 0), coins:COINS.map(() => 0), shots:[], events:[], finishers:[] };
@@ -162,14 +162,15 @@
     if (!drive) c.lane=mix(c.lane,2,dt*1.2);
     c.s+=c.speed*dt;
     if (!drive) return;
-    const lap=Math.min(LAPS,Math.floor(Math.max(0,c.s)/LENGTH)+1);
-    if (lap>c.lap || c.s>=LAPS*LENGTH) {
-      const line=LENGTH*(c.s>=LAPS*LENGTH?LAPS:lap-1);
-      const crossed=s.clock-dt*(1-clamp((line-prev)/(c.s-prev||1),0,1));
-      c.lapTimes.push(crossed-c.lapTimes.reduce((a,b)=>a+b,0));
-      if (c.s>=LAPS*LENGTH) { c.finish=crossed; s.finishers.push(c.id); emit(s,"finish",c); return; }
-      c.lap=lap; emit(s,"lap",c,lap);
+    const line=LENGTH*c.lap;
+    if(prev<line && c.s>=line){
+      const crossed=s.clock-dt+dt*(line-prev)/(c.s-prev);
+      c.lapTimes.push(crossed-c.lapStarted);
+      c.lapStarted=crossed;
+      if(c.lap===LAPS){c.finish=crossed;s.finishers.push(c.id);emit(s,"finish",c);return;}
+      c.lap++;emit(s,"lap",c,c.lap);
     }
+    const lap=c.lap;
     PADS.forEach((p,i)=>{
       const key=i+(lap-1)*PADS.length;
       if (c.pad!==key && cross(prev,c.s,p.s,2) && Math.abs(c.lane-p.lane)<2.1) {

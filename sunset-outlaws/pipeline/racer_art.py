@@ -31,6 +31,10 @@ PROMPTS = {
     "crowd": ("An isolated group of 14 cheering stylized 3D arcade kart racing fans in late summer Miami streetwear. Front view at spectator eye height, sun-gold highlights, colorful shirts, caps, two teal or coral pennants raised, friendly diverse adult characters. All faces and hands fit the frame, shoes visible, crowd fills width. No signs or text. Pure solid key magenta #ff00ff field, no magenta in objects, no floor shadows. A single cutout game billboard with rich painterly texture and strong clear outline.", "16:9"),
     "sunset": ("A breathtaking golden sunset Miami oceanfront establishing background for a 3D kart racing podium. Camera at standing height looking over serene saturated teal tropical water, clean wide horizontal bay with rocky distant island and warm coral, pink and amber clouds, a brilliant orange sun at the right quarter reflecting across ocean, distant silhouettes of palms and an Art Deco boardwalk at far left edge only. No roads, no people, no boats in foreground, no text, no logos. Fill the frame with an actual highly detailed rendered cinematic evening panorama. Bay horizon just below center.", "21:9"),
     "selector": ("One small isolated hand-painted right-pointing racing pinstripe selector ornament, a sweeping ivory enamel and seafoam brushstroke with a pointed nose on the right and two tapering ivory trails to the left. Organic brush edges and elegant automotive sign painting, crisp silhouette readable at 45 pixels. No background inside the mark, no plaque, no border, no button, no letters or other elements. Centered with clean margins on a single flat solid key magenta #ff00ff background; strictly no magenta in the mark.", "16:9"),
+    "roulette": ("Isolated video game HUD item roulette housing, front orthographic. Near square racing gauge, dark midnight teal flat empty center, ivory and aquamarine painted enamel rim with polished steel mounting rivets and restrained deco stripes. Center is large and completely blank for an icon. No text, no symbol, unmistakable dimensional hand-painted hardware with distinct rim and small lower lip. Exterior field pure chroma key magenta #ff00ff, no magenta in object.", "1:1"),
+    "plaque": ("One extremely wide and shallow isolated motorsport results plaque, 7:1 proportions, front orthographic, pale warm ivory enamel sign with visible subtle hand-painted wear and inlaid teal speed stripes ONLY near each outer end. Center 80 percent clean flat light cream for dark standings type; no characters, symbols, text, logos or external shadow. Solid pure magenta #ff00ff background, no magenta in plaque. Full object centered, single shape.", "4:1"),
+    "liveries": ("2 columns by 4 rows precise atlas, each cell fully occupied by an orthographic wide rectangular bodywork decal from an authentic retro Miami kart racing sponsor. No kart image, only graphic decals flat. Eight different bold racing liveries in reading order: coral shark, cyan wave, lime lightning, pink flamingo, lavender snake, gold sun, silver ghost, deep teal sailfish. Distinct cream speed stripes, racing team pictograms, fine sponsor typography, colored stripes on near-black navy. Strict evenly aligned grid, no gutters or margins.", "1:1"),
+    "beachbay": ("High fidelity realistic stylized 3D coastal racing game scene, evening South Beach service bay open to the ocean, tiled Art Deco architecture, shaded upper left, polished retro motorsport service equipment on the edges, view of sunset-lit palms and cyan ocean across the right rear, beach boardwalk and pink stone. Eye level camera, clear empty center and bottom foreground where a real 3D kart will be composited. No karts, drivers, lettering or UI. Extremely precise video game environmental art.", "16:9"),
     "audio_sheet": ("Six sound-effect spectrograms — nothing else. A 3 columns by 2 rows equal cells atlas. Each panel completely black with only the painted sound spectrum, no labels, ticks, grids, margins or frames. Time runs left to right for 0.55s, frequency runs from 80Hz bottom to 10kHz top on log scale. Row 1 col 1 a short chunky ascending laser chirp with a harmonic at twice the frequency; col 2 two stacked peaks and upward low engine woosh; col 3 broadband bright burst at 10% decaying down with low rumble. Row 2 col 1 a short staccato high click with grain; col 2 running series of double thin bright bands, drift tire scrape; col 3 sharp impact into long curving bright bass note. Color and white amplitude on pure black, no fade around edges outside the signal.", "3:2"),
     "music_sheet": ("Paint one continuous wide rectangular audio spectrogram on pure black. No landscape, no subject, no text, no margins, no grid. Time left to right is an exactly 4-second loop of 120 BPM 1980s Miami synthwave video-game bass line. Frequency bottom-to-top is logarithmic 80Hz to 10kHz. Warm magenta and cyan spectral intensity. Eight evenly spaced warm bursts at 100–170Hz with long horizontal bands at 220, 440 and 660 Hz in groups, additional ascending thin horizontal ribbons from 500 to 1300 Hz in a four-note repeating phrase, bright fine snare transients at about 25% and 75%, soft hi hat dithering above 5000 Hz. Full width black background and sparse contrast. Electronics visualization, no lettering.", "4:1"),
 }
@@ -89,6 +93,14 @@ def produce(name):
     if name in ("sky","wordmark","kart","crowd","sunset"):
         export(im,name,(1600,800) if name in ("sky","sunset") else (1050,850),
                alpha=name not in ("sky","sunset"),crop=name in ("wordmark","crowd"))
+    elif name in ("roulette","plaque","beachbay","liveries"):
+        if name=="liveries":
+            for i,tile in enumerate(atlas(im,2,4)):
+                export(tile,f"liveries-{i}",(384,224))
+            for i,tile in enumerate(atlas(normals(raw),2,4)):
+                export(tile,f"liveries-n{i}",(384,224))
+        else:
+            export(im,name,(1600,900) if name=="beachbay" else (480,300),alpha=name!="beachbay",crop=name!="beachbay")
     elif name=="selector":
         export(im,name,(256,128),alpha=True,crop=True)
     elif name in ("facades","materials","props","items","effects"):
@@ -106,7 +118,22 @@ def produce(name):
         synthesize(im, OUT / "race-music.wav", 4)
 
 
+def roughness():
+    for name,count in (("facades",6),("materials",2)):
+        for i in range(count):
+            im=Image.open(OUT / f"race-{name}-{i}.webp")
+            pixels=np.asarray(im.convert("RGB"),dtype=np.float32)/255
+            r,g,b=pixels.transpose(2,0,1)
+            if name=="facades":
+                glass=np.clip((g+b-2*r)*2.9,0,1)
+                values=.94-.65*glass
+            else:
+                values=(.34 if i==0 else .68)+(r+g+b)*(.57 if i==0 else .11)
+            Image.fromarray(np.uint8(np.clip(values,0,1)*255)).save(OUT / f"race-{name}-r{i}.webp",lossless=True)
+
+
 def bundle():
+    roughness()
     textures={}
     audio={}
     for path in sorted(OUT.glob("race-*")):

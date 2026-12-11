@@ -33,20 +33,30 @@
     if(target){
       const samples=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES);
       target.samples=samples.includes(2)?2:0;
+      target.depthTexture=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
     }
     const overlay=new THREE.Scene(), ortho=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
     const post=new THREE.ShaderMaterial({
-      uniforms:{source:{value:target?.texture},pixel:{value:new THREE.Vector2(1,1)},sun:{value:new THREE.Vector2()},
+      uniforms:{source:{value:target?.texture},depth:{value:target?.depthTexture},pixel:{value:new THREE.Vector2(1,1)},sun:{value:new THREE.Vector2()},
+        cameraRange:{value:new THREE.Vector2()},
         energy:{value:0},time:{value:0},day:{value:0}},
       vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
       fragmentShader:`
-        uniform sampler2D source;
-        uniform vec2 pixel,sun;
+        uniform sampler2D source,depth;
+        uniform vec2 pixel,sun,cameraRange;
         uniform float energy,time,day;
         varying vec2 v;
         vec3 bloom(vec2 at) {
           vec3 rgb=texture2D(source,at).rgb;
           return max(rgb-vec3(.72),0.);
+        }
+        float viewDepth(vec2 uv){
+          float z=texture2D(depth,uv).r;
+          return cameraRange.x*cameraRange.y/(cameraRange.y-z*(cameraRange.y-cameraRange.x));
+        }
+        float occluder(vec2 uv,float center){
+          float d=center-viewDepth(uv);
+          return smoothstep(.025,.25,d)*(1.-smoothstep(.45,2.4,d));
         }
         void main(){
           vec2 uv=v;
@@ -56,6 +66,8 @@
           vec3 base=texture2D(source,uv).rgb*.74;
           base+=(texture2D(source,uv-motion).rgb+texture2D(source,uv+motion).rgb)*.13;
           vec2 a=pixel*4.5,b=pixel*12.;
+          float z=viewDepth(uv);
+          if(z<42.)base*=1.-.085*(occluder(uv+a,z)+occluder(uv-a,z)+occluder(uv+vec2(a.x,-a.y),z)+occluder(uv+vec2(-a.x,a.y),z));
           vec3 halos=bloom(uv)*.19;
           halos+=(bloom(uv+a)+bloom(uv-a)+bloom(uv+vec2(a.x,-a.y))+bloom(uv+vec2(-a.x,a.y)))*.049;
           halos+=(bloom(uv+b)+bloom(uv-b)+bloom(uv+vec2(b.x,-b.y))+bloom(uv+vec2(-b.x,b.y)))*.029;
@@ -63,7 +75,10 @@
           float dist=length(d);
           float visibility=day*(1.-smoothstep(.5,.85,length(sun-.5)));
           float light=.20*exp(-dist*3.6)+.075*exp(-abs(d.y)*25.-abs(d.x)*3.);
-          float ray=pow(max(0.,cos(atan(d.y,d.x)*7.+.6)),8.)*.027*exp(-dist*2.8);
+          float ray=pow(max(0.,cos(atan(d.y,d.x)*9.+.6)),14.)*.073*exp(-dist*2.55);
+          float openSky=0.;
+          for(int i=1;i<=4;i++)openSky+=step(.998,texture2D(depth,mix(v,sun,float(i)*.16)).r);
+          ray*=openSky*.25;
           vec3 rgb=base+(halos+vec3(1.,.52,.27)*(light+ray)*visibility);
           float vignette=dot(v-.5,v-.5);
           rgb=mix(rgb*vec3(.94,1.01,1.10),rgb*vec3(1.08,1.015,.96),smoothstep(.13,1.22,dot(base,vec3(.2126,.7152,.0722))));
@@ -77,6 +92,7 @@
     function render(world, view, t, energy=0, day=0) {
       if(!target){renderer.render(world,view);return;}
       post.uniforms.energy.value=energy;post.uniforms.time.value=t;post.uniforms.day.value=day;
+      post.uniforms.cameraRange.value.set(view.near,view.far);
       view.updateMatrixWorld();
       const sun=V(-340,162,375).project(view);
       post.uniforms.sun.value.set(sun.z>1?-2:.5+.5*sun.x,.5+.5*sun.y);
@@ -110,6 +126,21 @@
         side:opts.side??THREE.FrontSide,emissive:opts.emissive??0,emissiveIntensity:opts.emissiveIntensity??1})
       : new THREE.MeshStandardMaterial({color,...opts});
     const basic=(color,opts={})=>new THREE.MeshBasicMaterial({color,...opts});
+    const reflection=(()=>{
+      if(software)return null;
+      const c=document.createElement("canvas");c.width=512;c.height=256;const g=c.getContext("2d");
+      const sky=g.createLinearGradient(0,0,0,256);
+      for(const [at,color] of [[0,"#4f83b5"],[.38,"#b8d9ec"],[.51,"#fff0cd"],[.57,"#a28897"],[1,"#32394f"]])sky.addColorStop(at,color);
+      g.fillStyle=sky;g.fillRect(0,0,512,256);
+      for(const [x,y,r,color] of [[365,103,83,"#ffd392"],[121,81,49,"#e1f8ff"]]){
+        const bloom=g.createRadialGradient(x,y,0,x,y,r);bloom.addColorStop(0,color);bloom.addColorStop(1,color+"00");
+        g.fillStyle=bloom;g.fillRect(x-r,y-r,r*2,r*2);
+      }
+      const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.mapping=THREE.EquirectangularReflectionMapping;
+      return map;
+    })();
+    const enamel=(color,opts={})=>software?standard(color,opts):new THREE.MeshPhysicalMaterial({color,
+      envMap:reflection,envMapIntensity:.75,clearcoat:1,clearcoatRoughness:.17,...opts});
     const boxGeo=new THREE.BoxGeometry(1,1,1), flatGeo=new THREE.PlaneGeometry(1,1);
     const cylGeo=new THREE.CylinderGeometry(1,1,1,14), ballGeo=new THREE.SphereGeometry(1,16,12);
     const quad=new THREE.Object3D(), batches=new Map();
@@ -131,13 +162,23 @@
     const sky=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
       uniforms:{art:{value:tex("sky")},heading:{value:0}},
       vertexShader:"varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.99999,1.0);}",
-      fragmentShader:"uniform sampler2D art;uniform float heading;varying vec2 v; void main(){vec2 p=vec2(.5+.47*sin(heading*.5+(v.x-.5)*1.9),.11+v.y*.89);gl_FragColor=vec4(texture2D(art,p).rgb,1.); #include <colorspace_fragment>\n}".replace("; #",";\n#"),
+      fragmentShader:`uniform sampler2D art;uniform float heading;varying vec2 v;void main(){
+        vec2 p=vec2(.5+.47*sin(heading*.5+(v.x-.5)*1.53),.09+v.y*.87);
+        vec3 cloud=texture2D(art,p).rgb;
+        cloud=mix(cloud,vec3(.64,.64,.7),.19*exp(-v.y*12.));
+        gl_FragColor=vec4(cloud*vec3(1.09,1.035,1.02),1.);
+        #include <colorspace_fragment>
+      }`,
       depthWrite:false,depthTest:false
     }));
     sky.frustumCulled=false;sky.renderOrder=-999;scene.add(sky);
     const material=(i,color,scale)=>standard(color,{map:tex("materials-"+i,false,true),
       normalMap:tex("materials-n"+i,true,true),normalScale:new THREE.Vector2(scale,scale),roughness:i===3?.42:.94});
-    const asphalt=material(0,0xa4a0aa,.21), pavement=material(1,0xffdbca,.24), sand=material(2,0xffdfa6,.19);
+    const asphalt=material(0,0xa4a0aa,.49), pavement=material(1,0xf3dfd1,.52), sand=material(2,0xffdfa6,.19);
+    if(!software){
+      asphalt.envMap=reflection;asphalt.envMapIntensity=.47;asphalt.roughness=.61;asphalt.roughnessMap=tex("materials-r0",true,true);
+      pavement.roughnessMap=tex("materials-r1",true,true);
+    }
     const water=software?basic(0x62d5db,{map:tex("materials-3",false,true)}):material(3,0x59c7d4,.24);
     ground(water,-45,-1.55,110,1200,950);
     ground(sand,-91,-.43,104,215,292);
@@ -158,7 +199,7 @@
     strip(asphalt,-10,10);
     const paverEdge=standard(0xb16976), white=standard(0xffe8ce), ochre=standard(0xf8b55c), blueRail=standard(0x107c91);
     const barrier=standard(0x37415d), chrome=standard(0x9699ae,{metalness:.48,roughness:.31}), palmShadow=basic(0x371f48,{transparent:true,opacity:.21,depthWrite:false});
-    strip(pavement,-14.4,-10.1,.04);strip(pavement,10.1,14.4,.04);
+    strip(pavement,-14.4,-10.1,.04,0,R.LENGTH,2.15,2.75,2.75);strip(pavement,10.1,14.4,.04,0,R.LENGTH,2.15,2.75,2.75);
     strip(sand,-36,-14.4,-.23,3,R.LENGTH*.252,3,13,13);
     strip(material(2,0xd3ac80,.17),-41,-36,-.29,3,R.LENGTH*.252,3,13,13);
     strip(white,-9.68,-9.49,.025);strip(white,9.49,9.68,.025);
@@ -204,8 +245,10 @@
       const mat=basic(0xffffff,{map:t,side:THREE.DoubleSide});signs.set(label,mat);return mat;
     }
     const face=Array.from({length:6},(_,i)=>standard(0xffe8dc,{map:tex("facades-"+i),
-      normalMap:tex("facades-n"+i,true),normalScale:new THREE.Vector2(.33,.33),roughness:.8}));
+      normalMap:tex("facades-n"+i,true),roughnessMap:tex("facades-r"+i,true),normalScale:new THREE.Vector2(.49,.49),roughness:.89}));
     const hotelNames=["PALOMA","THE MERIDIAN","NIGHT SWIM","SHELL CLUB","BLUE HOUR","CASA SOL"];
+    const plaster=standard(0xffd8b9,{roughness:.82}), storefront=standard(0x284e61,{roughness:.39,metalness:.31,envMap:reflection});
+    const hotelNeons=[0xff8caf,0x62f7f6,0xffd078].map(c=>basic(C(c).multiplyScalar(1.35),{toneMapped:false}));
     for(let j=0;j<35;j++){
       const s=16+j*R.LENGTH/35, f=s/R.LENGTH;
       if(f>.31&&f<.51)continue;
@@ -218,6 +261,14 @@
       box(white,p.x,p.y+height*1.03,p.z,w*.41,1.15,d*.65,yaw);
       const front=side*-(d/2+.05);
       staticThing(flatGeo,sign(hotelNames[j%6],["#ffbbc9","#74fff0","#ffd187"][j%3]),p.x+offset.x*front,p.y+2.9,p.z+offset.z*front,w*.68,w*.17,1,yaw);
+      const fx=p.x+offset.x*(front-side*.78),fz=p.z+offset.z*(front-side*.78);
+      box(plaster,fx,p.y+4.42,fz,w*.91,.21,1.63,yaw);
+      box(hotelNeons[j%3],fx+offset.x*(-side*.87),p.y+4.43,fz+offset.z*(-side*.87),w*.89,.068,.058,yaw);
+      for(const u of [-.31,.31]){
+        const x=p.x+Math.cos(yaw)*w*u+offset.x*front,z=p.z-Math.sin(yaw)*w*u+offset.z*front;
+        box(plaster,x,p.y+1.15,z,2.03,2.31,.25,yaw);
+        box(storefront,x+offset.x*(-side*.17),p.y+1.26,z+offset.z*(-side*.17),1.83,1.87,.116,yaw);
+      }
       if(j%3===0){
         for(const k of [-1,1])box(blueRail,p.x+k*3,p.y+height+1.35,p.z,.16,2.6,.16,yaw);
       }
@@ -423,7 +474,6 @@
     });
     const tire=standard(0x1c2030,{roughness:.91}), rubber=standard(0x303442), rim=standard(0xb7b6ba,{metalness:.73,roughness:.27});
     const dark=standard(0x1d2337,{metalness:.2,roughness:.63}), coral=basic(0xff4866), aqua=basic(0xbff6ff);
-    const visor=standard(0x203a57,{metalness:.58,roughness:.13});
     const vents=standard(0x30283a,{roughness:.72});
     function rounded(w,h,d,r){
       const x=-w/2,y=-h/2,s=new THREE.Shape();
@@ -462,6 +512,8 @@
       g.font="700 14px Barlow Condensed";g.fillText("SUNSTATE  /  SKL",95,75);
       const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;return t;
     });
+    const sponsorMaps=R.CREW.map((_,i)=>tex("liveries-"+i));
+    const sponsorNormals=R.CREW.map((_,i)=>tex("liveries-n"+i,true));
     const secondary=[0xffdfa0,0x9cfcff,0x102b34,0xffe0ee,0x92f9f8,0x8f293f,0x7aa9ed,0xffeca5];
     function compact(group){
       const inputs=new Map();
@@ -512,26 +564,37 @@
     function kart(skin,parent){
       const root=new THREE.Group(),g=new THREE.Group();root.add(g);parent.add(root);
       const color=R.CREW[skin].color;
-      const paint=standard(color,{metalness:.42,roughness:.28}), accent=standard(C(color).multiplyScalar(.65),{metalness:.4,roughness:.34});
-      const helmet=standard(C(color).lerp(C(0xffca67),.34),{metalness:.31,roughness:.27});
+      const paint=enamel(color,{metalness:.32,roughness:.32}), accent=standard(C(color).multiplyScalar(.65),{metalness:.4,roughness:.34});
+      const helmet=enamel(C(color).lerp(C(0xffca67),.34),{metalness:.24,roughness:.29});
       const trim=standard(secondary[skin],{metalness:.35,roughness:.31});
       const decal=basic(0xffffff,{map:livery[skin],side:THREE.DoubleSide});
+      const sponsor=standard(0xffffff,{map:sponsorMaps[skin],normalMap:sponsorNormals[skin],normalScale:new THREE.Vector2(.32,.32),
+        roughness:.42,side:THREE.DoubleSide});
+      const shieldVisor=enamel(0x25465d,{metalness:.65,roughness:.12,envMapIntensity:1.35});
+      const wheelMetal=standard(0xd8e2f1,{envMap:reflection,envMapIntensity:1.15,metalness:.8,roughness:.22});
       mesh(g,base,accent,0,.4,0);mesh(g,rear,paint);mesh(g,nose,paint);
       mesh(g,splitter,dark,0,.42,1.31);
       mesh(g,rounded(.92,.74,.2,.15),dark,0,.92,-.52).rotation.x=.19;
-      mesh(g,torus,dark,0,1.05,.57,.28,.26,.31).rotation.x=-.43;
+      const steeringWheel=mesh(g,torus,dark,0,1.12,.65,.32,.27,.23);steeringWheel.rotation.x=-.43;
+      const hood=mesh(g,flatGeo,sponsor,0,.874,.93,.55,.64,1);hood.rotation.x=-1.67;
       const driver=new THREE.Group();driver.position.set(0,.92,-.19);g.add(driver);
       mesh(driver,ballGeo,paint,0,.15,0,.37,.44,.28);
-      mesh(driver,ballGeo,trim,0,.2,-.21,.27,.31,.1);
+      const backPatch=mesh(driver,flatGeo,sponsor,0,.24,-.29,.34,.23,1);backPatch.rotation.y=PI;
+      mesh(driver,torus,trim,0,.48,-.012,.2,.18,.22).rotation.x=-PI/2;
+      const scarf=new THREE.Group();scarf.position.set(.17,.49,-.1);driver.add(scarf);
+      const ribbon=mesh(scarf,rounded(.135,.046,.36,.022),trim,0,0,-.17);
+      const scarfTip=mesh(scarf,rounded(.115,.039,.3,.019),trim,.038,-.043,-.42);
       const head=new THREE.Group();head.position.set(0,.66,.035);driver.add(head);
       mesh(head,ballGeo,helmet,0,0,0,.342,.365,.358);
       mesh(head,ballGeo,trim,0,.026,-.03,.103,.342,.343);
-      mesh(head,ballGeo,visor,0,.012,.231,.322,.169,.145);
+      mesh(head,ballGeo,shieldVisor,0,.025,.226,.322,.15,.15);
+      const glint=mesh(head,ballGeo,aqua,-.084,.075,.36,.133,.016,.018);glint.rotation.z=-.16;
+      const helmetMark=mesh(head,flatGeo,decal,0,.035,-.365,.22,.16,1);helmetMark.rotation.y=PI;
       const arms=[];
       for(const k of [-1,1]){
         mesh(g,pontoon,paint,k*1.04,.61,.18);
         mesh(g,boxGeo,trim,k*1.075,.784,.22,.16,.028,1.14);
-        const side=mesh(g,flatGeo,decal,k*1.221,.635,.08,.62,.19,1);side.rotation.y=k*PI/2;
+        const side=mesh(g,flatGeo,sponsor,k*1.221,.635,.08,.82,.22,1);side.rotation.y=k*PI/2;
         mesh(g,boxGeo,coral,k*.76,.755,-1.525,.33,.092,.046).rotation.y=k*.15;
         mesh(g,boxGeo,white,k*.76,.759,-1.551,.23,.018,.014);
         mesh(g,boxGeo,aqua,k*.435,.572,1.549,.25,.085,.029).rotation.y=k*.19;
@@ -546,8 +609,9 @@
         mesh(head,ballGeo,rim,k*.31,.016,-.016,.04,.095,.088);
         const arm=new THREE.Group();arm.position.set(k*.31,.25,.02);driver.add(arm);arms.push(arm);
         tube(arm,paint,[0,0,0],[k*.06,-.15,.27],.108);
-        tube(arm,trim,[k*.06,-.15,.27],[-k*.13,-.085,.68],.076);
-        mesh(arm,ballGeo,dark,-k*.13,-.085,.686,.094,.097,.109);compact(arm);
+        tube(arm,trim,[k*.06,-.15,.27],[-k*.096,-.055,.62],.076);
+        mesh(arm,ballGeo,dark,-k*.096,-.055,.62,.106,.085,.11);
+        mesh(arm,ballGeo,trim,-k*.096,.009,.64,.078,.029,.065);compact(arm);
       }
       mesh(g,flatGeo,decal,0,.81,-1.633,.63,.225,1).rotation.y=PI;
       for(let j=0;j<7;j++)mesh(g,boxGeo,vents,(j-3)*.082,.625,-1.593,.05,.12,.03).rotation.z=-.25;
@@ -564,12 +628,12 @@
       for(const z of [-1.0,1.03])for(const k of [-1,1]){
         const pivot=new THREE.Group(), spin=new THREE.Group();pivot.position.set(k*1.25,.49,z);g.add(pivot);pivot.add(spin);wheels.push({pivot,spin});
         mesh(spin,tireGeo,tire).rotation.z=PI/2;
-        mesh(spin,trimGeo,rim,k*.235,0,0).rotation.y=PI/2;
+        mesh(spin,trimGeo,wheelMetal,k*.235,0,0).rotation.y=PI/2;
         mesh(spin,cylGeo,rubber,k*.217,0,0,.363,.036,.363).rotation.z=PI/2;
         mesh(spin,cylGeo,trim,k*.26,0,0,.123,.065,.123).rotation.z=PI/2;
         for(let j=0;j<7;j++){
           const a=j*TAU()/7;
-          mesh(spin,boxGeo,rim,k*.249,Math.cos(a)*.221,Math.sin(a)*.221,.051,.23,.043).rotation.x=a+.16;
+          mesh(spin,boxGeo,wheelMetal,k*.249,Math.cos(a)*.221,Math.sin(a)*.221,.051,.23,.043).rotation.x=a+.16;
         }
         for(let j=0;j<18;j++){
           const a=j*TAU()/18,o=mesh(spin,boxGeo,rubber,0,Math.cos(a)*.523,Math.sin(a)*.523,.355,.022,.065);
@@ -588,13 +652,22 @@
         }
       }
       const bubble=mesh(g,new THREE.SphereGeometry(1,14,10),basic(0x80fff6,{wireframe:true,transparent:true,opacity:.45}),0,.86,0,1.9,1.46,2.1);
-      return {root,g,wheels,shadow,flames,flair,bubble,paint,accent,helmet,head,driver,arms,trim,decal,wings,skin:-1};
+      return {root,g,wheels,shadow,flames,flair,bubble,paint,accent,helmet,head,driver,arms,trim,decal,sponsor,wings,scarf,ribbon,scarfTip,steeringWheel,skin:-1};
     }
     const karts=R.CREW.map((_,i)=>kart(i,scene));
     const model=kart(0,preview);model.flames.visible=model.bubble.visible=false;
+    const bayArt=tex("beachbay");
+    if(bayArt)preview.background=bayArt;
+    preview.fog=new THREE.FogExp2(0xc59c9b,.012);
     const stageMat=standard(0x33334e,{roughness:.54,metalness:.4});
+    const stageGround=mesh(preview,flatGeo,pavement,0,-.33,0,23,12,1);stageGround.rotation.x=-PI/2;
     mesh(preview,cylGeo,stageMat,0,-.15,0,3.38,.3,3.38);
     const stageRing=mesh(preview,new THREE.TorusGeometry(3.38,.027,6,96),basic(0xff8a7d),0,-.02,0);stageRing.rotation.x=PI/2;
+    for(let i=0;i<16;i++){
+      const a=i*TAU()/16;
+      const light=mesh(preview,boxGeo,i%2?tubeCyan:tubePink,Math.sin(a)*3.25,-.067,Math.cos(a)*3.25,.19,.065,.075);
+      light.rotation.y=a;
+    }
     const podiumKarts=[0,1,2].map(i=>{
       const x=[0,-3.15,3.15][i],y=[1.32,.82,.54][i], z=[0,.33,.55][i];
       const k=kart(i,podium);
@@ -750,6 +823,8 @@
       k.head.rotation.x=.025*Math.sin(t*(6+c.speed*.34)+c.id)-travel*1.5+flip*.21;
       k.arms[0].rotation.x+=(-c.steer*.35+drift*.17-flip*.52-k.arms[0].rotation.x)*blend;
       k.arms[1].rotation.x+=(c.steer*.35-drift*.17-flip*.54-k.arms[1].rotation.x)*blend;
+      k.steeringWheel.rotation.z=-c.steer*.65;
+      animateScarf(k,t,c.speed,drift);
       k.flames.visible=c.boost>0;k.flames.scale.z=1+Math.sin(t*86)*.17;
       for(const socket of k.flames.children)socket.children[0].material=flameMats[c.boostLevel-1];
       const charge=R.tier(c.charge), spark=(c.boost>0?c.boostLevel:charge);
@@ -762,11 +837,19 @@
       k.shadow.material.opacity=.85-air*.15;
       return p;
     }
+    function animateScarf(k,t,speed=0,drift=0){
+      const wave=t*(8+speed*.46), flutter=.09+speed*.005;
+      k.scarf.rotation.set(.48-speed*.015+Math.sin(wave)*flutter,drift*.41+Math.sin(wave*.72)*flutter,0);
+      k.ribbon.rotation.y=Math.sin(wave-.7)*flutter;
+      k.scarfTip.rotation.x=Math.cos(wave-1.1)*flutter*1.85;
+    }
     function setPaint(k,skin){
       if(k.skin===skin)return;k.skin=skin;
       k.paint.color.set(R.CREW[skin].color);k.accent.color.copy(k.paint.color).multiplyScalar(.65);
       k.helmet.color.copy(k.paint.color).lerp(C(0xffca67),.34);
       k.trim.color.set(secondary[skin]);k.decal.map=livery[skin];
+      k.sponsor.map=sponsorMaps[skin];
+      if(!software)k.sponsor.normalMap=sponsorNormals[skin];
       k.wings.visible=![0,2,6].includes(skin);
       k.wings.scale.set(1,skin%3===0?1.24:.95,skin%2===0?1:1.16);
       k.wheels.forEach(({spin},i)=>spin.scale.set(i<2?1.12+(skin%3)*.09:.83+(skin%2)*.12,1,1));
@@ -775,7 +858,9 @@
       resize();
       if(mode==="select"){
         setPaint(model,selected);
-        model.root.rotation.y=t*.48+2.4;
+        model.root.rotation.y=t*.49-.68;
+        model.head.rotation.y=Math.sin(t*1.4)*.22;
+        animateScarf(model,t,3);
         showcase.fov=width<height?53:39;
         showcase.position.set(width<height?3.4:4.9,2.8,width<height?8:6.7);
         showcase.lookAt(width<height?0:-1.62,width<height?-.38:.8,0);showcase.updateProjectionMatrix();
