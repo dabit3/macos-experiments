@@ -103,6 +103,17 @@ test("countdown locks the grid and a correctly timed launch grants boost", () =>
   }
 });
 
+test("grid slots are drivable and leave clearance for the visual kart envelopes", () => {
+  const race = new Race();
+  const grid = [race.player,...race.rivals];
+  for (const [i,car] of grid.entries()) {
+    assert.ok(surfaceAt(car.x,car.y)>=4);
+    for (const other of grid.slice(i+1)) {
+      assert.ok(Math.hypot(other.x-car.x,other.y-car.y)>(i===0 ? 34 : 26)+26);
+    }
+  }
+});
+
 test("item boxes roll a seeded loadout and a boost pad grants speed", () => {
   const race = green(832);
   Object.assign(race.player, race.boxes[0]);

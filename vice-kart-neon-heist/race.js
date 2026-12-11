@@ -86,7 +86,7 @@
   ];
   const tiers = [0, .37, .88, 1.47];
   const turboColors = ["#fff4c8", "#57dfff", "#ffad45", "#ff7ce9"];
-  const gridArc = i => -22 - Math.floor(i / 2) * 76;
+  const gridArc = i => -28 - Math.floor(i / 2) * 88;
   const gridLane = i => i % 2 ? 41 : -41;
   const gridPosition = i => onRoute(gridArc(i), gridLane(i));
 
@@ -126,7 +126,7 @@
       this.effects = [];
       this.slicks = [];
       this.drops = [];
-      this.events = [];
+      this.events = [{kind:"count"}];
       this.boxes = pickPositions.map(p => ({ ...p, ready: 0 }));
       this.near = nearest(this.player.x, this.player.y);
       this.finishTime = 0;

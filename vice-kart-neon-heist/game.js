@@ -99,11 +99,12 @@
       bar++;
     }
   }
-  function feedback(text,duration=1,tone="gold",priority=0) {
+  function feedback(text,duration=1,tone="gold",priority=0,countdown=false) {
     if (text && race.t<messageUntil && priority<messagePriority) return;
     const node=$("callout");
     node.firstElementChild.textContent=text;
     node.dataset.tone=tone;
+    node.classList.toggle("countdown",countdown);
     node.hidden=!text;
     node.classList.remove("flash");
     if (text) { void node.offsetWidth; node.classList.add("flash"); }
@@ -136,8 +137,7 @@
         }
         feedback(abilities[e.id].name,1,"cyan");
       }
-      if (e.kind==="go") feedback("GO!",.68);
-      if (e.kind==="rocket") feedback("Rocket start!",.86,"cyan");
+      if (e.kind==="go") feedback("GO!",.68,"cyan",4,true);
       if (e.kind==="turbo") feedback("Mini-turbo!",.90,"cyan",1);
       if (e.kind==="finalLap") feedback("Final lap!",1.55,"pink",3);
       if (e.kind==="pursuit") feedback("Vice PD inbound",1.65,"pink",2);
@@ -197,7 +197,7 @@
     }
     if (race.countdown>0) {
       const count=Math.ceil(race.countdown);
-      if (count!==lastCount) { lastCount=count; feedback(String(count),1); }
+      if (count!==lastCount) { lastCount=count; feedback(String(count),1,"gold",0,true); }
     } else if (race.t>messageUntil && !$("callout").hidden) feedback("");
     miniMap();
   }

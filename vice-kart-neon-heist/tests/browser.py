@@ -166,6 +166,9 @@ def desktop(browser):
     assert page.locator("body").get_attribute("data-mode") == "race"
     page.keyboard.press("KeyR")
     fresh(page)
+    callout = page.locator("#callout.countdown")
+    callout.get_by_text("3",exact=True).wait_for()
+    assert callout.evaluate("el => parseFloat(getComputedStyle(el).fontSize)") >= 90
     shot(page,"grid")
     page.evaluate("trustedKeys.clear(); frameStamps.length = 0")
     state,deployed = drive(page)
@@ -183,7 +186,7 @@ def desktop(browser):
     assert page.evaluate("Number(localStorage.getItem('vice-kart-v2-best'))") == state["t"]
     assert deployed and state["police"] == 2
     events = set(page.evaluate("[...seenEvents]"))
-    assert {"rocket","roulette","finalLap","pursuit"} <= events, events
+    assert {"count","go","rocket","roulette","finalLap","pursuit"} <= events, events
     keys = set(page.evaluate("[...trustedKeys]"))
     assert {"KeyW","KeyE"} <= keys and keys & {"KeyA","KeyD"} and not keys & {"KeyC","KeyR"}
     stamps = page.evaluate("frameStamps.slice(10,-4)")
@@ -235,6 +238,7 @@ def portrait(browser):
         return dict(x=box["x"]+box["width"]/2,y=box["y"]+box["height"]/2,id=identifier)
 
     go,turn = target("go",1),target("left",2)
+    assert page.locator("[data-drive=go]").evaluate("(el) => getComputedStyle(el).borderTopWidth") == "0px"
     session.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":[go]})
     page.wait_for_function("observedRace.player.speed > 80")
     angle = page.evaluate("observedRace.player.angle")

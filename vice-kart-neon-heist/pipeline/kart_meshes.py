@@ -16,6 +16,7 @@ from fal_client import ROOT
 RAW = ROOT / "assets/raw"
 ENDPOINT = "https://queue.fal.run/fal-ai/trellis-2"
 REFERENCES = (0,1,1,0,4)
+PAINT = np.array([[.065,.65,.63],[.87,.19,.075],[.93,.55,.075],[.53,.23,.73],[.89,.91,.85]])
 
 
 def read_glb(path):
@@ -55,6 +56,7 @@ def read_glb(path):
 
 
 def pack_mesh(path):
+    skin = int(path.stem.rsplit("-",1)[1])
     parts = list(read_glb(path))
     points = np.concatenate([a for a,_,_ in parts])
     colors = np.concatenate([b for _,b,_ in parts])
@@ -74,9 +76,9 @@ def pack_mesh(path):
     origin[2] = lo[2]
     scale = 2/(hi[0]-lo[0])
     coords = (coords-origin)*scale
-    if path.stem.endswith("-4"):
+    police = skin == 4
+    if police:
         coords[:,:2] *= 1.21
-    police = path.stem.endswith("-4")
     wheels = []
     for side in (-1,1):
         damp = (side*coords[:,1]>.33) & (coords[:,2]<.32) & (colors.mean(axis=1)<.22)
@@ -85,30 +87,33 @@ def pack_mesh(path):
             if np.count_nonzero(band)<20:
                 raise ValueError(f"Could not locate wheels in {path.name}")
             x,y,_ = np.median(coords[band],axis=0)
-            wheels.append([round(float(x),3),round(float(y if police else y*.94),3),front])
+            wheels.append([round(float(x),3),round(float(abs(y) if police else max(.46,abs(y))),3)*side,front])
     centers = coords[faces].mean(axis=1)
     dark = colors[faces].mean(axis=(1,2))<.24
     wheel = np.zeros(len(faces),dtype=bool)
     for x,y,_ in wheels:
-        outboard = np.sign(y)*centers[:,1]>abs(y)-(.015 if police else .12)
-        wheel |= outboard & (np.abs(centers[:,0]-x)<.29) & (centers[:,2]<.40) & (dark | (not police))
+        outboard = np.sign(y)*centers[:,1]>abs(y)-(.04 if police else .125)
+        wheel |= outboard & (np.abs(centers[:,0]-x)<.30) & (centers[:,2]<.43) & (dark | (not police))
     chroma = np.minimum(colors[:,0],colors[:,2])-colors[:,1]
     spill = (chroma>.36)&(colors.max(axis=1)>.63)
     body = ~wheel & ~spill[faces].all(axis=1)
     if police:
         body &= ~((centers[:,2]<.17) & ((np.abs(centers[:,1])>.47) | (np.abs(centers[:,0])>.85)))
+    else:
+        x,y,z = centers.T
+        body &= ~((x<-.38)&(z>.29))
+        body &= ~((abs(x)<.27)&(abs(y)<.17)&(z>.32))
     faces = faces[body]
+    coords, weld = np.unique(np.round(coords,3),axis=0,return_inverse=True)
+    faces = weld[faces]
+    faces = faces[(faces[:,0]!=faces[:,1])&(faces[:,1]!=faces[:,2])&(faces[:,0]!=faces[:,2])]
     cross = np.cross(coords[faces[:,1]]-coords[faces[:,0]],coords[faces[:,2]]-coords[faces[:,0]])
     normals = np.zeros_like(coords)
     for corner in faces.T:
         np.add.at(normals,corner,cross)
     normals /= np.maximum(1e-7,np.linalg.norm(normals,axis=1,keepdims=True))
     keep, indices = np.unique(faces,return_inverse=True)
-    paint = np.clip(colors,.018,1)**.74
-    if path.stem.endswith("-2"):
-        panels = (paint[:,0]+paint[:,1])*.5-paint[:,2]
-        gold = np.clip(panels*5,0,1)
-        paint = paint*(1-gold[:,None])+np.outer(gold,np.array([.86,.59,.19]))
+    paint = np.broadcast_to(PAINT[skin],coords.shape).copy()
     vertices = np.column_stack((coords,normals,paint))[keep].astype("<f4")
     return {"vertices":base64.b64encode(vertices.tobytes()).decode(),
             "indices":base64.b64encode(indices.astype("<u4").tobytes()).decode(),

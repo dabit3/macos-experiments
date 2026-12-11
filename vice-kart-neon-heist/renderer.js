@@ -392,7 +392,7 @@
       gl.uniform2f(u.facing,Math.cos(p.angle),Math.sin(p.angle));
       this.quad(p.x,p.y,w,h*squash,1);
     }
-    vehicle(car,race,dt,size=car===race.player ? 43 : 33) {
+    vehicle(car,race,dt,size=car===race.player ? 30 : 23) {
       const {gl,u}=this, player=car===race.player;
       const old=this.suspension.get(car) || {angle:car.angle,speed:car.speed,phase:0,roll:0,pitch:0,hit:0,clock:0,drift:0,steer:0};
       const moving=clamp(Math.abs(car.speed)/100,0,1);
@@ -419,7 +419,7 @@
         gl.uniform1i(u.mode,9);
         gl.uniform2f(u.facing,x,y);
         gl.uniform4f(u.motion,race.t*57,0,0,0);
-        this.quad(car.x-x*(43+flicker*5),car.y-y*(43+flicker*5),40+flicker*9,15,.85);
+        this.quad(car.x-x*size*(1+flicker*.11),car.y-y*size*(1+flicker*.11),size*(.93+flicker*.21),size*.35,.85);
       }
       this.meshes.draw(car,size,yaw,{
         roll:-old.roll*.25,pitch:old.pitch*.11+kick*.09,
@@ -438,19 +438,19 @@
       if (!this.awardKarts) this.awardKarts=race.standings.slice(0,3).map(row=>({
         speed:0,skin:row.skin,angle:0,stun:0
       }));
-      const tiers=[[-1,1],[0,0],[1,2]];
+      const tiers=[[-1.04,-.055,1],[0,-.185,0],[1.01,-.025,2]];
       gl.uniform1i(u.mode,3);
       this.quad(x,y+42,span*3.55,span*1.26,.8);
       gl.uniform1i(u.mode,11);
       this.bind(0,"stage"); this.bind(1,"stageNormals");
       this.quad(x,y+12,span*3.48,span*1.03,1);
-      for (const [side,rank] of tiers) {
-        const cx=x+side*span*.99, cy=y+(rank ? 15 : 2);
+      for (const [offset,step,rank] of tiers) {
+        const cx=x+offset*span, cy=y+12+step*span;
         const car=this.awardKarts[rank];
         gl.uniform1i(u.mode,3);
-        this.quad(cx,cy+5,span*.78,span*.37,.65);
-        Object.assign(car,{x:cx,y:cy-12,angle:Math.PI/2+side*TAU/16});
-        this.vehicle(car,race,dt,span*.39);
+        this.quad(cx,cy,span*.56,span*.46,.65);
+        Object.assign(car,{x:cx,y:cy,angle:Math.atan2(v.dy,v.dx)});
+        this.vehicle(car,race,dt,span*.27);
       }
     }
     celebration(ctx,{x,y,span}) {
@@ -594,7 +594,10 @@
       const boxes = ceremony ? [] : race.boxes.filter(box => box.ready<=race.t && visible(box));
       const activity = this.streetActors(race.t+(ceremony ? this.podiumTime : 0)).filter(actor=>visible(actor));
       gl.uniform1i(u.mode,3);
-      for (const car of cars) this.quad(car.x+8,car.y+7,80,48,.66);
+      for (const car of cars) {
+        const size=car===p ? 30 : 23;
+        this.quad(car.x+4,car.y+4,size*1.75,size*1.26,.66);
+      }
       for (const box of boxes) this.quad(box.x,box.y,52,32,.8);
       for (const actor of activity) this.quad(actor.x+2,actor.y,actor.w*.7,actor.h*.32,.4*(actor.opacity??1));
       gl.uniform1i(u.mode,2); this.bind(0,"icons");
