@@ -48,6 +48,102 @@ def normal(src):
     return paint(RAW / f"{src.stem}_normal.png", references=(src,), mode="normals")
 
 
+def belt_surfaces():
+    ref = OUT / "key-art.webp"
+    source = paint(RAW / "belt_surfaces.png",
+                   "AAA sci-fi game texturing. Exactly four orthographic material swatches "
+                   "in a 2x2 grid without borders or gutters. NO perspective, shadows or "
+                   "lighting baked in. Top left: near-black weathered concrete with interrupted "
+                   "board-formed ribs and exposed metal. Top right: weathered chalk limestone "
+                   "cladding, big discolored geometric insets. Bottom left: patinated dark "
+                   "bronze with scratched vertical maintenance ribs and sparse turquoise inlays. "
+                   "Bottom right: gray-brown urban ground with broken asphalt, worn tram rail "
+                   "grooves and soft drifts of ochre dust. Detailed digital oil storytelling "
+                   "surfaces from the pictured world; low contrast without repetitive speckles.",
+                   (ref,))
+    for src, dest, suffix in ((source, OUT, ""), (normal(source), NORMALS, "_normal")):
+        atlas = grid(Image.open(src), 2, 2, 512, 512)
+        for i, name in enumerate(("basalt", "limestone", "bronze", "asphalt")):
+            x, y = i % 2 * 512, i // 2 * 512
+            atlas.crop((x,y,x+512,y+512)).convert("RGB").save(
+                dest / f"{name}{suffix}.webp", quality=89)
+
+
+def belt_loadout():
+    source = paint(RAW / "belt_loadout.png",
+                   "Perfect 2x2 same-size cell atlas of original-scifi FIRST PERSON shooter "
+                   "weapon artwork. Pure flat #FF00FF background for chroma key. Each cell "
+                   "is a separate view from the eyes of the same bounty hunter wearing "
+                   "weathered dark armor gloves. Weapon emerges from bottom RIGHT, points "
+                   "toward center vanishing point, strong foreshortening. See far more back "
+                   "than side of weapon. In top left: long compact massive steel revolver "
+                   "with engraved ceramic insets, metal cylinder and one small pale green "
+                   "light on its rear sight. In top right: break-action twin-tube scattergun, "
+                   "stubby square black housing and bright bronze muzzle. In bottom left: "
+                   "a gloved ready-to-throw hand holding a mint plasma charge with a grid shell. "
+                   "In bottom right: same hand activating a tiny mint scanner. Large shapes "
+                   "and sharply rendered premium texture, tactile oil paint, material "
+                   "contrast; no letters, UI, crosshair, shadows outside the object or borders. "
+                   "Hands must touch only the bottom/right of their own cell, never other cells.",
+                   (OUT / "key-art.webp", ASSETS / "style/hunter_design.webp"))
+    grid(Image.open(source), 2, 2, 640, 480, key).save(OUT / "belt-loadout.webp", quality=91)
+
+
+def belt_landmarks():
+    source = paint(
+        RAW / "belt_landmarks.png",
+        "A strict 2x2 atlas of four original sci-fi environment props, each one separately "
+        "silhouetted on absolutely flat #FF00FF backdrop, in the gritty painted concept art "
+        "style of the reference. Keep each asset inside its square with a 5 percent margin "
+        "all around. They must all read as structures, no humans or text whatsoever. Top left: "
+        "rectangular maintenance hatch of graphite and bronze, pale mint sign strip, chunky "
+        "cabling and mechanical sockets, FRONT orthographic view, upright. Top right: tall, "
+        "slender crooked wayfinding tower with 3 copper signal lamps and ceramic backlit fins, "
+        "front view. Bottom left: isolated low heap of debris, cracked slabs, twisted rebar, "
+        "old conduits and dust, front side view with real depth. Bottom right: very wide "
+        "derelict tram bridge span with broken oxidized rails, frayed cables hanging down, "
+        "front elevation. Color naturally desaturated, rich glancing material details, "
+        "opaque flat magenta background for chroma key, no floor shadows, grid lines or text.",
+        (OUT / "key-art.webp",),
+    )
+    grid(Image.open(source), 2, 2, 512, 512, key).save(
+        OUT / "belt-landmarks.webp", quality=92)
+    grid(Image.open(normal(source)), 2, 2, 512, 512).convert("RGB").save(
+        NORMALS / "belt-landmarks_normal.webp", quality=90)
+
+
+def belt_opponents():
+    poses = RAW / "belt_enemy_pose_guide.png"
+    render(poses)
+    opponents = (
+        ("scout", "lean ivory machine, exposed black pistons, one bright turquoise eye"),
+        ("raider", "rust-cloaked masked scavenger, magnetic carbine, angular maroon cloth"),
+        ("ward", "heavy dark teal riot shell, oversized pauldrons, amber visor and chest plates"),
+        ("rogue", "tall ivory-coated synth, ribbed black ceramic mask, glowing amber sternum"),
+    )
+
+    def opponent(entry):
+        kind, look = entry
+        source = paint(RAW / f"belt_{kind}.png",
+                       f"Paint one full-body enemy named {kind}, {look}, in four views of "
+                       "the SAME front-facing identity, in a strict exact 2x2 grid. Original "
+                       "AAA science fiction painted videogame sprite sheet, intricate "
+                       "material distinction, chiaroscuro but clear silhouettes. Top left "
+                       "idle, top right running step left, bottom left running step right, "
+                       "bottom right aiming its energy weapon at the camera. Keep each pose "
+                       "centered in its equal cell, consistent scale with boots near the floor "
+                       "and head near the top, enough clear margin. Solid #FF00FF backdrop "
+                       "without shadow, labels, cell lines, graphic marks or scenery.",
+                       (OUT / "key-art.webp", poses))
+        grid(Image.open(source), 2, 2, 416, 416, key).save(
+            OUT / f"belt-{kind}.webp", quality=90)
+        grid(Image.open(normal(source)), 2, 2, 416, 416).convert("RGB").save(
+            NORMALS / f"belt-{kind}_normal.webp", quality=90)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(opponent, opponents))
+
+
 def design(name, prompt):
     reference = ASSETS / "style" / f"{name}_design.webp"
     if reference.exists():
@@ -178,8 +274,12 @@ if __name__ == "__main__":
     for directory in (RAW, OUT, NORMALS, ASSETS / "audio"):
         directory.mkdir(parents=True, exist_ok=True)
     jobs = dict(arena=arena, surfaces=surfaces, characters=characters, effects=effects,
-                key_art=key_art)
+                key_art=key_art, belt_surfaces=belt_surfaces, belt_loadout=belt_loadout,
+                belt_opponents=belt_opponents, belt_landmarks=belt_landmarks)
     selected = sys.argv[1:] or list(jobs)
+    if "key_art" in selected:
+        key_art()
+        selected.remove("key_art")
     with ThreadPoolExecutor(max_workers=4) as pool:
         for result in pool.map(lambda name: jobs[name](), selected):
             pass

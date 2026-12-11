@@ -1,4 +1,5 @@
-import {createArena, WEAPONS, seeded} from './arena.mjs';
+import {createArena, WEAPONS} from './arena.mjs';
+import {createAudio} from './audio.mjs';
 import {createView, url} from './view.mjs';
 
 const $=id=>document.getElementById(id);
@@ -7,6 +8,8 @@ const ui=Object.fromEntries(['shell','viewport','title','outcome','hud','start',
   'pause','again','home','result-title','result-copy','results','stick','look','touch','error',
   'compass-ticks','weapon-icon','controls','bindings'].map(id=>[id,$(id)]));
 const touchPlasma=ui.touch.querySelector('[data-act=grenade] span');
+const touchVisor=ui.touch.querySelector('[data-act=visor]');
+const touchCharge=touchVisor.querySelector('span');
 let touchMode=matchMedia('(pointer: coarse)').matches;
 ui.shell.classList.toggle('touch-mode',touchMode);
 const keys=new Set();
@@ -15,7 +18,7 @@ const look={id:null,x:0,y:0};
 const buttons={KeyQ:'visor',KeyG:'grenade',KeyR:'reload',Digit1:'revolver',Digit2:'scattergun'};
 const RADIANS=180/Math.PI;
 let plan,view,arena,phase='title',pointer=false,tapFire=false,previous=0,feedTime=0,hitTime=0,damageTime=0;
-let audio=null,sounds={},pitch=seeded(2107);
+let audio, footsteps=0, ending=0;
 
 function clearInput() {
   keys.clear();pointer=false;tapFire=false;
@@ -38,28 +41,16 @@ function capture() {
   }
 }
 function initAudio() {
-  if (audio) {audio.resume().catch(()=>{});return;}
-  if (!window.AudioContext) return;
-  audio=new AudioContext();
-  audio.resume().catch(()=>{});
-  for (const name of ['revolver','scattergun','plasma','visor'])
-    fetch(url('audio/'+name+'.wav')).then(response=>response.arrayBuffer())
-      .then(data=>audio.decodeAudioData(data)).then(buffer=>{sounds[name]=buffer;}).catch(()=>{});
-}
-function sound(name,gain=.36) {
-  if (!audio||!sounds[name]) return;
-  const source=audio.createBufferSource(), level=audio.createGain();
-  source.buffer=sounds[name];source.playbackRate.value=.95+pitch()*.1;
-  level.gain.value=gain;source.connect(level);level.connect(audio.destination);
-  source.start();
+  if (!audio&&window.AudioContext) audio=createAudio(new AudioContext(),url);
+  audio?.active(true);
 }
 function showFeed(text) {ui.feed.textContent=text;feedTime=2.2;}
 function begin() {
   if(!view)return;
   clearInput();initAudio();
   arena=createArena(plan);view.reset(arena.state);
-  hitTime=damageTime=0;
-  pitch=seeded(2107);toggle('play');capture();
+  hitTime=damageTime=ending=footsteps=0;
+  toggle('play');capture();
   showFeed('BOUNTY SIGNAL ACQUIRED');
 }
 function resume() {
@@ -69,7 +60,7 @@ function resume() {
 function overlay(next) {
   if(phase!=='play')return;
   const s=arena.state;
-  clearInput();toggle(next);
+  clearInput();toggle(next);audio?.active(false);
   if (document.pointerLockElement) document.exitPointerLock();
   ui['result-title'].textContent={pause:'PAUSED',win:'BOUNTY CLOSED',loss:'SIGNAL LOST'}[next];
   ui['result-copy'].textContent={pause:'SECTOR 07',win:'ROGUE SYNTH RETIRED',loss:'SUIT OFFLINE'}[next];
@@ -79,7 +70,7 @@ function overlay(next) {
   ui.again.focus({preventScroll:true});
 }
 function turn(dx,dy,touch=false) {
-  if(phase!=='play')return;
+  if(phase!=='play'||arena.state.phase!=='play')return;
   const p=arena.state.player;
   p.yaw=(p.yaw+dx*(touch?.0058:.0023))%(Math.PI*2);
   p.pitch=Math.max(-1.24,Math.min(1.2,p.pitch-dy*(touch?.0046:.0023)));
@@ -185,6 +176,8 @@ function hud(s) {
   ui['weapon-icon'].setAttribute('href',p.weapon?'#scattergun-icon':'#revolver-icon');
   ui.equipment.textContent=String(p.plasma).padStart(2,'0');
   ui['visor-state'].textContent=`${Math.ceil(p.energy)}%`;
+  touchCharge.textContent=ui['visor-state'].textContent;
+  touchVisor.setAttribute('aria-pressed',String(p.thermal));
   touchPlasma.textContent=p.plasma;
   ui.shell.classList.toggle('thermal',p.thermal);
   ui.damage.style.opacity=Math.min(.87,damageTime*2.8);
@@ -209,17 +202,21 @@ function frame(now) {
   const s=arena.state;
   for (const e of s.events) {
     view.event(e,s.player);
+    audio?.event(e,s.player);
     if(e.type==='feed')showFeed(e.text);
-    if(e.type==='fire')sound(e.weapon===1?'scattergun':'revolver');
-    if(e.type==='blast')sound('plasma',.5);
-    if(e.type==='visor'||e.type==='loaded')sound('visor',.21);
-    if(e.type==='enemyFire')sound('revolver',.069);
     if(e.type==='damage')damageTime=.29;
     if(e.type==='hit')hitTime=.23;
   }
   s.events.length=0;
+  if(s.player.moving&&s.phase==='play') {
+    footsteps-=dt;
+    if(footsteps<=0) {
+      audio?.step(s.player.sprinting);
+      footsteps=s.player.sprinting?.31:.43;
+    }
+  } else footsteps=0;
   hud(s);view.draw(s,dt);
-  if(s.phase==='win'||s.phase==='loss')overlay(s.phase);
+  if(s.phase==='loss'||s.phase==='win'&&(ending+=dt)>=.48)overlay(s.phase);
 }
 
 try {

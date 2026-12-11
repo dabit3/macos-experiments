@@ -30,7 +30,7 @@ button:focus-visible{outline:1px solid var(--mint);outline-offset:4px}
 .menu-action:hover,.menu-action[aria-expanded=true]{color:var(--ink);background:var(--mint)}
 .menu-action:disabled{cursor:wait;opacity:.5}
 #bindings{position:absolute;z-index:1;top:0;left:max(194px,16vw);background:linear-gradient(90deg,#101713e8,#1017135e);border-left:1px solid #9ef9d2a6;padding:9px 14px}
-#bindings dl{margin:0;font-size:11px;line-height:1.25}
+#bindings dl{margin:0;font-size:clamp(11px,1vw,16px);line-height:1.25}
 #bindings dl>div{display:grid;grid-template-columns:7em max-content;min-height:22px;align-items:center}
 #bindings dt{color:var(--copper)}
 #bindings dd{margin:0}
@@ -44,14 +44,14 @@ button:focus-visible{outline:1px solid var(--mint);outline-offset:4px}
 .hud-top{display:grid;grid-template-columns:1fr minmax(110px,24vw) 1fr;align-items:start;padding:20px max(25px,env(safe-area-inset-right)) 0 max(25px,env(safe-area-inset-left))}
 .hud-call{display:flex;align-items:center;gap:8px;padding:10px 0 0 10px;font-size:10px;letter-spacing:.16em;color:#d2ddca}
 .hud-call svg{width:22px;height:20px;color:var(--mint)}
-.compass{text-align:center;white-space:nowrap;color:var(--bone);font-size:12px}
+.compass{text-align:center;white-space:nowrap;color:var(--bone);font-size:clamp(12px,.82vw,16px)}
 .compass-readout{font-weight:700;letter-spacing:.12em}
 .compass-track{position:relative;height:13px;margin:3px 0 4px;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 24%,#000 76%,transparent)}
 #compass-ticks{position:absolute;inset:0 -30px;background:repeating-linear-gradient(90deg,#e8eadb80 0 1px,transparent 1px 6px) bottom/auto 5px no-repeat,repeating-linear-gradient(90deg,#e8eadb 0 1px,transparent 1px 30px) bottom/auto 9px no-repeat}
 .compass-track i{position:absolute;left:50%;top:0;width:8px;height:11px;transform:translateX(-50%);background:var(--bone);clip-path:polygon(0 0,100% 0,50% 100%)}
 #target{color:var(--copper);font-size:10px;font-weight:700}
 #pause{justify-self:end;min-width:42px;min-height:40px;pointer-events:auto;color:var(--bone);font-weight:700;text-shadow:0 1px 5px #100d09}
-.mission{position:absolute;top:82px;left:max(29px,env(safe-area-inset-left));display:flex;align-items:center;gap:8px;font-size:10px;line-height:1.5;letter-spacing:.06em}
+.mission{position:absolute;top:82px;left:max(29px,env(safe-area-inset-left));display:flex;align-items:center;gap:8px;font-size:clamp(10px,.72vw,14px);line-height:1.5;letter-spacing:.06em}
 .mission svg{height:22px;width:22px;color:var(--copper)}
 .mission span{display:block;color:#c9cbbb;font-size:9px}
 #reticle{position:absolute;top:50%;left:50%;width:24px;height:24px;transform:translate(-50%,-50%);color:var(--bone);filter:drop-shadow(0 1px 2px #100603)}
@@ -107,7 +107,10 @@ button:focus-visible{outline:1px solid var(--mint);outline-offset:4px}
 .touch-actions button:active{background:#527b68}
 .touch-actions svg{width:25px;height:25px;vertical-align:middle}
 .touch-actions span{position:absolute;right:4px;bottom:0;font-size:10px}
-.touch-actions [data-act=visor]{grid-area:visor}
+.touch-actions [data-act=visor]{grid-area:visor;box-shadow:inset 0 -2px #a2f7db75}
+.touch-actions [data-act=visor] svg{width:19px;height:19px;transform:translateY(-5px)}
+.touch-actions [data-act=visor] span{left:0;right:0;bottom:3px;color:var(--mint);font-size:9px;text-align:center}
+.touch-actions [data-act=visor][aria-pressed=true]{background:#315f52}
 .touch-actions [data-act=grenade]{grid-area:grenade}
 .touch-actions [data-act=swap]{grid-area:swap}
 .touch-actions [data-act=reload]{grid-area:reload}
@@ -139,7 +142,7 @@ button:focus-visible{outline:1px solid var(--mint);outline-offset:4px}
   .mission{top:54px}
   .hud-top{padding-top:10px}
   #stick{width:73px;height:73px}
-  #stick,.touch-actions{bottom:max(51px,calc(env(safe-area-inset-bottom) + 43px))}
+  #stick,.touch-actions{bottom:max(69px,calc(env(safe-area-inset-bottom) + 62px))}
   .touch-actions{grid-template-columns:repeat(3,40px)}
   .touch-actions button{min-height:38px}
   .hud-bottom{bottom:15px}

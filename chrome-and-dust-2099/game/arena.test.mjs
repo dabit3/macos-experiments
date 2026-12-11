@@ -42,6 +42,26 @@ test('semantic wall stops both walking and a direct revolver shot',()=>{
   assert(game.state.player.z<21.1);
 });
 
+test('shots report the first surface contact for world effects',()=>{
+  const wall=range(true);
+  wall.action('fire');
+  const blocked=wall.state.events.find(e=>e.type==='fire');
+  assert.equal(blocked.impact,'wall-z');
+  assert.equal(blocked.z,20);
+
+  const floor=range();
+  floor.state.player.pitch=-.7;
+  floor.action('fire');
+  const grounded=floor.state.events.find(e=>e.type==='fire');
+  assert.equal(grounded.impact,'ground');
+  assert(Math.abs(grounded.y)<1e-8);
+  assert.equal(floor.state.hits,0);
+
+  const target=range();
+  target.action('fire');
+  assert.equal(target.state.events.find(e=>e.type==='fire').impact,'actor');
+});
+
 test('bounty can be retired by firing and cycles stop on the result',()=>{
   const game=range();
   pass(game,2.1,{fire:true});

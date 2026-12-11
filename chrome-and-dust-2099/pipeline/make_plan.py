@@ -16,14 +16,24 @@ GRID = """
 #...........#.........#
 #.##..X.....#....##...#
 #....#...#.......##...#
-#....#...#..##........#
-#...........##....#...#
-#..Z....##....X...#...#
+#.......##...#........#
+#................##...#
+#..Z.....#....X...#...#
 #....#.......#........#
 #....#................#
 #..S.........#........#
 #######################
 """.strip().splitlines()
+
+SETPIECES = [
+    {"kind": "gate", "x": 3, "z": 14, "turn": 0},
+    {"kind": "gate", "x": 21, "z": 2, "turn": 0},
+    {"kind": "road", "x": 7, "z": 12, "turn": 1},
+    {"kind": "road", "x": 8, "z": 12, "turn": 1},
+    {"kind": "road", "x": 9, "z": 12, "turn": 1},
+    {"kind": "road", "x": 10, "z": 12, "turn": 1},
+    {"kind": "road", "x": 11, "z": 12, "turn": 1},
+]
 
 LEGEND = {
     "#": {"rgb": [42, 31, 35], "name": "impassable ruin", "blocked": True},
@@ -58,7 +68,9 @@ def export():
             if "spawn" in entry:
                 spawns.append({"kind": entry["spawn"], "x": x, "z": y})
         cells.append(row)
-    data = {"cellSize": CFG["cell_size"], "seed": CFG["seed"], "walls": cells, "spawns": spawns}
+    assert all(cells[prop["z"]][prop["x"]] == 0 for prop in SETPIECES)
+    data = {"cellSize": CFG["cell_size"], "seed": CFG["seed"], "walls": cells,
+            "spawns": spawns, "setpieces": SETPIECES}
     (ASSETS / "plan/arena.json").write_text(json.dumps(data, separators=(",", ":")) + "\n")
 
 

@@ -124,7 +124,9 @@ export function createArena(plan) {
     player.cooldown = w.delay;
     state.shots++;
     const ray = direction(player.yaw,player.pitch);
-    let best = wallDistance(player.x,player.z,ray.x,ray.z,w.range), victim;
+    const ground = ray.y<0 ? -EYE/ray.y : Infinity;
+    const limit = Math.min(w.range,ground);
+    let best = wallDistance(player.x,player.z,ray.x,ray.z,limit), victim;
     for (const e of enemies) {
       if (e.hp <= 0 || !visible(player,e)) continue;
       const x=e.x-player.x, z=e.z-player.z;
@@ -137,7 +139,11 @@ export function createArena(plan) {
         victim=e;
       }
     }
-    emit('fire',{weapon:player.weapon,x:player.x+ray.x*best,y:EYE+ray.y*best,z:player.z+ray.z*best});
+    const x=player.x+ray.x*best,y=EYE+ray.y*best,z=player.z+ray.z*best;
+    const impact=victim?'actor':best<limit?
+      (Math.abs(x/size-Math.round(x/size))<.0001?'wall-x':'wall-z'):
+      ground<=w.range?'ground':null;
+    emit('fire',{weapon:player.weapon,x,y,z,impact});
     if (victim) {
       state.hits++;
       const distanceScale = player.weapon === 1 ? clamp(1.18-best/37,.29,1) : 1;
@@ -204,6 +210,7 @@ export function createArena(plan) {
     const ox=p.x, oz=p.z;
     move(p,(dir.x*forward-dir.z*strafe)*speed,(dir.z*forward+dir.x*strafe)*speed,RADIUS);
     p.moving = ox!==p.x || oz!==p.z;
+    p.sprinting = p.moving && Boolean(input.sprint);
     if (input.fire) fire();
     if (state.phase !== 'play') return;
     nav();
