@@ -5,7 +5,8 @@ const $=id=>document.getElementById(id);
 const ui=Object.fromEntries(['shell','viewport','title','outcome','hud','start','target','bearing',
   'hostiles','health','healthbar','ammo','weapon','equipment','visor-state','feed','damage','reticle',
   'pause','again','home','result-title','result-copy','results','stick','look','touch','error'].map(id=>[id,$(id)]));
-const coarse=matchMedia('(pointer: coarse)');
+let touchMode=matchMedia('(pointer: coarse)').matches;
+ui.shell.classList.toggle('touch-mode',touchMode);
 const keys=new Set();
 const stick={id:null,x:0,y:0,dx:0,dy:0};
 const look={id:null,x:0,y:0};
@@ -27,7 +28,7 @@ function toggle(phaseName) {
   ui.outcome.hidden=phase==='title'||phase==='play';
 }
 function capture() {
-  if (coarse.matches) return;
+  if (touchMode) return;
   try {
     ui.viewport.firstElementChild.requestPointerLock()?.catch(()=>{});
   } catch {
@@ -86,22 +87,33 @@ function turn(dx,dy,touch=false) {
   p.pitch=Math.max(-1.24,Math.min(1.2,p.pitch-dy*(touch?.0046:.0023)));
 }
 function dispatch(name) {if(phase==='play')arena.action(name);}
+function switchPointer(e) {
+  const touch=e.pointerType==='touch';
+  if (touchMode===touch) return;
+  touchMode=touch;
+  clearInput();
+  ui.shell.classList.toggle('touch-mode',touchMode);
+  if (touchMode && document.pointerLockElement) document.exitPointerLock();
+}
+document.addEventListener('pointerdown',switchPointer,true);
+document.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')switchPointer(e);},true);
 ui.start.addEventListener('click',begin);
 ui.again.addEventListener('click',()=>phase==='pause'?resume():begin());
 ui.home.addEventListener('click',()=>{
   toggle('title');ui.shell.classList.remove('thermal');ui.damage.style.opacity='0';ui.start.focus();
 });
 ui.pause.addEventListener('click',()=>overlay('pause'));
-ui.viewport.addEventListener('pointerdown',e=>{
-  if(e.button!==0||phase!=='play'||coarse.matches)return;
+document.addEventListener('pointerdown',e=>{
+  if(e.button!==0||phase!=='play'||touchMode||
+    !(ui.viewport.contains(e.target)||ui.touch.contains(e.target)))return;
   pointer=true;dispatch('fire');if(!document.pointerLockElement)capture();
 });
-document.addEventListener('pointerup',()=>{pointer=false;});
+document.addEventListener('pointerup',e=>{if(e.pointerType!=='touch')pointer=false;});
 document.addEventListener('mousemove',e=>{
   if(document.pointerLockElement||pointer)turn(e.movementX,e.movementY);
 });
 document.addEventListener('pointerlockchange',()=>{
-  if (!document.pointerLockElement && phase==='play') overlay('pause');
+  if (!document.pointerLockElement && phase==='play' && !touchMode) overlay('pause');
 });
 window.addEventListener('blur',()=>{if(phase==='play')overlay('pause');});
 document.addEventListener('keydown',e=>{
@@ -113,7 +125,7 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('keyup',e=>keys.delete(e.code));
 ui.stick.addEventListener('pointerdown',e=>{
-  if(stick.id!==null)return;
+  if(e.pointerType!=='touch'||stick.id!==null)return;
   stick.id=e.pointerId;stick.x=e.clientX;stick.y=e.clientY;
   ui.stick.setPointerCapture(e.pointerId);
 });
@@ -128,7 +140,7 @@ ui.stick.addEventListener('lostpointercapture',e=>{
   stick.id=null;stick.dx=stick.dy=0;ui.stick.firstElementChild.style.transform='';
 });
 ui.look.addEventListener('pointerdown',e=>{
-  if(look.id!==null)return;
+  if(e.pointerType!=='touch'||look.id!==null)return;
   look.id=e.pointerId;look.x=e.clientX;look.y=e.clientY;
   ui.look.setPointerCapture(e.pointerId);
 });
@@ -140,6 +152,7 @@ ui.look.addEventListener('pointermove',e=>{
 ui.look.addEventListener('lostpointercapture',e=>{if(look.id===e.pointerId)look.id=null;});
 for (const button of ui.touch.querySelectorAll('button')) {
   button.addEventListener('pointerdown',e=>{
+    if(e.pointerType!=='touch')return;
     e.preventDefault();
     button.setPointerCapture(e.pointerId);
     const name=button.dataset.act;
