@@ -105,9 +105,76 @@
       float sheen = pow(max(0.,dot(n,normalize(incoming+vec3(0.,0.,1.)))),11.);
       lit += lightColor[i].rgb*fade*fade*beam*lightColor[i].a*
              (color*(lambert+.12)*.72+.038+sheen*(.038+.24*wet))*(mode == 0 ? 1. : .46);
+      if (wet > 0.) {
+        vec2 streak = vec2(dot(delta,right),dot(delta,down));
+        float ripple = 3.8*sin(world.y*.73+world.x*.23)+2.1*sin(world.x*1.3);
+        float reflected = exp(-abs(streak.x+ripple)*.085) *
+                          exp(-abs(streak.y)*.018) * smoothstep(-15.,29.,-streak.y);
+        lit += lightColor[i].rgb * reflected * wet * beam * lightColor[i].a * (.1+dusk*.24);
+      }
     }
     outColor = vec4(lit,texel.a*alpha);
   }`;
+  const postVertex = `#version 300 es
+  out vec2 uv;
+  void main() {
+    uv = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+    gl_Position = vec4(uv*2.-1.,0.,1.);
+  }`;
+  const bloomFragment = `#version 300 es
+  precision highp float;
+  in vec2 uv;
+  out vec4 outColor;
+  uniform sampler2D scene;
+  uniform vec2 stepUV;
+  vec3 bright(vec2 point) {
+    vec3 c = texture(scene,point).rgb;
+    float peak = max(c.r,max(c.g,c.b));
+    return c * smoothstep(.70,1.38,peak);
+  }
+  void main() {
+    vec3 c = bright(uv)*.28;
+    c += (bright(uv+stepUV)+bright(uv-stepUV))*.18;
+    c += (bright(uv+vec2(stepUV.x,-stepUV.y))+bright(uv+vec2(-stepUV.x,stepUV.y)))*.18;
+    outColor = vec4(c,1.);
+  }`;
+  const compositeFragment = `#version 300 es
+  precision highp float;
+  in vec2 uv;
+  out vec4 outColor;
+  uniform sampler2D scene, bloom;
+  uniform vec2 stepUV;
+  uniform float flare;
+  void main() {
+    vec3 c = texture(scene,uv).rgb;
+    vec3 glow = texture(bloom,uv).rgb*.28;
+    for (int i=0;i<6;i++) {
+      float a = float(i)*1.0472;
+      glow += texture(bloom,uv+vec2(cos(a),sin(a))*stepUV).rgb*.12;
+    }
+    c += glow*.22 + vec3(.37,.65,1.)*flare;
+    float peak = max(c.r,max(c.g,c.b));
+    float excess = max(0.,peak-.78);
+    c *= (min(peak,.78)+excess/(1.+excess*4.55))/max(peak,.0001);
+    float edge = smoothstep(.23,.73,length((uv-.5)*vec2(1.,.85)));
+    c *= 1.-.14*edge;
+    outColor = vec4(c,1.);
+  }`;
+
+  function compile(gl, vert, frag) {
+    const program = gl.createProgram();
+    for (const [kind, code] of [[gl.VERTEX_SHADER,vert],[gl.FRAGMENT_SHADER,frag]]) {
+      const shader = gl.createShader(kind);
+      gl.shaderSource(shader,code);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(program,shader);
+      gl.deleteShader(shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+    return program;
+  }
 
   const rails = [-gateHalfWidth, 0, gateHalfWidth].map(offset => {
     const line = new Path2D();
@@ -141,17 +208,14 @@
       if (!gl) throw Error("Graphics acceleration is required to race.");
       const info = gl.getExtension("WEBGL_debug_renderer_info");
       this.software = info && /swiftshader|llvmpipe|software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
-      const program = gl.createProgram();
-      for (const [kind, code] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]) {
-        const shader = gl.createShader(kind);
-        gl.shaderSource(shader,code);
-        gl.compileShader(shader);
-        if (!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
-        gl.attachShader(program,shader);
-        gl.deleteShader(shader);
+      const program = this.program = compile(gl,vertex,fragment);
+      this.hdr = !this.software && !!gl.getExtension("EXT_color_buffer_float");
+      if (this.hdr) {
+        this.bloom = this.postProgram(bloomFragment,["scene","stepUV"]);
+        this.composite = this.postProgram(compositeFragment,["scene","bloom","stepUV","flare"]);
+        this.scene = this.target();
+        this.glow = this.target();
       }
-      gl.linkProgram(program);
-      if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
       gl.useProgram(program);
       this.u = Object.fromEntries(("camera viewport worldSize right down rect mode atlas count alpha " +
         "albedo normals plan lightPos lightColor lightDir dusk").split(" ").map(key=>[key,gl.getUniformLocation(program,key)]));
@@ -181,6 +245,57 @@
         image.src = assets+path;
       }))).then(() => this.bind(2,"plan"));
       this.reset();
+    }
+    postProgram(source,names) {
+      const gl = this.gl;
+      const program = compile(gl,postVertex,source);
+      return {program,...Object.fromEntries(names.map(name=>[name,gl.getUniformLocation(program,name)]))};
+    }
+    target() {
+      const gl = this.gl;
+      const texture = gl.createTexture(), fb = gl.createFramebuffer();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D,texture);
+      for (const filter of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D,filter,gl.LINEAR);
+      for (const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      return {texture,fb,width:0,height:0};
+    }
+    resizeTarget(target,width,height) {
+      if (target.width===width && target.height===height) return true;
+      const gl = this.gl;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D,target.texture);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,width,height,0,gl.RGBA,gl.HALF_FLOAT,null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,target.fb);
+      const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+      target.width=width; target.height=height;
+      return complete;
+    }
+    finishFrame(w,h,flare) {
+      const {gl,bloom,composite,scene,glow} = this;
+      gl.disable(gl.BLEND);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,glow.fb);
+      gl.viewport(0,0,glow.width,glow.height);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D,scene.texture);
+      gl.useProgram(bloom.program);
+      gl.uniform1i(bloom.scene,0);
+      gl.uniform2f(bloom.stepUV,2/w,2/h);
+      gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.viewport(0,0,w,h);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D,glow.texture);
+      gl.useProgram(composite.program);
+      gl.uniform1i(composite.scene,0);
+      gl.uniform1i(composite.bloom,1);
+      gl.uniform2f(composite.stepUV,2/glow.width,2/glow.height);
+      gl.uniform1f(composite.flare,flare);
+      gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+      gl.enable(gl.BLEND);
     }
     reset() {
       this.angle = null;
@@ -232,13 +347,17 @@
       const {gl,u,ctx,surface,ink} = this;
       const w = surface.clientWidth, h = surface.clientHeight;
       if (!w || !h) return;
-      const dpr = Math.min(devicePixelRatio,1.5,1600/w,1200/h);
+      const dpr = Math.min(devicePixelRatio,1.5,1920/w,1200/h);
       const res = this.software ? Math.min(dpr,610/Math.max(w,h)) : dpr;
       const pw = Math.round(w*res), ph = Math.round(h*res);
       if (surface.width !== pw || surface.height !== ph) {
         surface.width = pw; surface.height = ph;
-        gl.viewport(0,0,pw,ph);
       }
+      if (this.hdr) this.hdr = this.resizeTarget(this.scene,pw,ph) &&
+        this.resizeTarget(this.glow,Math.max(1,pw>>2),Math.max(1,ph>>2));
+      gl.bindFramebuffer(gl.FRAMEBUFFER,this.hdr ? this.scene.fb : null);
+      gl.viewport(0,0,pw,ph);
+      gl.useProgram(this.program);
       const iw=Math.round(w*dpr), ih=Math.round(h*dpr);
       if (ink.width !== iw || ink.height !== ih) { ink.width=iw; ink.height=ih; }
       const p = race.player;
@@ -299,6 +418,7 @@
         const age = race.t-fx.start;
         this.quad(fx.x,fx.y,104+age*140,104+age*140,1-age*.72,Math.min(3,Math.floor(age*4)),fx.kind,4,5);
       }
+      if (this.hdr) this.finishFrame(pw,ph,Math.pow(race.shake/.36,5)*.11);
       ctx.setTransform(dpr,0,0,dpr,0,0);
       ctx.clearRect(0,0,w,h);
       ctx.translate(w/2,h/2);
