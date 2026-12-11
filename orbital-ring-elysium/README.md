@@ -30,6 +30,8 @@ Set `FAL_KEY` in your environment and install `pipeline/requirements.txt` into a
 
 The bundled Rajdhani font is licensed under the [SIL Open Font License](assets/fonts/OFL.txt).
 
+On hardware WebGL 2 renderers with float color-buffer support, the lighting pass uses an HDR target with bloom, tonemapping, and zone grading. Higher quality tiers add instanced ambient dust, soft shadows, and light shafts. Software renderers use a direct normal-mapped pass and the same adaptive resolution scaler.
+
 The committed WebP textures and WAV clips are the runtime assets. Fresh model outputs can vary even with the same seed; processing a fixed set of source images is deterministic.
 
 ## Browser smoke test

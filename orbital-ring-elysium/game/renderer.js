@@ -1,5 +1,5 @@
 import { clamp, abilities } from './mission.js';
-import { vertex, fragment } from './shaders.js';
+import { vertex, fragment, screenVertex, screenFragment, dustVertex, dustFragment } from './shaders.js';
 
 const white = [1, 1, 1, 1];
 const full = [0, 0, 1, 1];
@@ -14,21 +14,32 @@ function loadImage(url) {
   });
 }
 
+function programFor(gl, vert, frag) {
+  const program = gl.createProgram();
+  gl.bindAttribLocation(program, 0, 'aCorner');
+  for (const [type, source] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+  return program;
+}
+
+function uniforms(gl, program, names) {
+  return Object.fromEntries(names.map(name => [name, gl.getUniformLocation(program, name)]));
+}
+
 export class ArenaView {
   constructor(canvas) {
     this.canvas = canvas;
     const gl = this.gl = canvas.getContext('webgl2', {alpha: false, antialias: false, depth: false});
     if (!gl) throw new Error('WebGL 2 is not available in this browser.');
-    const program = gl.createProgram();
-    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
-      const shader = gl.createShader(type);
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
-      gl.attachShader(program, shader);
-    }
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+    const program = this.program = programFor(gl, vertex, fragment);
     gl.useProgram(program);
     const quad = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -36,8 +47,8 @@ export class ArenaView {
     const position = gl.getAttribLocation(program, 'aCorner');
     gl.enableVertexAttribArray(position);
     gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-    const names = ['uRect', 'uView', 'uUV', 'uTint', 'uRot', 'uMode', 'uAlbedo', 'uNormal', 'uLight[0]', 'uColor[0]'];
-    this.uniform = Object.fromEntries(names.map(name => [name, gl.getUniformLocation(program, name)]));
+    const names = ['uRect', 'uView', 'uUV', 'uTint', 'uRot', 'uMode', 'uAlbedo', 'uNormal', 'uLight[0]', 'uColor[0]', 'uAdvanced'];
+    this.uniform = uniforms(gl, program, names);
     gl.uniform1i(this.uniform.uAlbedo, 0);
     gl.uniform1i(this.uniform.uNormal, 1);
     gl.enable(gl.BLEND);
@@ -47,6 +58,67 @@ export class ArenaView {
     this.camera = {x: 0, y: 0};
     this.quality = 1;
     this.sample = [];
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const device = info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL);
+    this.hdr = Boolean(device && !/swiftshader|llvmpipe|software/i.test(device)
+      && gl.getExtension('EXT_color_buffer_float'));
+    if (this.hdr) this.preparePost();
+  }
+
+  preparePost() {
+    const gl = this.gl;
+    this.screen = programFor(gl, screenVertex, screenFragment);
+    this.post = uniforms(gl, this.screen, ['uScene', 'uPixel', 'uLamp', 'uPlasma', 'uTime', 'uWard', 'uTier']);
+    this.dust = programFor(gl, dustVertex, dustFragment);
+    this.dustUniform = uniforms(gl, this.dust, ['uView', 'uTime']);
+    this.scene = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.scene);
+    for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR);
+    for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+    this.sceneBuffer = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneBuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.scene, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  resizePost(width, height) {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.scene);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneBuffer);
+    this.hdr = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.sceneSize = [width, height];
+  }
+
+  finishPost(m) {
+    const gl = this.gl, v = this.view, p = this.post;
+    if (this.quality > .63) {
+      gl.useProgram(this.dust);
+      gl.uniform4f(this.dustUniform.uView, v.x, v.y, v.width, v.height);
+      gl.uniform1f(this.dustUniform.uTime, m.elapsed);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.quality > .8 ? 1600 : 560);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.disable(gl.BLEND);
+    gl.useProgram(this.screen);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.scene);
+    gl.uniform1i(p.uScene, 2);
+    gl.uniform2f(p.uPixel, 1 / this.canvas.width, 1 / this.canvas.height);
+    const lamp = m.stage >= 2 ? m.medbay : m.gates[1];
+    gl.uniform2f(p.uLamp, (lamp.x - v.x) / v.width, 1 - (lamp.y - v.y) / v.height);
+    const rail = m.fx.findLast(f => f.index === 1);
+    if (rail) gl.uniform4f(p.uPlasma, (rail.x - v.x) / v.width, 1 - (rail.y - v.y) / v.height, rail.ttl / rail.life, 0);
+    else gl.uniform4f(p.uPlasma, 0, 0, 0, 0);
+    gl.uniform1f(p.uWard, clamp((m.hero.x - 880) / 310, 0, 1));
+    gl.uniform1f(p.uTime, m.elapsed);
+    gl.uniform1f(p.uTier, this.quality);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.enable(gl.BLEND);
+    gl.useProgram(this.program);
   }
 
   async load(assets, atlas) {
@@ -91,6 +163,7 @@ export class ArenaView {
       c.height = height;
       gl.viewport(0, 0, width, height);
     }
+    if (this.hdr && (this.sceneSize?.[0] !== width || this.sceneSize?.[1] !== height)) this.resizePost(width, height);
     const scale = Math.max(c.clientHeight / mission.height, Math.min(c.clientWidth / 640, c.clientHeight / 610));
     const v = this.view, hero = mission.hero;
     v.width = c.clientWidth / scale;
@@ -164,6 +237,8 @@ export class ArenaView {
 
   draw(m, reticle) {
     const gl = this.gl, t = m.elapsed, hero = m.hero;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.hdr ? this.sceneBuffer : null);
+    gl.uniform1f(this.uniform.uAdvanced, this.hdr && this.quality > .63 ? 1 : 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     this.lights(m);
     this.bind('arena');
@@ -201,6 +276,10 @@ export class ArenaView {
       const row = player ? 0 : this.atlas.actors.indexOf(e.type);
       const color = player ? [.41, .94, 1] : e.control ? [.72, .36, 1] : [1, .23, .24];
       this.quad(e.x, e.y + 3, width * .62, width * .27, [.018, .01, .03, .88], 3);
+      if (this.hdr && this.quality > .8) {
+        const side = m.stage < 2 ? 1 : -1;
+        this.quad(e.x + side * width * .13, e.y + width * .07, width * .88, width * .29, [.012, .018, .03, .52], 3, side * .34);
+      }
       if (e.hp) this.quad(e.x, e.y, width * .49, width * .39, [...color, .53], 2);
       const facing = (Math.round(e.facing / (tau / 4)) + 4) % 4;
       let animation = row * 8, frame = facing;
@@ -260,5 +339,6 @@ export class ArenaView {
     if (m.heat) {
       this.quad(v.x + v.width / 2, v.y + v.height / 2, v.width, v.height, [.8, .025, .025, m.heat * .39], 4);
     }
+    if (this.hdr) this.finishPost(m);
   }
 }

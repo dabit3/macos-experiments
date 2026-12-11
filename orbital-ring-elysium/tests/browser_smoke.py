@@ -23,6 +23,22 @@ globalThis.sampleControls = () => {
   mission.step(.016, controls.poll(view.view, mission.hero));
   return mission.hero.cooldown[1];
 };
+globalThis.renderTier = () => {
+  const {gl} = view;
+  const device = gl.getExtension('WEBGL_debug_renderer_info');
+  const renderer = device ? gl.getParameter(device.UNMASKED_RENDERER_WEBGL) : null;
+  const hardware = view.hdr;
+  const supported = !!gl.getExtension('EXT_color_buffer_float');
+  if (!supported) return {renderer, hardware, supported};
+  if (!view.sceneBuffer) view.preparePost();
+  view.hdr = true;
+  view.frame(mission, true);
+  view.draw(mission);
+  const complete = view.hdr;
+  const error = gl.getError();
+  view.hdr = hardware;
+  return {renderer, hardware, supported, complete, error};
+};
 """
 
 
@@ -46,6 +62,10 @@ def desktop(browser, url, save, errors):
     page.wait_for_function("breachTrace().audio === 'running' && breachTrace().clips === 4")
     assert page.evaluate("localStorage.getItem('orbital-ring-elysium.best')") is None
     save(page, "start")
+    tier = page.evaluate("renderTier()")
+    if tier["supported"]:
+        assert tier["complete"] and tier["error"] == 0, tier
+    print(f"WebGL renderer: {tier}", flush=True)
     quick_click(page)
     point_blank(page)
 
