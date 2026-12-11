@@ -57,175 +57,311 @@
     const crossY = y + (player.y - y) * t - gate.y;
     return Math.abs(crossY * dx - crossX * dy) <= gateHalfWidth;
   }
-  const pickPositions = Array.from({length: 12}, (_, i) => ({
-    ...onRoute(210 + i * circuit / 12, i % 3 === 0 ? 0 : (i % 2 ? -24 : 24)), ability: i % 4
-  }));
-  const types = [
-    { label: "PATROL", speed: 192, hit: 12 },
-    { label: "INTERCEPTOR", speed: 246, hit: 19 },
-    { label: "RIVAL", speed: 214, hit: 10 }
+  const pickPositions = Array.from({length: 6}, (_, i) =>
+    [-49, 0, 49].map(offset => onRoute(270 + i * circuit / 6, offset))).flat();
+  const boostPads = [.115, .405, .74].map((f, i) => onRoute(circuit * f, i === 1 ? 32 : -24));
+  const field = [
+    ["Mako", 1, 348, "#fb6957"], ["Sol", 2, 336, "#ffbd54"],
+    ["Vesper", 3, 342, "#c78bff"], ["Pepper", 1, 329, "#ff8066"],
+    ["Lucky", 2, 338, "#ffe893"], ["Saint", 3, 323, "#a38cff"],
+    ["Rook", 2, 331, "#edc366"]
   ];
   const abilities = [
-    { name: "Nitro", color: "#69fff0", letter: "N" },
-    { name: "EMP", color: "#76baff", letter: "E" },
-    { name: "Oil slick", color: "#d996ff", letter: "O" },
-    { name: "Jammer", color: "#ffd18b", letter: "J" }
+    { name: "Nitro", color: "#69fff0" },
+    { name: "EMP", color: "#76baff" },
+    { name: "Oil Slick", color: "#d996ff" },
+    { name: "Jammer", color: "#ffd18b" },
+    { name: "Cash Drop", color: "#ffa76c" }
   ];
+  const tiers = [0, .37, .88, 1.47];
+  const turboColors = ["#fff4c8", "#57dfff", "#ffad45", "#ff7ce9"];
+  const gridArc = i => -22 - Math.floor(i / 2) * 68;
+  const gridLane = i => i % 2 ? 41 : -41;
+  const gridPosition = i => onRoute(gridArc(i), gridLane(i));
 
   class Race {
     constructor() {
       this.reset();
       this.mode = "title";
     }
-    reset() {
+    reset(seed = Date.now()) {
       this.mode = "race";
-      this.player = { ...onRoute(-38), speed: 0, move: onRoute(-38).angle };
+      this.seed = seed >>> 0 || 1;
+      const spawn = gridPosition(7);
+      this.player = { ...spawn, speed: 0, move: spawn.angle, skin: 0 };
+      this.progress = gridArc(7);
       this.t = 0;
-      this.remaining = 72;
-      this.hull = 100;
-      this.heat = 20;
+      this.countdown = 3;
+      this.rocket = -1;
+      this.position = 8;
+      this.heat = 14;
       this.lap = 1;
       this.gate = 1;
-      this.gateFlash = 0;
       this.invul = 0;
       this.boost = 0;
       this.jam = 0;
-      this.streak = 0;
-      this.inventory = [1, 1, 1, 1];
-      this.enemies = [];
+      this.drift = 0;
+      this.driftSide = 0;
+      this.tier = 0;
+      this.shake = 0;
+      this.padCooldown = 0;
+      this.item = -1;
+      this.roll = 0;
+      this.rivals = field.map(([name, skin, pace, color], i) => ({
+        ...gridPosition(i), id: i, name, skin, pace, color, speed: 0, stun: 0, finished: 0,
+        progress: gridArc(i), lane: gridLane(i), boost: 0
+      }));
+      this.police = [];
       this.effects = [];
       this.slicks = [];
+      this.drops = [];
       this.events = [];
-      this.pickups = pickPositions.map(p => ({ ...p, ready: 0 }));
+      this.boxes = pickPositions.map(p => ({ ...p, ready: 0 }));
       this.near = nearest(this.player.x, this.player.y);
-      this.bust = "";
+      this.finishTime = 0;
+      this.standings = [];
     }
-    fire(i) {
-      if (this.mode !== "race" || !this.inventory[i]) return;
-      this.inventory[i]--;
+    random() {
+      this.seed = (Math.imul(1664525, this.seed) + 1013904223) >>> 0;
+      return this.seed / 4294967296;
+    }
+    turbo(seconds, kind) {
+      this.boost = Math.max(this.boost, seconds);
+      this.player.speed = Math.max(this.player.speed, 310);
+      this.events.push({ kind });
+    }
+    use() {
+      if (this.mode !== "race" || this.item < 0 || this.roll > 0) return;
+      const i = this.item;
+      this.item = -1;
       const p = this.player;
       this.effects.push({ x: p.x, y: p.y, kind: i, start: this.t });
       this.events.push({ kind: "ability", id: i });
-      if (i === 0) this.boost = 2.4;
+      this.heat = clamp(this.heat + 8, 0, 100);
+      if (i === 0) this.turbo(1.65, "itemTurbo");
       if (i === 1) {
-        for (const car of this.enemies) if (distance(p, car) < 290) car.stun = 3.5;
+        for (const car of [...this.rivals, ...this.police]) if (distance(p, car) < 315) car.stun = 2.1;
       }
       if (i === 2) this.slicks.push({ x: p.x - Math.cos(p.angle) * 38,
-        y: p.y - Math.sin(p.angle) * 38, until: this.t + 14 });
+        y: p.y - Math.sin(p.angle) * 38, until: this.t + 11 });
       if (i === 3) {
-        this.heat = Math.max(5, this.heat - 45);
-        this.jam = 6;
+        this.heat = Math.max(0, this.heat - 55);
+        this.jam = 7;
+      }
+      if (i === 4) {
+        const target = this.rivals.filter(car => !car.finished).sort((a, b) =>
+          (a.progress < this.progress) - (b.progress < this.progress) || distance(a,p) - distance(b,p))[0];
+        if (target) this.drops.push({x: p.x, y: p.y, target, end: this.t + 4.5});
       }
     }
-    hit(amount) {
-      if (this.invul > 0) return;
-      this.hull = Math.max(0, this.hull - amount);
-      this.invul = 1.25;
-      this.events.push({ kind: "hit" });
+    hit(slow, kind = "hit") {
+      if (this.invul > 0) return false;
+      this.player.speed *= slow;
+      this.invul = 1.05;
+      this.shake = .36;
+      this.events.push({ kind });
+      return true;
     }
     recover() {
-      if (this.mode !== "race" || (this.near.distance < 70 && Math.abs(this.player.speed) > 35)) return;
+      if (this.mode !== "race" || this.countdown > 0 || (this.near.distance < 95 && Math.abs(this.player.speed) > 38)) return;
       const rest = onRoute(this.near.s);
       Object.assign(this.player, rest, { speed: 0, move: rest.angle });
-      this.remaining = Math.max(0, this.remaining - 3);
+      this.boost = this.drift = this.tier = this.driftSide = 0;
       this.events.push({ kind: "recovery" });
     }
-    enemy(id, s, offset) {
-      return { ...onRoute(s, offset), id, offset, stun: 0 };
+    policeCar(s, lane) {
+      return { ...onRoute(s, lane), skin: 4, progress: s, lane, stun: 0, speed: 0, police: true };
+    }
+    finish() {
+      this.finishTime = this.t;
+      this.position = 1 + this.rivals.filter(car => car.finished).length;
+      this.standings = [{name: "You", color: "#69fff0", time: this.t, position: this.position, skin: 0}];
+      const rivals = [...this.rivals].sort((a,b) => b.progress - a.progress || a.finished - b.finished);
+      for (const [i, car] of rivals.entries()) {
+        this.standings.push({name:car.name, color:car.color, time:car.finished, skin:car.skin,
+          position:i + 1 + Number(i + 1 >= this.position)});
+      }
+      this.standings.sort((a,b) => a.position - b.position);
+      this.mode = "results";
+      this.events.push({kind: this.position <= 3 ? "podium" : "finish"});
+    }
+    updateRivals(dt) {
+      const p = this.player;
+      for (const car of this.rivals) {
+        car.stun -= dt;
+        car.boost -= dt;
+        const gap = this.progress - car.progress;
+        const assist = clamp(gap * .09, -32, 33);
+        const aim = car.finished ? 150 : car.stun > 0 ? 75 : car.pace + assist + (car.boost > 0 ? 79 : 0);
+        car.speed += clamp(aim - car.speed, -420*dt, (275 + car.id * 7)*dt);
+        if (!car.finished) {
+          car.progress += car.speed * dt;
+          if (car.progress >= circuit * 3) {
+            car.progress = circuit * 3;
+            car.finished = this.t + car.id * .0001;
+          }
+        }
+        const arc = car.progress + (car.finished ? (this.t-car.finished)*150 : 0);
+        const wiggle = Math.sin(arc * .007 + car.id * 2.13) * 17;
+        const pass = Math.abs(gap) < 28 ? (car.id % 2 ? 15 : -15) : 0;
+        const lane = car.lane + wiggle + pass;
+        Object.assign(car, onRoute(arc, lane));
+        if (!car.finished && car.stun <= 0 && car.boost <= -3 && this.random() < dt * .075) {
+          car.boost = .64;
+        }
+      }
+      if (this.t > 7 && this.police.length === 0) {
+        this.police.push(this.policeCar(this.progress + 367, 45));
+        this.events.push({kind: "pursuit"});
+      }
+      if (this.lap === 3 && this.police.length === 1) {
+        this.police.push(this.policeCar(this.progress - 148, -45));
+      }
+      for (const car of this.police) {
+        car.stun -= dt;
+        const delta = this.progress - car.progress;
+        const velocity = this.jam > 0 || car.stun > 0 ? 65 : clamp(329 + delta * .18, 220, 400);
+        car.progress += velocity * dt;
+        const lane = car.lane + Math.sin(this.t * 1.1 + car.lane) * 20;
+        Object.assign(car, onRoute(car.progress, lane));
+        if (this.jam <= 0 && car.stun <= 0 && distance(p,car) < 38 && this.hit(.55, "policeHit")) {
+          this.heat = Math.min(100, this.heat + 23);
+        }
+      }
+      for (const car of [...this.rivals, ...this.police]) {
+        if (car.stun <= 0) {
+          for (const slick of this.slicks) {
+            if (slick.until > this.t && distance(car,slick) < 33) {
+              car.stun = 2.4;
+              slick.until = this.t;
+            }
+          }
+        }
+        if (!car.police && distance(p,car) < 31 && this.hit(.88)) {
+          car.stun = Math.max(car.stun, .28);
+        }
+      }
+      for (const drop of this.drops) {
+        const dist = distance(drop, drop.target);
+        if (dist < 25) {
+          drop.target.stun = 2.5;
+          this.effects.push({x: drop.target.x, y: drop.target.y, kind: 4, start:this.t});
+          drop.end = this.t;
+        } else {
+          const step = Math.min(dist, dt * 690) / dist;
+          drop.x += (drop.target.x - drop.x) * step;
+          drop.y += (drop.target.y - drop.y) * step;
+        }
+      }
     }
     update(dt, controls) {
       if (this.mode !== "race") return;
+      if (this.countdown > 0) {
+        if (controls.go && this.rocket < 0) this.rocket = this.countdown;
+        if (!controls.go) this.rocket = -1;
+        const before = Math.ceil(this.countdown);
+        this.countdown = Math.max(0, this.countdown - dt);
+        if (Math.ceil(this.countdown) < before) this.events.push({kind: this.countdown > 0 ? "count" : "go"});
+        if (this.countdown === 0 && this.rocket > .05 && this.rocket < 1.06) this.turbo(.77, "rocket");
+        return;
+      }
       this.t += dt;
-      this.remaining -= dt;
       this.boost -= dt;
       this.jam -= dt;
       this.invul -= dt;
-      this.gateFlash -= dt;
-      this.effects = this.effects.filter(f => this.t - f.start < .85);
+      this.shake = Math.max(0, this.shake - dt);
+      this.padCooldown -= dt;
+      this.effects = this.effects.filter(f => this.t - f.start < 1);
       this.slicks = this.slicks.filter(f => f.until > this.t);
+      this.drops = this.drops.filter(f => f.end > this.t);
+      if (this.roll > 0) {
+        this.roll -= dt;
+        if (this.roll <= 0) {
+          const odds = this.position > 3 ? [0, 0, 1, 1, 2, 3, 4, 4] : [0, 1, 2, 2, 3, 4];
+          this.item = odds[Math.floor(this.random() * odds.length)];
+          this.events.push({kind: "item", id: this.item});
+        }
+      }
 
       const p = this.player;
       const {x: oldX, y: oldY} = p;
-      const going = controls.go ? 1 : controls.back ? -1 : 0;
-      const drift = controls.drift && Math.abs(p.speed) > 80 && !!controls.turn;
+      const going = controls.back ? -1 : controls.go ? 1 : 0;
       const gx = Math.floor(p.x / track.stride), gy = Math.floor(p.y / track.stride);
       const surface = gx < 0 || gx >= track.width / track.stride || gy < 0 || gy >= track.height / track.stride
         ? 0 : +track.mask[gy * track.width / track.stride + gx];
       const road = surface >= 4, verge = surface === 3;
-      const max = !road ? verge ? 140 : 86 : this.boost > 0 ? 382 : drift ? 227 : 265;
-      p.speed += going * dt * (going > 0 ? 295 : 375);
-      p.speed *= Math.exp(-dt * (going ? .59 : 1.67));
-      p.speed = clamp(p.speed, -85, max);
-      p.angle = wrap(p.angle + controls.turn * dt * (drift ? 4.4 : 3.25) *
-        clamp(Math.abs(p.speed) / 95, .24, 1) * (p.speed < -3 ? -1 : 1), TAU);
-      p.move += angleDelta(p.move, p.angle) * (1 - Math.exp(-dt * (drift ? 4.1 : 13)));
+      if (controls.drift && road && p.speed > 100 && going > 0 && (this.driftSide || Math.abs(controls.turn) > .18)) {
+        if (!this.driftSide) this.driftSide = Math.sign(controls.turn);
+        this.drift += dt * (.8 + Math.abs(controls.turn) * .44);
+        const tier = tiers.findLastIndex(value => this.drift >= value);
+        if (tier > this.tier) this.events.push({kind:"charge", id:tier});
+        this.tier = tier;
+      } else if (this.driftSide) {
+        if (this.tier && road && going > 0 && !controls.drift) this.turbo([0,.55,.89,1.32][this.tier], "turbo");
+        this.drift = this.tier = this.driftSide = 0;
+      }
+      const drifting = this.driftSide !== 0;
+      const max = !road ? verge ? 226 : 138 : this.boost > 0 ? 513 : drifting ? 361 : 392;
+      p.speed += going * dt * (going > 0 ? this.boost > 0 ? 696 : 488 : 490);
+      p.speed *= Math.exp(-dt * (going ? .62 : 1.35));
+      p.speed = clamp(p.speed, -99, max);
+      const turn = drifting ? controls.turn * .69 + this.driftSide * .31 : controls.turn;
+      p.angle = wrap(p.angle + turn * dt * (drifting ? 4.15 : 3.18) *
+        clamp(Math.abs(p.speed) / 125, .24, 1) * (p.speed < -3 ? -1 : 1), TAU);
+      p.move += angleDelta(p.move, p.angle) * (1 - Math.exp(-dt * (drifting ? 4 : 14)));
       p.x = clamp(p.x + Math.cos(p.move) * p.speed * dt, 8, track.width - 8);
       p.y = clamp(p.y + Math.sin(p.move) * p.speed * dt, 8, track.height - 8);
       this.near = nearest(p.x, p.y);
-      if (this.near.distance > track.road / 2 + 25 && this.near.distance < 104 && !road && Math.abs(p.speed) > 75) {
-        p.speed *= .72;
-        this.hit(5);
+      if (!road && !verge && this.near.distance > track.road / 2 + 28 && this.near.distance < 133) {
+        if (Math.abs(p.speed) > 93) this.hit(.62, surface === 0 ? "splash" : "hit");
       }
-      this.streak = drift && road ? this.streak + dt : 0;
-      this.heat = clamp(this.heat + dt * (this.jam > 0 ? -.7 : 1.8 + (drift ? .7 : 0)), 4, 100);
+      this.heat = clamp(this.heat + dt * (this.jam > 0 ? -3 : 1.25 + Number(drifting)), 0, 100);
 
       const gate = gatePositions[this.gate];
       if (p.speed > 0 && Math.cos(p.angle - gate.angle) > .25 && crossesGate(gate, oldX, oldY, p)) {
-        this.gateFlash = 1.6;
-        this.events.push({ kind: "gate" });
-        this.remaining = Math.min(72, this.remaining + 3.5);
         if (this.gate === 0) {
           this.lap++;
-          if (this.lap > 2) {
-            this.mode = "win";
+          if (this.lap > 3) {
+            this.progress = 3 * circuit;
+            this.finish();
             return;
           }
+          this.events.push({kind: this.lap === 3 ? "finalLap" : "lap"});
         }
         this.gate = (this.gate + 1) % gates.length;
       }
-      for (const pickup of this.pickups) {
-        if (pickup.ready <= this.t && distance(p, pickup) < 30 && this.inventory[pickup.ability] < 3) {
-          this.inventory[pickup.ability]++;
-          pickup.ready = this.t + 14;
-          this.events.push({ kind: "pickup", id: pickup.ability });
-        }
-      }
-
-      if (this.t >= 3 && this.enemies.length === 0) this.enemies.push(this.enemy(0, this.near.s - 115, 18));
-      if (this.heat >= 37 && this.enemies.length === 1) this.enemies.push(this.enemy(2, this.near.s + 240, -20));
-      if (this.heat >= 55 && this.enemies.length === 2) this.enemies.push(this.enemy(1, this.near.s - 188, -14));
-      for (const car of this.enemies) {
-        const lead = wrap(this.near.s - car.s + circuit / 2, circuit) - circuit / 2;
-        const type = types[car.id];
-        const matchLane = this.jam <= 0 && Math.abs(lead) < 145;
-        const center = onRoute(this.near.s);
-        const lane = ((p.x-center.x)*-Math.sin(center.angle) + (p.y-center.y)*Math.cos(center.angle));
-        car.stun -= dt;
-        let velocity = car.stun > 0 ? 45 : type.speed + this.heat * .42;
-        if (lead < -32 && car.id !== 2) velocity *= .76;
-        if (lead > 410) velocity += 68;
-        if (this.jam > 0 && car.id !== 2) velocity *= .64;
-        car.s = wrap(car.s + velocity * dt, circuit);
-        const target = matchLane && car.stun <= 0 ? clamp(lane, -34, 34) : car.id === 0 ? 18 : -20;
-        car.offset += (target - car.offset) * dt * 3;
-        Object.assign(car, onRoute(car.s, car.offset));
-        for (const slick of this.slicks) {
-          if (car.stun <= 0 && distance(car, slick) < 36) {
-            car.stun = 4;
-            slick.until = this.t;
+      const minProgress = this.gate === 1 ? (this.lap - 1) * circuit
+        : (this.lap - 1) * circuit + gatePositions[this.gate ? this.gate - 1 : gatePositions.length - 1].s;
+      const maxProgress = this.gate ? (this.lap - 1) * circuit + gatePositions[this.gate].s : this.lap * circuit;
+      const middle = (minProgress + maxProgress) / 2;
+      const virtualProgress = middle + wrap(this.near.s - middle + circuit / 2, circuit) - circuit / 2;
+      this.progress = clamp(virtualProgress, minProgress - (this.lap === 1 && this.gate === 1 ? 320 : 26), maxProgress);
+      if (controls.item) this.use();
+      if (this.item < 0 && this.roll <= 0) {
+        for (const box of this.boxes) {
+          if (box.ready <= this.t && distance(p, box) < 29) {
+            box.ready = this.t + 5;
+            this.roll = .88;
+            this.events.push({kind:"roulette"});
+            break;
           }
         }
-        if (car.stun <= 0 && distance(p, car) < 29 && (this.jam <= 0 || car.id === 2)) {
-          if (this.invul <= 0) p.speed *= .8;
-          this.hit(type.hit);
+      }
+      if (this.padCooldown <= 0) {
+        for (const pad of boostPads) {
+          const dx = p.x - pad.x, dy = p.y - pad.y;
+          if (Math.abs(dx*Math.cos(pad.angle)+dy*Math.sin(pad.angle)) < 27 &&
+              Math.abs(dy*Math.cos(pad.angle)-dx*Math.sin(pad.angle)) < 26) {
+            this.turbo(.82, "pad");
+            this.padCooldown = 1;
+            break;
+          }
         }
       }
-      if (this.hull <= 0 || this.remaining <= 0) {
-        this.remaining = Math.max(0, this.remaining);
-        this.bust = this.hull <= 0 ? "INTERCEPTED" : "TIME EXPIRED";
-        this.mode = "lose";
-      }
+      this.updateRivals(dt);
+      this.position = 1 + this.rivals.filter(car => car.progress > this.progress).length;
     }
   }
-  globalThis.Vice = { Race, track, nearest, onRoute, circuit, gatePositions, gateHalfWidth, abilities };
+  globalThis.Vice = { Race, track, nearest, onRoute, circuit, gatePositions, gateHalfWidth, abilities,
+    boostPads, turboColors };
 })();

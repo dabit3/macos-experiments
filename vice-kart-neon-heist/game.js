@@ -1,282 +1,327 @@
 (() => {
   "use strict";
+  const { Race, track, abilities } = Vice;
   const $ = id => document.getElementById(id);
-  const { Race, abilities, gatePositions, track } = Vice;
   const race = new Race();
-  const play = $("play"), map = $("map"), pen = map.getContext("2d");
-  const gear = [...document.querySelectorAll("[data-ability]")];
-  const allDrive = [...document.querySelectorAll("[data-drive]")];
-  const keyboard = new Set(), touch = new Map();
-  const step = 1 / 90;
-  let renderer, ready = false, clock = 0, accumulator = 0, lastHUD = -1;
-  let notice = "", noticeUntil = 0, previousPad = [];
-  let audio, mix, oscillator, contextAudio = [];
-  const padNumber = n => String(n).padStart(2, "0");
-
+  const keys = new Set(), held = new Map();
+  const buttons = [...document.querySelectorAll("[data-drive]")];
+  const map = $("map"), pen = map.getContext("2d");
+  const outline = new Path2D();
+  const sx = (map.width-12)/track.width, sy = (map.height-12)/track.height;
+  track.route.forEach(([x,y],i) => outline[i ? "lineTo" : "moveTo"](x*sx+6,y*sy+6));
+  outline.closePath();
   const storage = {
-    read(key) { try { return localStorage.getItem("vice-kart-" + key); } catch { return null; } },
-    write(key, value) { try { localStorage.setItem("vice-kart-" + key, value); } catch { /* Private browsing. */ } }
+    get(key) { try { return localStorage.getItem("vice-kart-v2-"+key); } catch { return null; } },
+    set(key,value) { try { localStorage.setItem("vice-kart-v2-"+key,value); } catch { /* Optional. */ } }
   };
-  let muted = storage.read("mute") === "1";
-  const names = ["nitro", "emp", "oil", "jammer"];
-
-  function setSound() {
-    $("sound").setAttribute("aria-pressed", String(!muted));
-    $("sound").querySelector("span").textContent = muted ? "Sound off" : "Sound on";
-    if (mix) mix.gain.setTargetAtTime(muted ? 0 : .43, audio.currentTime, .04);
+  const soundButton = $("sound"), play = $("play");
+  const movement = ["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowLeft","ArrowDown","ArrowRight","Space"];
+  const PLAY_STEP = 1/90;
+  let renderer, loaded = false, previous = 0, elapsed = 0, hudTick = 0;
+  let messageUntil = 0, lastCount = -1, lastItem = "", lastPlace = 0;
+  let mode = "title";
+  let audio, master, engine, engineGain, squeal, squealGain, loopTime = 0, bar = 0, clips = [];
+  let muted = storage.get("mute") === "1", padItem = false, padPause = false;
+  const melodies = [72,0,75,77,0,75,70,0,68,0,72,75,0,72,67,0,
+                    65,0,68,72,0,68,63,0,67,0,70,72,0,75,77,0];
+  const bass = [36,36,32,32,29,29,31,31];
+  const timeLabel = t => `${Math.floor(t/60)}:${(t%60).toFixed(2).padStart(5,"0")}`;
+  const suffix = n => (["","st","nd","rd"][n] || "th");
+  const audioPaths = ["nitro","emp","oil","jammer","emp"];
+  const options = new URLSearchParams(location.search);
+  function setMode(value) {
+    mode = value;
+    document.body.dataset.mode = mode;
   }
-  function wakeSound() {
+  function playTone(type,from,to,duration,level,when,cutoff) {
+    if (!audio || muted) return;
+    const o=audio.createOscillator(), g=audio.createGain();
+    o.type=type;
+    o.frequency.setValueAtTime(Math.max(from,1),when);
+    o.frequency.exponentialRampToValueAtTime(Math.max(to,1),when+duration);
+    g.gain.setValueAtTime(.001,when);
+    g.gain.exponentialRampToValueAtTime(Math.max(.0011,level),when+.012);
+    g.gain.exponentialRampToValueAtTime(.001,when+duration);
+    if (cutoff) {
+      const f=audio.createBiquadFilter();
+      f.frequency.value=cutoff; f.type="lowpass";
+      o.connect(f).connect(g);
+    } else o.connect(g);
+    g.connect(master);
+    o.start(when); o.stop(when+duration+.018);
+  }
+  function wakeAudio() {
     try {
       if (!audio) {
-        audio = new AudioContext();
-        mix = audio.createGain();
-        mix.gain.value = muted ? 0 : .43;
-        mix.connect(audio.destination);
-        oscillator = audio.createOscillator();
-        oscillator.type = "triangle";
-        const low = audio.createBiquadFilter(), gain = audio.createGain();
-        low.type = "lowpass";
-        low.frequency.value = 255;
-        gain.gain.value = 0;
-        oscillator.connect(low).connect(gain).connect(mix);
-        oscillator.start();
-        oscillator.motorGain = gain.gain;
-        contextAudio = names.map(name => new Audio("assets/audio/" + name + ".wav"));
-        for (const clip of contextAudio) {
-          clip.preload = "auto";
-          audio.createMediaElementSource(clip).connect(mix);
-        }
+        audio=new AudioContext();
+        master=audio.createGain(); master.gain.value=muted ? 0 : .57; master.connect(audio.destination);
+        const sustain=(type, cutoff) => {
+          const o=audio.createOscillator(), f=audio.createBiquadFilter(), g=audio.createGain();
+          o.type=type; f.frequency.value=cutoff; g.gain.value=0;
+          o.connect(f).connect(g).connect(master); o.start();
+          return [o,g.gain];
+        };
+        [engine,engineGain]=sustain("sawtooth",215);
+        [squeal,squealGain]=sustain("triangle",1510);
+        clips=audioPaths.map(name => new Audio("assets/audio/"+name+".wav"));
+        for (const clip of clips) audio.createMediaElementSource(clip).connect(master);
       }
-      audio.resume().catch(() => {});
-    } catch { /* Audio is optional on browsers that block Web Audio. */ }
+      audio.resume().catch(()=>{});
+    } catch { /* Game remains playable without audio. */ }
   }
-  function pulse(kind) {
-    if (!audio || !mix || muted) return;
-    const tone = audio.createOscillator(), gain = audio.createGain(), now = audio.currentTime;
-    const pitches = { pickup: [680,1150], gate: [435,920], hit: [115,39], recovery: [340,228] };
-    const [start, end] = pitches[kind];
-    tone.type = kind === "hit" ? "sawtooth" : "triangle";
-    tone.frequency.setValueAtTime(start, now);
-    tone.frequency.exponentialRampToValueAtTime(end, now + .15);
-    gain.gain.setValueAtTime(.13, now);
-    gain.gain.exponentialRampToValueAtTime(.001, now + .22);
-    tone.connect(gain).connect(mix);
-    tone.start();
-    tone.stop(now + .24);
+  function soundSync() {
+    soundButton.setAttribute("aria-pressed",String(!muted));
+    soundButton.textContent=muted ? "♪" : "♫";
+    if (master) master.gain.setTargetAtTime(muted ? 0 : .57,audio.currentTime,.035);
   }
-
-  function engine(active) {
-    if (!oscillator) return;
-    const speed = Math.abs(race.player.speed);
-    oscillator.frequency.setTargetAtTime(38 + speed * .34, audio.currentTime, .06);
-    oscillator.motorGain.setTargetAtTime(active ? .042 + speed * .00022 : 0, audio.currentTime, .07);
-  }
-  function message(text, seconds = 1.6) {
-    notice = text;
-    noticeUntil = race.t + seconds;
-  }
-  function events() {
-    for (const event of race.events.splice(0)) {
-      if (event.kind === "ability") {
-        const clip = contextAudio[event.id];
-        if (clip && !muted) {
-          clip.currentTime = 0;
-          clip.playbackRate = .96 + Math.random() * .09;
-          clip.preservesPitch = false;
-          clip.play().catch(() => {});
-        }
-        message(abilities[event.id].name.toUpperCase() + " DEPLOYED");
-      } else {
-        pulse(event.kind);
-        if (event.kind === "gate") message("GATE CLEARED  /  +3.5 SEC");
-        if (event.kind === "pickup") message(abilities[event.id].name.toUpperCase() + " ACQUIRED");
-        if (event.kind === "hit") message("IMPACT  /  HULL DAMAGED");
-        if (event.kind === "recovery") message("BACK ON TRACK  /  −3 SEC");
+  function soundFrame(active) {
+    if (!audio || !engine) return;
+    const now=audio.currentTime, speed=Math.abs(race.player.speed);
+    engine.frequency.setTargetAtTime(37+speed*.22+(race.boost>0 ? 16 : 0),now,.07);
+    engineGain.setTargetAtTime(active ? .051+speed*.00017 : 0,now,.1);
+    squeal.frequency.setTargetAtTime(385+speed*1.2+22*Math.sin(race.t*30),now,.04);
+    squealGain.setTargetAtTime(active && race.driftSide ? .034+race.tier*.012 : 0,now,.045);
+    if (!active || muted) { loopTime=0; return; }
+    if (loopTime < now-.25) loopTime=now+.012;
+    while (loopTime < now+.29) {
+      const step=bar%32, note=melodies[step], root=bass[Math.floor(step/4)];
+      const hz = midi => 440*Math.pow(2,(midi-69)/12);
+      if (step%4===0) playTone("sine",84,37,.145,.29,loopTime);
+      if (step%8===4) playTone("triangle",222,49,.095,.11,loopTime);
+      if (step%2===0) playTone("square",hz(root),hz(root),.18,.115,loopTime,335);
+      if (note) {
+        playTone("triangle",hz(note),hz(note)*.998,.19,.062,loopTime,1900);
+        playTone("sine",hz(note),hz(note),.28,.024,loopTime+.073);
       }
+      loopTime += race.lap===3 ? .114 : .122;
+      bar++;
     }
   }
-  function minimap() {
-    pen.clearRect(0, 0, map.width, map.height);
-    const sx = (map.width-6) / track.width;
-    const sy = (map.height-6) / track.height;
-    pen.beginPath();
-    track.route.forEach(([x,y], i) => pen[i ? "lineTo" : "moveTo"](x*sx+3,y*sy+3));
-    pen.closePath();
-    pen.lineWidth = 7;
-    pen.strokeStyle = "#26344d";
-    pen.stroke();
-    pen.lineWidth = 2;
-    pen.strokeStyle = "#7793aa";
-    pen.stroke();
-    const dot = ({ x, y }, radius, color) => {
-      pen.beginPath();
-      pen.arc(x*sx+3, y*sy+3, radius, 0, Math.PI*2);
-      pen.fillStyle = color;
-      pen.fill();
+  function feedback(text,duration=1,tone="gold") {
+    const node=$("callout");
+    node.textContent=text;
+    node.dataset.tone=tone;
+    node.classList.remove("flash");
+    if (text) { void node.offsetWidth; node.classList.add("flash"); }
+    messageUntil=race.t+duration;
+  }
+  function readEvents() {
+    const motifs={
+      count:[272,272,.11,.16],go:[480,800,.26,.25],rocket:[480,960,.4,.19],
+      turbo:[410,910,.3,.2],pad:[430,760,.26,.18],roulette:[580,740,.14,.10],
+      item:[538,902,.17,.13],lap:[460,680,.24,.13],finalLap:[690,1300,.48,.20],
+      charge:[650,820,.15,.11],hit:[112,43,.2,.18],policeHit:[340,84,.27,.23],
+      pursuit:[490,715,.32,.15],recovery:[510,350,.2,.12],splash:[170,42,.23,.18],
+      podium:[655,910,.42,.19],finish:[440,350,.37,.13]
     };
-    for (const car of race.enemies) dot(car, 3, car.id === 2 ? "#ffbe77" : "#ff588d");
-    dot(gatePositions[race.gate], 4, "#b2ffcc");
-    dot(race.player, 4, "#74dfff");
-  }
-  function hud() {
-    $("lap").firstChild.nodeValue = padNumber(Math.min(race.lap, 2));
-    $("gate").firstChild.nodeValue = padNumber(race.gate || 5);
-    $("time").textContent = race.remaining.toFixed(1);
-    $("time").classList.toggle("low", race.remaining <= 10);
-    const level = Math.ceil(race.heat / 20);
-    $("wanted").textContent = "◆".repeat(level) + "◇".repeat(5-level);
-    $("wanted").setAttribute("aria-label", "Wanted level " + level + " of 5");
-    $("hull").textContent = race.hull + "%";
-    $("damage").value = race.hull;
-    $("speed").textContent = String(Math.round(Math.abs(race.player.speed) * .93)).padStart(3, "0");
-    for (const [i, button] of gear.entries()) {
-      button.disabled = race.inventory[i] === 0;
-      button.lastElementChild.textContent = race.inventory[i];
+    for (const e of race.events.splice(0)) {
+      if (motifs[e.kind] && audio) {
+        const [from,to,duration,volume] = motifs[e.kind];
+        playTone("triangle",from+(e.kind==="charge" ? e.id*135 : 0),to,duration,volume,audio.currentTime);
+        if (e.kind==="finalLap" || e.kind==="podium") {
+          playTone("triangle",to,to*1.25,.37,.14,audio.currentTime+.09);
+          playTone("triangle",to*1.5,to*1.5,.55,.1,audio.currentTime+.18);
+        }
+      }
+      if (e.kind==="ability") {
+        const clip=clips[e.id];
+        if (clip && !muted) {
+          clip.currentTime=0; clip.volume=.75; clip.play().catch(()=>{});
+        }
+        feedback(abilities[e.id].name,1,"cyan");
+      }
+      if (e.kind==="go") feedback("GO!",.68);
+      if (e.kind==="rocket") feedback("Rocket start!",.86,"cyan");
+      if (e.kind==="turbo") feedback("Mini-turbo!",.78,"cyan");
+      if (e.kind==="finalLap") feedback("Final lap!",1.65,"pink");
+      if (e.kind==="pursuit") feedback("Police on the course",1.55,"pink");
+      if (e.kind==="policeHit") feedback("Roadblock!",.86,"pink");
     }
-    const current = race.t < noticeUntil ? notice : "";
-    if ($("notice").textContent !== current) $("notice").textContent = current;
-    minimap();
+  }
+  function miniMap() {
+    pen.clearRect(0,0,map.width,map.height);
+    pen.lineJoin="round"; pen.lineWidth=14; pen.strokeStyle="#160f27d4"; pen.stroke(outline);
+    pen.lineWidth=6; pen.strokeStyle="#ffdfad"; pen.stroke(outline);
+    const dot=(car,r,color)=>{
+      pen.beginPath(); pen.arc(car.x*sx+6,car.y*sy+6,r,0,Math.PI*2);
+      pen.fillStyle=color; pen.fill(); pen.lineWidth=1.6; pen.strokeStyle="#251731"; pen.stroke();
+    };
+    for (const rival of race.rivals) dot(rival,4,rival.color);
+    for (const car of race.police) dot(car,4,"#6ba4ff");
+    dot(race.player,6,"#81ffec");
+  }
+  function updateHUD() {
+    if (lastPlace!==race.position) {
+      lastPlace=race.position;
+      const place=$("place");
+      place.innerHTML=`${lastPlace}<sup>${suffix(lastPlace)}</sup>`;
+      place.toggleAttribute("data-podium",lastPlace<=3);
+    }
+    $("lap").textContent=Math.min(race.lap,3);
+    $("race-time").textContent=timeLabel(race.t);
+    const heat=Math.min(5,Math.ceil(race.heat/20));
+    $("wanted").textContent="★ ".repeat(heat)+"☆ ".repeat(5-heat);
+    $("wanted").style.color=race.jam>0 ? "#88ffee" : "";
+    const speed=Math.round(Math.abs(race.player.speed)*.64);
+    $("speed").textContent=String(speed).padStart(3,"0");
+    $("speed-arc").style.strokeDasharray=`${Math.min(100,speed/3.25)} 100`;
+    $("speed-hud").dataset.boost=String(race.boost>0);
+    const rolling=race.roll>0, icon=rolling ? Math.floor(race.roll*18)%5 : race.item;
+    const item=rolling ? "roll" : icon<0 ? "empty" : "ready";
+    const state=item+icon;
+    if (lastItem!==state) {
+      lastItem=state;
+      $("item").dataset.state=item;
+      $("item-icon").style.backgroundPosition=`${Math.max(0,icon)%3*50}% ${icon>=3 ? 100 : 0}%`;
+      $("item-label").textContent=rolling ? "Rolling…" : icon<0 ? "Item" : abilities[icon].name;
+      $("touch-item").toggleAttribute("data-ready",item==="ready");
+    }
+    if (race.countdown>0) {
+      const count=Math.ceil(race.countdown);
+      if (count!==lastCount) { lastCount=count; feedback(String(count),1); }
+    } else if (race.t>messageUntil && $("callout").textContent) feedback("");
+    miniMap();
   }
   function clear() {
-    keyboard.clear();
-    touch.clear();
-    for (const button of allDrive) delete button.dataset.held;
+    keys.clear(); held.clear();
+    for (const button of buttons) delete button.dataset.held;
   }
   function start() {
-    if (!ready) return;
-    wakeSound();
-    for (const clip of contextAudio) {
-      clip.pause();
-      clip.currentTime = 0;
-    }
+    if (!loaded) return;
+    wakeAudio();
+    for (const clip of clips) { clip.pause(); clip.currentTime=0; }
     clear();
-    race.reset();
-    document.body.dataset.mode = race.mode;
-    lastHUD = -1;
-    clock = 0;
-    accumulator = 0;
-    message("DRIVE  /  FOLLOW THE MINT GATES", 3);
+    const seed=Number(options.get("seed"));
+    race.reset(seed || Date.now());
+    renderer.reset();
+    previous=elapsed=hudTick=lastPlace=0;
+    lastCount=-1; lastItem="";
+    setMode("race");
+    feedback("");
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
-  function finish() {
-    const win = race.mode === "win";
-    const oldBest = Number(storage.read("best")) || Infinity;
-    const newBest = win && race.t < oldBest;
-    if (newBest) storage.write("best", race.t);
-    $("result").textContent = win ? "CLEAN GETAWAY" : race.bust;
-    $("report").textContent = win ? "Both laps clear. The plates are wiped and the take is yours."
-      : race.bust === "TIME EXPIRED" ? "The exit closed before you cleared the coastal loop."
-      : "The chase tore through your hull. Next run, give them the slip.";
-    $("result-time").textContent = "RUN / " + race.t.toFixed(1) + " SEC";
-    $("record").textContent = newBest ? "NEW PERSONAL BEST"
-      : oldBest < Infinity ? "BEST / " + oldBest.toFixed(1) + " SEC" : "";
+  function title() {
     clear();
-    document.body.dataset.mode = race.mode;
-    $("result").focus();
+    setMode("title");
+    play.focus();
   }
-
-  function controls() {
-    const key = (...names) => names.some(name => keyboard.has(name));
-    const held = name => [...touch.values()].includes(name);
-    const pad = navigator.getGamepads?.()[0];
-    const pressed = i => !!pad?.buttons[i]?.pressed;
-    for (let i = 0; i < gear.length; i++) {
-      if (pressed(i+4) && !previousPad[i]) race.fire(i);
-      previousPad[i] = pressed(i+4);
+  function pause() {
+    if (mode==="pause") {
+      previous=elapsed=0;
+      setMode("race");
+      $("resume").blur();
+    } else if (mode==="race") {
+      clear();
+      setMode("pause");
+      $("resume").focus();
     }
-    const axis = pad?.axes[0] || 0;
+  }
+  function results() {
+    const best=Number(storage.get("best")) || Infinity;
+    const improved=race.finishTime<best;
+    if (improved) storage.set("best",race.finishTime);
+    $("result").textContent=race.position===1 ? "Clean getaway" : race.position<=3 ? "On the podium" : "Finish";
+    $("record").textContent=`${race.position}${suffix(race.position)} place • ${timeLabel(race.finishTime)}`+
+      (improved ? " • Personal best" : "");
+    $("podium").replaceChildren(...race.standings.slice(0,3).map(row=>{
+      const tile=document.createElement("div"), n=document.createElement("b"), driver=document.createElement("span");
+      tile.className="pole"; tile.style.setProperty("--driver",row.color);
+      driver.className="driver"; driver.style.backgroundPosition=`${row.skin%2*100}% ${row.skin>=2 ? 100 : 0}%`;
+      n.textContent=row.position; tile.append(n,row.name,driver); return tile;
+    }));
+    $("standings").replaceChildren(...race.standings.map(row=>{
+      const li=document.createElement("li"), rank=document.createElement("strong"), time=document.createElement("span");
+      rank.textContent=row.position; time.textContent=row.time ? timeLabel(row.time) : "On track";
+      li.style.setProperty("--driver",row.color);
+      if (row.name==="You") li.className="you";
+      li.append(rank,row.name,time);
+      return li;
+    }));
+    clear(); setMode("results");
+    $("result").focus({preventScroll:true});
+  }
+  function getInput() {
+    const key=(...names)=>names.some(name=>keys.has(name));
+    const touched=name=>[...held.values()].includes(name);
+    const pad=navigator.getGamepads?.()[0];
+    const pressed=i=>!!pad?.buttons[i]?.pressed;
+    if (pressed(9) && !padPause) pause();
+    padPause=pressed(9);
+    if (pressed(5) && !padItem) race.use();
+    padItem=pressed(5);
+    const steer=pad?.axes[0] || 0;
     return {
-      go: key("KeyW", "ArrowUp") || held("go") || pressed(0) || pressed(15),
-      back: key("KeyS", "ArrowDown") || held("back") || pressed(1),
-      drift: key("Space") || held("drift") || pressed(2),
-      turn: Number(key("KeyD", "ArrowRight") || held("right")) -
-        Number(key("KeyA", "ArrowLeft") || held("left")) || (Math.abs(axis) > .14 ? axis : 0)
+      go:key("KeyW","ArrowUp") || touched("go") || pressed(0) || pressed(7),
+      back:key("KeyS","ArrowDown") || touched("back") || pressed(1),
+      drift:key("Space") || touched("drift") || pressed(4),
+      turn:Number(key("KeyD","ArrowRight") || touched("right"))-
+        Number(key("KeyA","ArrowLeft") || touched("left")) || (Math.abs(steer)>.16 ? steer : 0)
     };
   }
-
   function frame(now) {
     requestAnimationFrame(frame);
-    const delta = clock ? Math.min(.1, (now - clock) / 1000) : 0;
-    clock = now;
-    if (race.mode !== "race") {
-      engine(false);
+    const dt=previous ? Math.min(.1,(now-previous)/1000) : 0;
+    previous=now;
+    if (mode!=="race") { soundFrame(false); return; }
+    const input=getInput();
+    if (mode!=="race") return;
+    elapsed+=dt;
+    while (elapsed>=PLAY_STEP) { race.update(PLAY_STEP,input); elapsed-=PLAY_STEP; }
+    readEvents();
+    renderer.render(race,dt);
+    soundFrame(race.mode==="race");
+    hudTick-=dt;
+    if (hudTick<=0) { updateHUD(); hudTick=.033; }
+    if (race.mode==="results") results();
+  }
+  window.addEventListener("keydown",event=>{
+    if (event.code==="Escape" && !event.repeat) {
+      if (mode==="help") title();
+      else if (mode==="pause" || mode==="race") pause();
       return;
     }
-    accumulator += delta;
-    const input = controls();
-    while (accumulator >= step) {
-      race.update(step, input);
-      accumulator -= step;
-    }
-    events();
-    renderer.render(race);
-    engine(race.mode === "race");
-    if (race.t - lastHUD >= .07) {
-      lastHUD = race.t;
-      hud();
-    }
-    if (race.mode !== "race") finish();
-  }
-  const movement = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"];
-  window.addEventListener("keydown", event => {
-    if (race.mode !== "race") return;
-    const code = event.code;
-    if (movement.includes(code)) {
-      keyboard.add(code);
-      event.preventDefault();
-    }
+    if (mode!=="race") return;
+    if (movement.includes(event.code)) { keys.add(event.code); event.preventDefault(); }
     if (event.repeat) return;
-    if (/^Digit[1-4]$/.test(code)) race.fire(Number(code.at(-1))-1);
-    if (code === "KeyC") race.recover();
-    if (code === "KeyR") start();
+    if (event.code==="KeyE") race.use();
+    if (event.code==="KeyR") start();
+    if (event.code==="KeyC") race.recover();
   });
-  window.addEventListener("keyup", event => keyboard.delete(event.code));
-  window.addEventListener("blur", clear);
-  document.addEventListener("visibilitychange", () => { clock = 0; accumulator = 0; clear(); });
-  for (const button of allDrive) {
-    button.addEventListener("pointerdown", event => {
-      event.preventDefault();
-      button.setPointerCapture(event.pointerId);
-      touch.set(event.pointerId, button.dataset.drive);
-      button.dataset.held = "";
+  window.addEventListener("keyup",event=>keys.delete(event.code));
+  window.addEventListener("blur",clear);
+  document.addEventListener("visibilitychange",()=>{ previous=elapsed=0; clear(); });
+  for (const button of buttons) {
+    button.addEventListener("pointerdown",event=>{
+      event.preventDefault(); button.setPointerCapture(event.pointerId);
+      held.set(event.pointerId,button.dataset.drive); button.dataset.held="";
     });
-    const release = event => {
-      touch.delete(event.pointerId);
-      if (![...touch.values()].includes(button.dataset.drive)) delete button.dataset.held;
-    };
-    for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) button.addEventListener(name, release);
+    for (const name of ["pointerup","pointercancel","lostpointercapture"]) button.addEventListener(name,event=>{
+      held.delete(event.pointerId);
+      if (![...held.values()].includes(button.dataset.drive)) delete button.dataset.held;
+    });
   }
-  gear.forEach((button, i) => button.addEventListener("click", () => race.fire(i)));
-  $("recover").addEventListener("click", () => race.recover());
-  $("restart").addEventListener("click", start);
-  $("sound").addEventListener("click", () => {
-    muted = !muted;
-    storage.write("mute", muted ? "1" : "0");
-    if (!muted) wakeSound();
-    setSound();
+  for (const id of ["item","touch-item"]) $(id).addEventListener("click",()=>race.use());
+  for (const id of ["play","restart","retry"]) $(id).addEventListener("click",start);
+  for (const id of ["guide-back","home","quit"]) $(id).addEventListener("click",title);
+  for (const id of ["pause","resume"]) $(id).addEventListener("click",pause);
+  $("recover").addEventListener("click",()=>{ race.recover(); pause(); });
+  $("guide").addEventListener("click",()=>{ setMode("help"); $("guide-back").focus(); });
+  soundButton.addEventListener("click",()=>{
+    muted=!muted; storage.set("mute",muted ? "1" : "0");
+    if (!muted) wakeAudio();
+    soundSync();
   });
-  play.addEventListener("click", start);
-  $("retry").addEventListener("click", start);
-  $("home").addEventListener("click", () => {
-    race.mode = "title";
-    document.body.dataset.mode = "title";
-    play.focus();
-  });
-  setSound();
-  (async () => {
+  soundSync();
+  (async()=>{
     try {
-      renderer = new ViceRenderer($("world"), $("ink"));
+      renderer=new ViceRenderer($("world"),$("ink"));
       await renderer.ready;
-      ready = true;
-      play.disabled = false;
-      play.firstElementChild.textContent = "Start heist";
+      loaded=true; play.disabled=false; play.firstElementChild.textContent="Race";
       requestAnimationFrame(frame);
     } catch (error) {
-      $("error").hidden = false;
-      $("error").textContent = location.protocol === "file:" ?
-        "Serve this folder over localhost to load the WebGL textures. See README for the one-line command."
-        : error.message;
-      play.firstElementChild.textContent = "Circuit unavailable";
+      $("error").hidden=false;
+      $("error").textContent=error.message;
+      play.firstElementChild.textContent="Unavailable";
     }
   })();
 })();

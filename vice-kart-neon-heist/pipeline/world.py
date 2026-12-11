@@ -4,9 +4,9 @@ from PIL import Image, ImageDraw
 
 from fal_client import ROOT
 
-WIDTH, HEIGHT = 1600, 1024
+WIDTH, HEIGHT = 2240, 1440
 STRIDE = 8
-ROAD = 122
+ROAD = 176
 POINTS = [(360, 802), (652, 815), (989, 801), (1280, 736), (1390, 594),
           (1310, 456), (1120, 398), (1035, 293), (951, 179), (706, 168),
           (572, 272), (458, 400), (271, 419), (166, 538), (177, 706)]
@@ -15,6 +15,10 @@ LEGEND = {"deepWater": "#133f65", "beach": "#80688c", "district": "#325455",
           "checkpoint": "#38b4af"}
 GATES = [0, 3, 6, 9, 12]
 
+def scaled(points):
+    return [(round(x * WIDTH / 1600), round(y * HEIGHT / 1024)) for x, y in points]
+
+POINTS = scaled(POINTS)
 
 def track():
     path = []
@@ -37,10 +41,10 @@ def ribbon(draw, points, width, color):
 def build_plan():
     plan = Image.new("RGB", (WIDTH, HEIGHT), LEGEND["deepWater"])
     draw = ImageDraw.Draw(plan)
-    draw.polygon([(0, 0), (1530, 0), (1600, 395), (1560, 745), (1370, 893),
-                  (896, 966), (470, 954), (0, 850)], fill=LEGEND["beach"])
-    draw.polygon([(0, 0), (1450, 0), (1540, 390), (1520, 665), (1335, 824),
-                  (900, 892), (430, 876), (0, 804)], fill=LEGEND["district"])
+    draw.polygon(scaled([(0, 0), (1530, 0), (1600, 395), (1560, 745), (1370, 893),
+                        (896, 966), (470, 954), (0, 850)]), fill=LEGEND["beach"])
+    draw.polygon(scaled([(0, 0), (1450, 0), (1540, 390), (1520, 665), (1335, 824),
+                        (900, 892), (430, 876), (0, 804)]), fill=LEGEND["district"])
     path = track()
     line = [tuple(point) for point in path]
     ribbon(draw, line, ROAD + 38, LEGEND["verge"])

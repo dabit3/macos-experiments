@@ -1,0 +1,212 @@
+import math
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy import ndimage
+
+import build_assets as studio
+import world
+from fal_client import CONFIG, ROOT, call
+
+RAW = ROOT / "assets/raw"
+PROCESSED = ROOT / "assets/processed"
+NORMALS = ROOT / "assets/normals"
+STYLE = ROOT / "assets/style/sunset-key.png"
+W, H = 2240, 1440
+COAST_PROMPT = """Hand-painted aerial 2.5D background for a premium arcade kart racer. Use the
+second input as a georeferenced exact layout, NOT just inspiration. Preserve every ROAD angle, width,
+and scene coordinate. The gray ribbon must be clear continuous dark slate asphalt with subtle fine
+wet streaks, clear of all objects. Teal blocks: dense candy Art Deco blocks, angular rooftop patios,
+turquoise swimming pools, glowing coral lobbies, market canopies, royal palms and polished sidewalks.
+Gray-purple verge: coral and ivory low racing curb, sidewalks with palm shadows, colored inlaid
+lights. Purple shore: pale pink sand, lounge furniture well off the track. Indigo water: vivid
+cyan-lavender translucent shallows turning into cobalt deep water, individual wave foam strokes and
+small docked boats. Uniform warm coral sunset light from upper left, blue-violet shadows. Materials
+detailed, distinct neighborhoods, crisp clean shapes with hand-painted detail. True overhead camera
+no horizon, no text, no cars on course, no labels, no black borders. First reference is palette & rendering only."""
+PALETTES = [
+    "pearl turquoise superkart with two warm white stripes, purple tinted windshield",
+    "persimmon red superkart with cream number-free racing stripe, ivory rear wing",
+    "mango gold rally kart with dark teal greenhouse, stubby square hood and black wheels",
+    "violet superkart, pink stripe, white wheels, wing and rounded wheel arches",
+    "police intercept kart, pearl white body, navy hood, cyan and red rooftop lightbar, no lettering",
+]
+
+
+def edit(prompt, output, ratio, seed, guides=(), resolution=None):
+    call("edit", {"prompt": prompt, "image_urls": [studio.ref(STYLE, 900),
+          *[studio.ref(g, 1100, True) for g in guides]], "aspect_ratio": ratio,
+          "resolution": resolution or CONFIG["resolution"], "seed": seed,
+          "num_images": 1, "output_format": "png"}, output)
+
+
+def landscape():
+    plan = Image.open(ROOT / "assets/plan/map_plan.png")
+    overlap = 208
+    span = W//2 + overlap//2
+    west_raw, east_raw = RAW / "sunset-west.png", RAW / "sunset-east.png"
+    west_guide = plan.crop((0, 0, span, H))
+    edit(COAST_PROMPT + " The west is a pastel waterside market and sunny hotel district.",
+         west_raw, "4:5", 201, [west_guide], "2K")
+    west = Image.open(west_raw).convert("RGB").resize((span, H), Image.Resampling.LANCZOS)
+    east_guide = plan.crop((W-span, 0, W, H))
+    east_guide.paste(west.crop((span-overlap, 0, span, H)))
+    edit(COAST_PROMPT + " Continue the painted left edge from the second input without changing it. "
+         "The east is an art-deco marina with a grand waterfront tower, geometric pool and lights.",
+         east_raw, "4:5", 202, [east_guide], "2K")
+    east = Image.open(east_raw).convert("RGB").resize((span, H), Image.Resampling.LANCZOS)
+    merged = Image.new("RGB", (W, H))
+    merged.paste(west)
+    merged.paste(east, (W-span, 0))
+    ramp = Image.linear_gradient("L").rotate(90).resize((overlap, H))
+    merged.paste(Image.composite(east.crop((0, 0, overlap, H)), west.crop((span-overlap, 0, span, H)), ramp),
+                 (W-span, 0))
+    merged.save(PROCESSED / "sunset-coast.webp", quality=91)
+    studio.normal(merged, NORMALS / "sunset-coast.webp", merged.size)
+
+
+def pose_guide():
+    guide = Image.new("RGB", (1024, 512), "#ff00ff")
+    shape = [(-75,-45),(42,-45),(75,-30),(75,30),(42,45),(-75,45)]
+    for i in range(8):
+        x, y = 128 + i%4*256, 128 + i//4*256
+        angle = i*math.pi/4
+        c, s = math.cos(angle), math.sin(angle)
+        draw = ImageDraw.Draw(guide)
+        draw.polygon([(x+a*c-b*s, y+(a*s+b*c)*.78) for a,b in shape], fill="#406672")
+        draw.ellipse((x+c*47-9,y+s*37-9,x+c*47+9,y+s*37+9),fill="#eac865")
+    return guide
+
+
+def solid_atlas(source, cols, rows, size, output):
+    atlas = Image.new("RGBA", (cols*size, rows*size))
+    for i, part in enumerate(studio.cells(source, cols, rows)):
+        r, g, b = np.asarray(part.convert("RGB"), dtype=np.float32).transpose(2,0,1)
+        magenta = (np.minimum(r,b)-g > np.maximum(r,b)*.47) & (np.abs(r-b) < np.maximum(r,b)*.56)
+        labels, _ = ndimage.label(~magenta)
+        coverage = np.bincount(labels.ravel())
+        coverage[0] = 0
+        if not coverage.any():
+            raise ValueError(f"Cannot find foreground in {output.name} cell {i}")
+        art = part.convert("RGBA")
+        art.putalpha(Image.fromarray(np.uint8(labels == coverage.argmax()) * 255))
+        art = art.crop(art.getbbox())
+        art.thumbnail((size-10,size-10), Image.Resampling.LANCZOS)
+        atlas.paste(art, (i%cols*size+(size-art.width)//2, i//cols*size+(size-art.height)//2))
+    atlas.save(output, "WEBP", lossless=True)
+    return atlas
+
+
+def racers():
+    lineup = RAW / "sunset-lineup.png"
+    edit("""A 5-column 2-row design turnaround sheet for five unlockable toy-like getaway superkarts
+in a premium racing arcade, one same car per column: upper row front three-quarter, lower row
+rear three-quarter. Left to right: """ + "; ".join(PALETTES) + """. Oversized wheels, compact
+powerful proportions, clean hand-painted glossy chrome, chunky silhouettes. Pure magenta
+#FF00FF background, no shadows, no letters, each cell neatly isolated and evenly spaced.""",
+         lineup, "3:2", 208)
+    guide = pose_guide()
+
+    def kart(index):
+        raw = RAW / f"sunset-kart-{index}.png"
+        edit(f"""Produce a perfectly aligned 4-by-2 sprite atlas. Paint ONE same exact
+{PALETTES[index]} from column {index+1} of the identity guide, with eight painted camera views.
+STRICT THIRD IMAGE layout: position and heading copied exactly, yellow dot marks each nose.
+Top row right, lower right, pointed DOWN toward viewer, lower left. Bottom row left,
+upper left, pointed UP away (clearly show taillights), upper right. Uniform fixed 65-degree
+overhead camera, roofs visible, painterly cel shaded enamel and chrome surfaces with dense
+but readable shapes, action toy aesthetic. Exactly eight separated sprites, no text or
+frames, ample padding, pure flat #FF00FF magenta everywhere else, no stray shadows.""",
+             raw, "16:9", 210+index, [lineup, guide])
+        return solid_atlas(Image.open(raw), 4, 2, 128, PROCESSED / f"sunset-kart-{index}.webp")
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        layers = list(pool.map(kart, range(5)))
+    atlas = Image.new("RGBA", (512, 256*len(layers)))
+    for i, layer in enumerate(layers):
+        atlas.paste(layer, (0, 256*i))
+        (PROCESSED / f"sunset-kart-{i}.webp").unlink()
+    atlas.save(PROCESSED / "sunset-karts.webp", "WEBP", lossless=True)
+    studio.normal(atlas, NORMALS / "sunset-karts.webp", atlas.size)
+
+
+def pickups():
+    raw = RAW / "sunset-gear.png"
+    edit("""Six stylized illustrated pickup icons for a premium racing game, no text, no
+badges or borders. Perfect 3-column 2-row grid, single floating object in center of each
+cell at exact equal scale. Row 1 L-R: glowing electric turquoise nitro canister, cool
+blue EMP coil like a spring inside a metal orb, purple oil can pouring a drop. Row 2 L-R:
+gold radio jammer with antenna and circuit symbol, hot coral leather bank money duffel
+with brass clasps, cyan amber glass and chrome mystery crate with bright lightning bolt
+symbol. Thick readable silhouettes, directional painted highlights, art deco luxury
+meets handheld racing game, glossy enamel. All backgrounds exact pure #FF00FF, no shadow,
+no labels, no grid marks, empty generous padding around every sprite.""", raw, "3:2", 220)
+    solid_atlas(Image.open(raw), 3, 2, 160, PROCESSED / "sunset-gear.webp")
+
+
+def vfx():
+    raw = RAW / "sunset-fx.png"
+    gear = Image.open(RAW / "sunset-gear.png")
+    guide = Image.new("RGB", (1024, 1280), "#ff00ff")
+    for row, cell in enumerate(studio.cells(gear, 3, 2)[:5]):
+        for col in range(4):
+            guide.paste(cell.resize((256,256)), (col*256,row*256))
+    edit("""Replace the repeated icon guides with five distinct sequences of painterly arcade
+FX. Exact 4 columns x 5 rows, no lettering, no vehicle or object at center, only light energy.
+Row 1 cyan exhaust slash; row 2 arctic blue electric shock; row 3 plum iridescent oil vapor;
+row 4 amber gold radio-wave jammer; row 5 coral and golden cash streak. In every row column
+1 a small pulse, 2 expands and brightens, 3 broad energetic peak, 4 fading scattered wisps.
+Set every effect on PERFECT flat chroma magenta #FF00FF everywhere outside it. Keep effects
+within their cells, ample margin, never draw guide lines, no borders. Sharp bright cores,
+clean arc shapes and clear directional strokes inspired by the style key.""",
+         raw, "4:5", 228, [guide])
+    image = studio.atlases(Image.open(raw),4,5,128,PROCESSED / "sunset-fx.webp")
+    studio.normal(image,NORMALS / "sunset-fx.webp",image.size)
+
+
+def driver_cast():
+    raw = RAW / "sunset-drivers.png"
+    edit("""Four bold professional arcade racing driver bust portraits, perfect equal 2x2 grid
+on exact solid chroma magenta #FF00FF, no text. Each fills its own square and has generous
+margin: upper left turquoise helmet and white racing stripe, upper right fiery red and
+cream retro helmet, lower left mango gold helmet with dark teal visor, lower right plum
+helmet with an intense pink stripe. Head and upper shoulders, lively three-quarter angles,
+hand-painted enamel and chrome, express personality through pose. No insignia, no background,
+no grid, no letters or numbers. Same illustration as the style bible.""",raw,"1:1",229)
+    solid_atlas(Image.open(raw),2,2,160,PROCESSED / "sunset-drivers.webp")
+
+
+def title():
+    raw = RAW / "sunset-title.png"
+    edit("""Premium illustrated game box cover without a SINGLE letter or logo. An arcade
+street getaway race at sunset, 16:9. Low cinematic camera: turquoise compact exotic
+superkart with two white stripes fills RIGHT center, sliding towards the camera, close behind
+an ember-red competitor and a distant pearl white police kart. The silhouettes are expressive
+and toy-like with large wheels, sharp aerodynamic noses, glossy enamel. Coastal Florida-like
+Art Deco beachfront silhouettes, dense purple palms, flamboyant apricot sky, aquamarine sea,
+pink-blue tire smoke and sparks, wet road with glowing warm reflections. Composition dramatic
+but clean: LEFT 42 percent is darker muted coastal skyscrapers and smoke with negative space
+for a separate title. Painterly textured racing arcade key art, not stock photograph, layered
+warm sepia shadows and cyan highlights, rich color gradations, no writing or badges at all.""",
+         raw, "16:9", 223, resolution="4K")
+    Image.open(raw).convert("RGB").resize((1920, 1080), Image.Resampling.LANCZOS).save(
+        PROCESSED / "sunset-title.webp", quality=93)
+
+
+if __name__ == "__main__":
+    call("generate", {"prompt": """Canonical painterly art bible for a premium coastal arcade
+racing game, no letters. In overhead 60-degree camera a glossy turquoise short-wheelbase
+superkart with two white stripes drifts along a broad black slate beachfront road; warm
+Coral art-deco hotels and sunset shadows cast by pink royal palms, sculptural street
+lights, pastel concrete, rolling cyan sea foam and peach sand. Cobalt blue shadows
+against flaming apricot sunlit faces. Graphic, confident silhouettes, fine hand-painted
+weathering, luxurious illustration, detailed material transitions without clutter, no UI.""",
+                      "resolution": "2K", "aspect_ratio": "16:9", "seed": 200,
+                      "num_images": 1, "output_format": "png"}, STYLE)
+    world.build_plan()
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        jobs = [pool.submit(job) for job in (landscape, racers, pickups, title, driver_cast)]
+        for job in jobs:
+            job.result()
+        vfx()

@@ -1,31 +1,35 @@
 (() => {
   "use strict";
-  const { track, gatePositions, gateHalfWidth, abilities } = Vice;
-  const files = {
-    coast: "assets/processed/coast.webp", landNormal: "assets/normals/coast.webp",
-    plan: "assets/plan/map_plan.png", cars: "assets/processed/vehicles.webp",
-    carNormal: "assets/normals/vehicles.webp", effects: "assets/processed/effects.webp",
-    effectNormal: "assets/normals/effects.webp"
+  const { track, onRoute, gatePositions, gateHalfWidth, boostPads, abilities, turboColors } = Vice;
+  const assets = "assets/";
+  const images = {
+    coast: "processed/sunset-coast.webp", land: "normals/sunset-coast.webp",
+    plan: "plan/map_plan.png", karts: "processed/sunset-karts.webp", kartNormals: "normals/sunset-karts.webp",
+    icons: "processed/sunset-gear.webp", fx: "processed/sunset-fx.webp", fxNormals: "normals/sunset-fx.webp"
   };
+  const squash = .83;
+  const TAU = Math.PI*2;
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  const angleDelta = (a, b) => Math.atan2(Math.sin(b-a), Math.cos(b-a));
   const vertex = `#version 300 es
   precision highp float;
-  uniform vec2 camera, viewport, worldSize;
+  uniform vec2 camera, viewport, right, down;
   uniform vec4 rect;
-  uniform vec2 direction;
   uniform int mode;
   out vec2 local;
   out vec2 world;
   void main() {
     local = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));
     if (mode == 0) {
-      world = camera + (local - .5) * viewport;
-      gl_Position = vec4(local.x * 2. - 1., 1. - local.y * 2., 0., 1.);
+      vec2 p = (local - .5) * viewport;
+      world = camera + right*p.x + down*p.y;
+      gl_Position = vec4(local.x*2.-1., 1.-local.y*2., 0., 1.);
     } else {
       vec2 p = (local - .5) * rect.zw;
-      world = rect.xy + vec2(p.x * direction.x - p.y * direction.y,
-                             p.x * direction.y + p.y * direction.x);
-      vec2 screen = (world - camera) / viewport;
-      gl_Position = vec4(screen.x * 2., -screen.y * 2., 0., 1.);
+      world = rect.xy + right*p.x + down*p.y;
+      vec2 q = world - camera;
+      vec2 screen = vec2(dot(q,right), dot(q,down)) / viewport;
+      gl_Position = vec4(screen.x*2., -screen.y*2., 0., 1.);
     }
   }`;
   const fragment = `#version 300 es
@@ -35,288 +39,318 @@
   in vec2 world;
   out vec4 outColor;
   uniform sampler2D albedo, normals, plan;
-  uniform vec2 worldSize, direction;
+  uniform vec2 worldSize, right, down;
   uniform vec4 atlas;
   uniform int mode, count;
-  uniform float alpha;
-  uniform vec4 lightPos[8], lightColor[8];
-  uniform vec2 lightDir[8];
-  float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-  }
+  uniform float alpha, dusk;
+  uniform vec4 lightPos[6], lightColor[6];
+  uniform vec2 lightDir[6];
   void main() {
-    vec2 uv = mode == 0 ? world / worldSize : atlas.xy + local * atlas.zw;
+    if (mode == 3) {
+      float shadow = 1.-smoothstep(.25,.5,length(local-.5));
+      outColor = vec4(.034,.018,.071,shadow*alpha);
+      return;
+    }
+    vec2 uv = mode == 0 ? world/worldSize : atlas.xy + local*atlas.zw;
     vec4 texel = texture(albedo, uv);
     if (mode != 0 && texel.a < .02) discard;
+    if (mode == 2) {
+      outColor = vec4(texel.rgb*1.15,texel.a*alpha);
+      return;
+    }
     vec3 color = texel.rgb;
-    vec3 n = texture(normals, uv).xyz * 2. - 1.;
+    vec3 n = texture(normals, uv).xyz*2.-1.;
     float wet = 0.;
     if (mode == 0) {
       vec3 zone = texture(plan, uv).rgb;
-      wet = float(distance(zone, vec3(74., 65., 88.)/255.) < .06 ||
-                  distance(zone, vec3(238.,206.,146.)/255.) < .06 ||
-                  distance(zone, vec3(56.,180.,175.)/255.) < .06);
-      float grit = hash(floor(world * vec2(1.3, 1.8)));
-      float streak = sin(world.x * .17 + sin(world.y * .028) * 1.7) * .5 + .5;
-      color = mix(color, vec3(.058,.073,.104) + color * .22 + grit * .033 +
-                  vec3(.025,.014,.038)*streak, wet);
-      n = mix(n, vec3((grit-.5)*.19, (streak-.5)*.24, 1.), wet * .68);
+      wet = float(distance(zone,vec3(74.,65.,88.)/255.) < .06 ||
+                  distance(zone,vec3(238.,206.,146.)/255.) < .06 ||
+                  distance(zone,vec3(56.,180.,175.)/255.) < .06);
+      float grit = fract(dot(floor(world*1.32),vec2(.7549,.5698)));
+      color = mix(color, vec3(.112,.112,.151)+color*.56+grit*.022,wet*.72);
+      n = mix(n,vec3((grit-.5)*.18,0.,1.),wet*.73);
     } else {
-      n.xy = vec2(n.x * direction.x - n.y * direction.y,
-                  n.x * direction.y + n.y * direction.x);
+      n.xy = right*n.x + down*n.y;
     }
-    n = normalize(vec3(n.xy, max(.35,n.z)));
-    vec3 lit = color * (mode == 0 ? vec3(.79,.83,.99) : vec3(.97,1.01,1.08));
-    for (int i = 0; i < 8; i++) {
-      if (i >= count) break;
-      vec2 delta = lightPos[i].xy - world;
+    n = normalize(vec3(n.xy,max(.43,n.z)));
+    float sun = max(.15,dot(n,normalize(vec3(-.62,-.45,.82))));
+    vec3 ambient = mix(vec3(1.12,.98,.93),vec3(.71,.78,.99),dusk);
+    vec3 lit = color*(ambient+sun*vec3(.08,.052,.035));
+    for (int i=0; i<6; i++) {
+      if (i>=count) break;
+      vec2 delta = lightPos[i].xy-world;
       float dist = length(delta);
-      if (dist >= lightPos[i].z) continue;
-      float beam = lightPos[i].w > 0.
-        ? smoothstep(lightPos[i].w, .95, dot(-delta / max(.001,dist), lightDir[i])) : 1.;
-      vec3 incoming = normalize(vec3(delta, 42.));
-      float fade = pow(1. - dist / lightPos[i].z, 1.8) * beam * lightColor[i].a;
-      float lambert = max(dot(n, incoming), .0);
-      float sheen = pow(max(dot(n, normalize(incoming + vec3(0,0,1))), 0.), 15.);
-      lit += lightColor[i].rgb * fade * (color * (lambert + .14) * 1.14 + .035 +
-                    sheen * (.07 + .30 * wet)) * (mode == 0 ? 1. : .48);
+      if (dist>=lightPos[i].z) continue;
+      float beam = lightPos[i].w > 0. ?
+        smoothstep(lightPos[i].w,.96,dot(-delta/max(.01,dist),lightDir[i])) : 1.;
+      vec3 incoming = normalize(vec3(delta,60.));
+      float fade = 1.-dist/lightPos[i].z;
+      float lambert = max(0.,dot(n,incoming));
+      float sheen = pow(max(0.,dot(n,normalize(incoming+vec3(0.,0.,1.)))),11.);
+      lit += lightColor[i].rgb*fade*fade*beam*lightColor[i].a*
+             (color*(lambert+.12)*.72+.038+sheen*(.038+.24*wet))*(mode == 0 ? 1. : .46);
     }
-    outColor = vec4(lit, texel.a * alpha);
+    outColor = vec4(lit,texel.a*alpha);
   }`;
 
-  const laneLines = [-57, 0, 57].map(offset => {
-    const path = new Path2D();
-    track.route.forEach(([x, y], i) => {
-      const a = track.route[(i + track.route.length-1) % track.route.length];
-      const b = track.route[(i + 1) % track.route.length];
-      const length = Math.hypot(b[0]-a[0], b[1]-a[1]);
-      path[i ? "lineTo" : "moveTo"](x - (b[1]-a[1])*offset/length, y + (b[0]-a[0])*offset/length);
+  const rails = [-gateHalfWidth, 0, gateHalfWidth].map(offset => {
+    const line = new Path2D();
+    track.route.forEach(([x,y],i) => {
+      const a = track.route[(i+track.route.length-1)%track.route.length];
+      const b = track.route[(i+1)%track.route.length];
+      const length = Math.hypot(b[0]-a[0],b[1]-a[1]);
+      line[i ? "lineTo" : "moveTo"](x-(b[1]-a[1])*offset/length,y+(b[0]-a[0])*offset/length);
     });
-    path.closePath();
-    return path;
+    line.closePath();
+    return line;
   });
 
   class Renderer {
-    static camera(w, h, player) {
-      const zoom = Math.max(Math.min(w / 560, h / 520, 1.85), w / track.width, h / track.height);
-      const width = w / zoom, height = h / zoom;
-      const lead = Math.min(94, player.speed * .32);
-      const clampCenter = (center, span, size) => Math.max(span / 2, Math.min(size - span / 2, center));
-      const x = clampCenter(player.x + Math.cos(player.angle) * lead, width, track.width);
-      const y = clampCenter(player.y + Math.sin(player.angle) * lead, height, track.height);
-      return { x, y, width, height, zoom };
+    static camera(w,h,player,angle = player.angle, lead = 128) {
+      const rx = -Math.sin(angle), ry = Math.cos(angle), dx = -ry, dy = rx;
+      const minZoom = Math.max((Math.abs(rx)*w+Math.abs(dx)*h/squash)/track.width,
+        (Math.abs(ry)*w+Math.abs(dy)*h/squash)/track.height);
+      const zoom = Math.max(minZoom, Math.min(w/(w<h ? 332 : 795),h/450,1.72));
+      const width = w/zoom, height = h/(zoom*squash);
+      const ex = (Math.abs(rx)*width+Math.abs(dx)*height)/2;
+      const ey = (Math.abs(ry)*width+Math.abs(dy)*height)/2;
+      return { x:clamp(player.x-dx*lead,ex,track.width-ex), y:clamp(player.y-dy*lead,ey,track.height-ey),
+        width,height,zoom,rx,ry,dx,dy };
     }
-
-    constructor(surface, ink) {
+    constructor(surface,ink) {
       this.surface = surface;
       this.ink = ink;
       this.ctx = ink.getContext("2d");
-      const gl = this.gl = surface.getContext("webgl2", { alpha: false, antialias: false });
-      if (!gl) throw Error("WebGL2 is unavailable. Enable browser graphics acceleration and reload.");
-      const renderer = gl.getExtension("WEBGL_debug_renderer_info");
-      this.software = renderer && /swiftshader|llvmpipe|software/i.test(
-        gl.getParameter(renderer.UNMASKED_RENDERER_WEBGL));
+      const gl = this.gl = surface.getContext("webgl2",{alpha:false,antialias:false});
+      if (!gl) throw Error("Graphics acceleration is required to race.");
+      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      this.software = info && /swiftshader|llvmpipe|software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
       const program = gl.createProgram();
-      for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
-        const shader = gl.createShader(type);
-        gl.shaderSource(shader, source);
+      for (const [kind, code] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]) {
+        const shader = gl.createShader(kind);
+        gl.shaderSource(shader,code);
         gl.compileShader(shader);
-        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
-        gl.attachShader(program, shader);
+        if (!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+        gl.attachShader(program,shader);
         gl.deleteShader(shader);
       }
       gl.linkProgram(program);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+      if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
       gl.useProgram(program);
-      this.u = Object.fromEntries("camera viewport worldSize rect direction mode atlas count alpha albedo normals plan lightPos lightColor lightDir"
-        .split(" ").map(name => [name, gl.getUniformLocation(program, name)]));
-      gl.uniform2f(this.u.worldSize, track.width, track.height);
-      gl.uniform1i(this.u.albedo, 0);
-      gl.uniform1i(this.u.normals, 1);
-      gl.uniform1i(this.u.plan, 2);
+      this.u = Object.fromEntries(("camera viewport worldSize right down rect mode atlas count alpha " +
+        "albedo normals plan lightPos lightColor lightDir dusk").split(" ").map(key=>[key,gl.getUniformLocation(program,key)]));
+      gl.uniform2f(this.u.worldSize,track.width,track.height);
+      gl.uniform1i(this.u.albedo,0);
+      gl.uniform1i(this.u.normals,1);
+      gl.uniform1i(this.u.plan,2);
       gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      this.textures = {};
-      this.ready = Promise.all(Object.entries(files).map(([key, path]) => new Promise((resolve, reject) => {
+      gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+      this.texture = {};
+      this.ready = Promise.all(Object.entries(images).map(([key,path]) => new Promise((resolve,reject) => {
         const image = new Image();
         image.onload = () => {
-          const texture = gl.createTexture();
+          const tex = gl.createTexture();
           gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, texture);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, key === "plan" ? gl.NEAREST : gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, key === "plan" ? gl.NEAREST : gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-          this.textures[key] = texture;
+          gl.bindTexture(gl.TEXTURE_2D,tex);
+          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
+          for (const parameter of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) {
+            gl.texParameteri(gl.TEXTURE_2D,parameter,key === "plan" ? gl.NEAREST : gl.LINEAR);
+          }
+          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+          this.texture[key] = tex;
           resolve();
         };
         image.onerror = () => reject(Error("Could not load " + path));
-        image.src = path;
-      })));
-      this.ready.then(() => this.bind(2, "plan"), () => {});
+        image.src = assets+path;
+      }))).then(() => this.bind(2,"plan"));
+      this.reset();
     }
-    bind(unit, key) {
+    reset() {
+      this.angle = null;
+      this.particles = [];
+      this.skids = [];
+      this.lastMarks = null;
+      this.emit = 0;
+    }
+    bind(unit,key) {
       const gl = this.gl;
-      gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.bindTexture(gl.TEXTURE_2D, this.textures[key]);
+      gl.activeTexture(gl.TEXTURE0+unit);
+      gl.bindTexture(gl.TEXTURE_2D,this.texture[key]);
     }
-    sprite(x, y, size, angle, column, row, rows, opacity) {
-      const { gl, u } = this;
-      gl.uniform4f(u.rect, x, y, size, size);
-      gl.uniform2f(u.direction, Math.cos(angle), Math.sin(angle));
-      gl.uniform4f(u.atlas, column / 4, row / rows, .25, 1 / rows);
-      gl.uniform1f(u.alpha, opacity);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    quad(x,y,w,h,opacity,column=0,row=0,columns=1,rows=1) {
+      const {gl,u} = this;
+      gl.uniform4f(u.rect,x,y,w,h/squash);
+      gl.uniform4f(u.atlas,column/columns,row/rows,1/columns,1/rows);
+      gl.uniform1f(u.alpha,opacity);
+      gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }
-    lights(race) {
-      const p = race.player, a = p.angle, t = race.t;
-      const positions = [], colors = [], dirs = [];
-      function add(x, y, range, rgb, power, cone = 0, angle = 0) {
-        if (positions.length >= 32) return;
-        positions.push(x, y, range, cone);
-        colors.push(...rgb, power);
-        dirs.push(Math.cos(angle), Math.sin(angle));
+    lighting(race) {
+      const pos=[], color=[], dir=[];
+      const add = (x,y,r,rgb,a,cone=0,theta=0) => {
+        if (pos.length >= 24) return;
+        pos.push(x,y,r,cone); color.push(...rgb,a);
+        dir.push(Math.cos(theta),Math.sin(theta));
+      };
+      const {player:p,t} = race;
+      const heading = p.angle, x = Math.cos(heading), y = Math.sin(heading);
+      add(p.x+x*22,p.y+y*22,255,[.55,.92,1],1+race.lap*.49,.65,heading);
+      if (race.boost > 0 || race.tier) add(p.x-x*26,p.y-y*26,98,[.2,.83,1],race.boost>0 ? 2.4 : 1.3);
+      for (const car of race.police) {
+        if (car.stun > 0 || race.jam > 0) continue;
+        add(car.x,car.y,143,Math.sin(t*22+car.lane)>0 ? [.12,.35,1] : [1,.055,.2],2.5);
       }
-      add(p.x + Math.cos(a)*18, p.y + Math.sin(a)*18, 225, [.50,.92,1], 2.6, .62, a);
-      add(p.x - Math.cos(a)*30, p.y - Math.sin(a)*30, 76, [.16,1,.78], race.boost > 0 ? 2.9 : 1.3);
-      for (const car of race.enemies) {
-        const tone = car.id === 2 ? [1,.39,.05] : Math.sin(t*14+car.id) > 0 ? [.1,.33,1] : [1,.04,.23];
-        add(car.x, car.y, 111, tone, car.stun > 0 ? .55 : 2.6);
-      }
-      const gate = gatePositions[race.gate];
-      add(gate.x, gate.y, 115, [.13,1,.7], 1.1);
-      const effect = race.effects.at(-1);
-      if (effect) add(effect.x, effect.y, 150, effect.kind === 3 ? [1,.58,.18] : [.15,.54,1],
-        (1 - (t - effect.start) / .85) * 3.4);
-      this.gl.uniform1i(this.u.count, dirs.length / 2);
-      this.gl.uniform4fv(this.u.lightPos, positions);
-      this.gl.uniform4fv(this.u.lightColor, colors);
-      this.gl.uniform2fv(this.u.lightDir, dirs);
+      const fx = race.effects.at(-1);
+      if (fx) add(fx.x,fx.y,155,fx.kind===3 ? [1,.55,.19] : [.2,.62,1],(1-t+fx.start)*3.4);
+      this.gl.uniform1i(this.u.count,dir.length/2);
+      this.gl.uniform4fv(this.u.lightPos,pos);
+      this.gl.uniform4fv(this.u.lightColor,color);
+      this.gl.uniform2fv(this.u.lightDir,dir);
     }
-    render(race) {
-      const { gl, u, ctx } = this;
-      const w = this.surface.clientWidth, h = this.surface.clientHeight;
+    render(race,dt) {
+      const {gl,u,ctx,surface,ink} = this;
+      const w = surface.clientWidth, h = surface.clientHeight;
       if (!w || !h) return;
-      const dpr = Math.min(devicePixelRatio, 1.5, 1280 / w, 900 / h);
-      const renderScale = this.software ? Math.min(dpr, 600 / Math.max(w, h)) : dpr;
-      const pw = Math.round(w * renderScale), ph = Math.round(h * renderScale);
-      if (this.surface.width !== pw || this.surface.height !== ph) {
-        this.surface.width = pw;
-        this.surface.height = ph;
-        gl.viewport(0, 0, pw, ph);
+      const dpr = Math.min(devicePixelRatio,1.5,1600/w,1200/h);
+      const res = this.software ? Math.min(dpr,610/Math.max(w,h)) : dpr;
+      const pw = Math.round(w*res), ph = Math.round(h*res);
+      if (surface.width !== pw || surface.height !== ph) {
+        surface.width = pw; surface.height = ph;
+        gl.viewport(0,0,pw,ph);
       }
-      const iw = Math.round(w * dpr), ih = Math.round(h * dpr);
-      if (this.ink.width !== iw || this.ink.height !== ih) {
-        this.ink.width = iw;
-        this.ink.height = ih;
+      const iw=Math.round(w*dpr), ih=Math.round(h*dpr);
+      if (ink.width !== iw || ink.height !== ih) { ink.width=iw; ink.height=ih; }
+      const p = race.player;
+      const heading = onRoute(race.near.s+65).angle;
+      if (this.angle === null) this.angle = heading;
+      this.angle += angleDelta(this.angle,heading)*(1-Math.exp(-dt*3.8));
+      const lead = 111+Math.max(0,p.speed)*.18;
+      const kick = race.shake*24;
+      const eye = { x:p.x+Math.sin(race.t*97)*kick, y:p.y+Math.cos(race.t*67)*kick };
+      const v = Renderer.camera(w,h,eye,this.angle,lead);
+      this.lighting(race);
+      gl.uniform2f(u.camera,v.x,v.y);
+      gl.uniform2f(u.right,v.rx,v.ry);
+      gl.uniform2f(u.down,v.dx,v.dy);
+      gl.uniform2f(u.viewport,v.width,v.height);
+      gl.uniform1f(u.dusk,clamp((race.lap-1)*.26+race.t*.004,0,.72));
+      this.bind(0,"coast"); this.bind(1,"land");
+      gl.uniform1i(u.mode,0); gl.uniform1f(u.alpha,1);
+      gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+      const visible = c => Math.abs((c.x-v.x)*v.rx+(c.y-v.y)*v.ry)<v.width/2+84 &&
+                           Math.abs((c.x-v.x)*v.dx+(c.y-v.y)*v.dy)<v.height/2+84;
+      const cars = [...race.rivals,...race.police,p].filter(visible).sort((a,b)=>
+        (a.x-b.x)*v.dx+(a.y-b.y)*v.dy);
+      gl.uniform1i(u.mode,3);
+      for (const car of cars) this.quad(car.x+8,car.y+7,80,48,.66);
+      gl.uniform1i(u.mode,2); this.bind(0,"icons");
+      for (const box of race.boxes) if (box.ready <= race.t && visible(box)) {
+        this.quad(box.x,box.y+Math.sin(race.t*8+box.x)*5,58,58,.96,2,1,3,2);
       }
-      const p = race.player, camera = Renderer.camera(w, h, p);
-      gl.uniform2f(u.viewport, camera.width, camera.height);
-      gl.uniform2f(u.camera, camera.x, camera.y);
-      this.lights(race);
-      this.bind(0, "coast");
-      this.bind(1, "landNormal");
-      gl.uniform1i(u.mode, 0);
-      gl.uniform1f(u.alpha, 1);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      gl.uniform1i(u.mode, 1);
-      this.bind(0, "cars");
-      this.bind(1, "carNormal");
-      for (const car of race.enemies) this.sprite(car.x, car.y, 61, car.angle, car.id+1, 0, 1, 1);
-      this.sprite(p.x, p.y, 69, p.angle, 0, 0, 1, race.invul > 0 && Math.sin(race.t*33) > 0 ? .55 : 1);
-      this.bind(0, "effects");
-      this.bind(1, "effectNormal");
-      for (const f of race.effects) {
-        const t = (race.t-f.start) / .85;
-        this.sprite(f.x, f.y, 68 + t * 140, 0, Math.min(3, Math.floor(t * 4)), f.kind, 4, 1-t*.64);
+      for (const drop of race.drops) if (visible(drop)) this.quad(drop.x,drop.y,56,56,1,1,1,3,2);
+      gl.uniform1i(u.mode,1); this.bind(0,"karts"); this.bind(1,"kartNormals");
+      for (const car of cars) {
+        const a = car.angle;
+        const facing = Math.atan2(Math.cos(a)*v.dx+Math.sin(a)*v.dy,Math.cos(a)*v.rx+Math.sin(a)*v.ry);
+        const frame = (Math.round(facing/(Math.PI/4))+8)%8;
+        this.quad(car.x,car.y,car===p ? 90 : 82,car===p ? 90 : 82,1,frame%4,
+          2*car.skin+(frame>>2),4,10);
       }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      ctx.translate(w / 2 - camera.x * camera.zoom, h / 2 - camera.y * camera.zoom);
-      ctx.scale(camera.zoom, camera.zoom);
-      ctx.lineWidth = 1.1;
-      ctx.strokeStyle = "#8af3d540";
-      ctx.stroke(laneLines[0]);
-      ctx.stroke(laneLines[2]);
-      ctx.setLineDash([10, 17]);
-      ctx.strokeStyle = "#f5e6c06b";
-      ctx.stroke(laneLines[1]);
-      ctx.setLineDash([]);
-      this.decals(ctx, race);
+      gl.uniform1i(u.mode,1); this.bind(0,"fx"); this.bind(1,"fxNormals");
+      for (const fx of race.effects) if (visible(fx)) {
+        const age = race.t-fx.start;
+        this.quad(fx.x,fx.y,104+age*140,104+age*140,1-age*.72,Math.min(3,Math.floor(age*4)),fx.kind,4,5);
+      }
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      ctx.clearRect(0,0,w,h);
+      ctx.translate(w/2,h/2);
+      ctx.scale(v.zoom,v.zoom*squash);
+      ctx.transform(v.rx,v.dx,v.ry,v.dy,0,0);
+      ctx.translate(-v.x,-v.y);
+      this.markings(ctx,race,visible);
+      this.juice(ctx,race,dt,visible);
+      if (race.boost>0) this.speedLines(ctx,w,h,dpr,race.t);
     }
-    decals(ctx, race) {
-      const p = race.player, t = race.t;
-      ctx.lineWidth = 1.5;
-      const gate = gatePositions[race.gate];
-      ctx.save();
-      ctx.translate(gate.x, gate.y);
-      ctx.rotate(gate.angle);
-      ctx.strokeStyle = "#9effdf";
-      ctx.fillStyle = "#63ffbc22";
-      ctx.shadowColor = "#45ffbc";
-      ctx.shadowBlur = 11;
-      ctx.fillRect(-6, 1 - gateHalfWidth, 12, 2 * (gateHalfWidth - 1));
-      ctx.setLineDash([8, 4]);
-      ctx.lineDashOffset = -t * 34;
-      ctx.strokeRect(-7, -gateHalfWidth, 14, 2 * gateHalfWidth);
-      ctx.restore();
-      ctx.fillStyle = "#c8ffee";
-      ctx.font = "bold 8px monospace";
-      ctx.textAlign = "center";
-      ctx.fillText(race.gate ? "ESCAPE 0" + race.gate : "LAP GATE", gate.x, gate.y - 69);
-      for (const pickup of race.pickups) {
-        if (pickup.ready > t) continue;
-        const { color, letter } = abilities[pickup.ability];
-        ctx.save();
-        ctx.translate(pickup.x, pickup.y - Math.sin(t * 4 + pickup.x) * 3);
-        ctx.rotate(Math.PI / 4);
-        ctx.shadowColor = color;
-        ctx.shadowBlur = 12;
-        ctx.strokeStyle = color;
-        ctx.fillStyle = "#040e25ee";
-        ctx.fillRect(-10,-10,20,20);
-        ctx.strokeRect(-10,-10,20,20);
-        ctx.rotate(-Math.PI / 4);
-        ctx.fillStyle = color;
-        ctx.font = "bold 12px monospace";
-        ctx.fillText(letter, 0, 4);
-        ctx.restore();
-      }
-      for (const slick of race.slicks) {
-        ctx.beginPath();
-        ctx.ellipse(slick.x, slick.y, 23, 13, .28, 0, Math.PI * 2);
-        ctx.fillStyle = "#1c1537bc";
-        ctx.strokeStyle = "#d497fb9b";
-        ctx.fill();
-        ctx.stroke();
-      }
-      for (const f of race.effects) {
-        const elapsed = (t-f.start)/.85;
-        ctx.globalAlpha = (1-elapsed)*.8;
-        ctx.strokeStyle = abilities[f.kind].color;
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, 18 + elapsed * (f.kind === 1 ? 124 : 64), 0, Math.PI*2);
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-      if (race.boost > 0 || race.streak > 0) {
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.angle);
-        ctx.strokeStyle = race.boost > 0 ? "#72fff3" : "#ffa4da";
-        ctx.shadowColor = ctx.strokeStyle;
-        ctx.shadowBlur = 9;
-        for (let i = 0; i < 7; i++) {
-          const a = ((i * .137 + t*3) % 1);
-          const y = (i%2 ? -1 : 1) * (5 + i);
-          ctx.globalAlpha = 1-a;
-          ctx.beginPath();
-          ctx.moveTo(-25-a*68, y * (1+a));
-          ctx.lineTo(-37-a*82, y * (1+a));
-          ctx.stroke();
+    markings(ctx,race,visible) {
+      const t = race.t;
+      ctx.strokeStyle = "#facc8d50"; ctx.lineWidth = 1.8;
+      ctx.stroke(rails[0]); ctx.stroke(rails[2]);
+      ctx.strokeStyle = "#fff4d15a"; ctx.lineWidth = 1.8; ctx.setLineDash([16,26]);
+      ctx.stroke(rails[1]); ctx.setLineDash([]);
+      const finish = gatePositions[0];
+      if (visible(finish)) {
+        ctx.save(); ctx.translate(finish.x,finish.y); ctx.rotate(finish.angle);
+        const tile = gateHalfWidth/7;
+        for (let col=0;col<2;col++) for (let row=0;row<14;row++) {
+          ctx.fillStyle = (col+row)%2 ? "#fff4debf" : "#192133cf";
+          ctx.fillRect((col-1)*tile,(row-7)*tile,tile,tile);
         }
         ctx.restore();
+      }
+      for (const pad of boostPads) if (visible(pad)) {
+        ctx.save(); ctx.translate(pad.x,pad.y); ctx.rotate(pad.angle);
+        ctx.fillStyle="#08314bd8"; ctx.fillRect(-29,-25,58,50);
+        ctx.strokeStyle="#6affed"; ctx.lineWidth=2.2; ctx.strokeRect(-29,-25,58,50);
+        for (let i=0;i<3;i++) {
+          const x=-26+i*17;
+          ctx.globalAlpha = .5 + .5*Math.sin(t*11-i*.9)**2;
+          ctx.beginPath(); ctx.moveTo(x,-18); ctx.lineTo(x+14,0); ctx.lineTo(x,18);
+          ctx.strokeStyle="#68fff2"; ctx.lineWidth=6; ctx.stroke();
+        }
+        ctx.restore();
+      }
+      for (const slick of race.slicks) if (visible(slick)) {
+        ctx.beginPath(); ctx.ellipse(slick.x,slick.y,28,19,.3,0,TAU);
+        ctx.fillStyle="#1c122bd8"; ctx.strokeStyle="#e18ef59c"; ctx.fill(); ctx.stroke();
+      }
+      for (const fx of race.effects) if (visible(fx)) {
+        const age = race.t-fx.start;
+        ctx.save(); ctx.globalAlpha=(1-age)*.88; ctx.strokeStyle=abilities[fx.kind].color;
+        ctx.lineWidth=3.4; ctx.beginPath();
+        ctx.arc(fx.x,fx.y,26+age*(fx.kind===1?240:119),0,TAU); ctx.stroke(); ctx.restore();
+      }
+    }
+    juice(ctx,race,dt,visible) {
+      const p = race.player, a = p.angle;
+      const tires = [-1,1].map(side => ({x:p.x-Math.cos(a)*26-Math.sin(a)*side*14,
+        y:p.y-Math.sin(a)*26+Math.cos(a)*side*14}));
+      this.emit -= dt;
+      if ((race.driftSide || race.boost>0) && this.emit<=0) {
+        this.emit = .032;
+        const tint = race.boost>0 ? "#84f6ff" : turboColors[race.tier];
+        for (const point of tires) {
+          const spread = (Math.random()-.5)*89;
+          this.particles.push({ ...point, vx:-Math.cos(a)*84+spread, vy:-Math.sin(a)*84+spread,
+            age:0, life:.35+Math.random()*.43, tint });
+        }
+        if (race.driftSide && this.lastMarks) this.skids.push([this.lastMarks,tires,race.t]);
+        this.lastMarks = race.driftSide ? tires : null;
+      } else if (!race.driftSide) this.lastMarks = null;
+      this.skids = this.skids.filter(([, , start]) => race.t-start<3);
+      for (const [a,b,t] of this.skids) if (visible(a[0])) {
+        ctx.strokeStyle="#0d102b"; ctx.lineWidth=3.4; ctx.globalAlpha=(1-(race.t-t)/3)*.46;
+        for (let i=0;i<2;i++) {
+          ctx.beginPath(); ctx.moveTo(a[i].x,a[i].y); ctx.lineTo(b[i].x,b[i].y); ctx.stroke();
+        }
+      }
+      this.particles = this.particles.filter(f=>f.age<f.life);
+      for (const f of this.particles) {
+        f.age+=dt; f.x+=f.vx*dt; f.y+=f.vy*dt;
+        ctx.globalAlpha=(1-f.age/f.life)*.52; ctx.fillStyle=f.tint; ctx.beginPath();
+        ctx.arc(f.x,f.y,2+f.age*19,0,TAU); ctx.fill();
+        ctx.globalAlpha=(1-f.age/f.life)*.94; ctx.strokeStyle=f.tint; ctx.lineWidth=2;
+        ctx.beginPath(); ctx.moveTo(f.x,f.y); ctx.lineTo(f.x-f.vx*.11,f.y-f.vy*.11); ctx.stroke();
+      }
+      ctx.globalAlpha=1;
+    }
+    speedLines(ctx,w,h,dpr,t) {
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      ctx.lineWidth=1.4;
+      for (let i=0;i<17;i++) {
+        const a=i*2.399; const u=(i*.143+t*2.25)%1; const r=.63+u*.42;
+        ctx.strokeStyle=`rgba(175,247,255,${Math.sin(u*Math.PI)*.19})`;
+        ctx.beginPath(); ctx.moveTo(w/2+Math.cos(a)*w*r*.48,h*.53+Math.sin(a)*h*r*.52);
+        ctx.lineTo(w/2+Math.cos(a)*w*(r+.1)*.48,h*.53+Math.sin(a)*h*(r+.1)*.52); ctx.stroke();
       }
     }
   }
