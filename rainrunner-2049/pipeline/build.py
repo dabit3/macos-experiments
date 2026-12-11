@@ -69,8 +69,8 @@ INTERFACE = {
     "frame": ("01a2643a-2ddf-7cc0-bcc4-569631d627db", (64, 64), 24),
 }
 RESULT_PLATES = {
-    "victory": "tarnished champagne-brass ornament, winglike cyan crystal filigree, warm ivory rim lights",
-    "defeat": "charcoal gunmetal ornament, cracked garnet crystal filigree, ruby rim lights",
+    "victory": "ice-cyan neon tubes and a small ice-cyan holographic emblem",
+    "defeat": "signal-red neon tubes and a small signal-red holographic emblem",
 }
 
 
@@ -144,14 +144,18 @@ def world():
 
 
 def result_plate(item):
-    name, metals = item
+    name, lighting = item
     raw = render("edit", RAW / f"ui-{name}.png",
-                 "Paint a single elaborate framed title plaque for a premium retro isometric arcade game. "
-                 f"Hard crisp pixel-art rendering, {metals}. Use a perfectly symmetrical silhouette, "
-                 "elaborate corner fittings, an engraved narrow crest on top, and a completely BLANK dark center "
-                 "for a headline and three statistics. Broad horizontal format, no text, no numbers, no glyphs, "
-                 "no symbols in the center. Pure #FF00FF on all pixels outside the plaque, very tight crop with "
-                 "small magenta margins, no external glow. The first reference is only the pixel rendering style.",
+                 "Paint one front-facing wide industrial status monitor for the rain-soaked cyberpunk noir game "
+                 "in the reference. Crisp hand-pixeled clusters, not a 3D render. A thin dark brushed gunmetal "
+                 "frame with cold wet chrome edges, recessed screws and rain beads along the metal. Follow "
+                 f"the inside rim with narrow {lighting} centered in the top rail: an original, abstract stepped "
+                 "pyramid corporate mark reminiscent of the Tyrell aesthetic, small enough to stay in the rail. "
+                 "Machined rectangular silhouette, symmetrical, broad 3:2 shape. The central 80 percent is "
+                 "uniform dark blue-black smoked glass, completely blank for game text to be added later. "
+                 "No text, numbers, fantasy ornament, wings, gold, crystals or external glow. Pure #FF00FF "
+                 "outside the monitor, tightly cropped with slim magenta margins. Use the reference for game "
+                 "style only, no scenery.",
                  [STYLE], "3:2")
     art = pixel_art(Image.open(raw), (480, 320), 96).convert("RGBA")
     alpha = Image.new("L", art.size)

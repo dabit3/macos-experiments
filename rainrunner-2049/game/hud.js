@@ -256,7 +256,7 @@
 
     result(state, m, elapsed) {
       const { ctx: c, w, h } = this, won = state === "won", art = this.art[won ? "victory" : "defeat"];
-      const tint = won ? "#ffdda1" : "#ff9b98", mid = w / 2;
+      const tint = won ? "#a7f9ff" : "#ff9b98", mid = w / 2;
       const reveal = clamp((elapsed - .25) / .65, 0, 1);
       const ease = 1 - (1 - reveal) ** 3;
       const shade = c.createRadialGradient(mid, h * .46, 20, mid, h * .46, Math.max(w, h) * .62);
