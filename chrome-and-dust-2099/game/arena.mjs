@@ -41,7 +41,7 @@ export function createArena(plan) {
   const rng = seeded(plan.seed);
   const events = [];
   const player = {x:0, z:0, yaw:0, pitch:0, hp:100, weapon:0, ammo:WEAPONS.map(w => w.size),
-    plasma:3, thermal:false, energy:100, lockout:false, cooldown:0, reload:0, moving:false};
+    plasma:3, thermal:false, energy:100, lockout:false, cooldown:0, reload:0, moving:false,travel:0};
   const enemies = [];
   const bolts = [];
   const grenades = [];
@@ -52,8 +52,9 @@ export function createArena(plan) {
     if (spot.kind === 'player') Object.assign(player,{x,z,yaw:.09});
     else {
       const spec = KINDS[spot.kind];
+      const phase=rng();
       enemies.push({kind:spot.kind, spec, x, z, hp:spec.hp, alert:false,
-        attack:.45+rng()*1.2, anim:rng(), hurt:0, firing:0, moving:false});
+        attack:.45+phase*1.2, stride:rng(), hurt:0, firing:0, moving:false,yaw:0});
     }
   }
   state.bounty = enemies.find(e => e.kind === 'bounty');
@@ -263,7 +264,9 @@ export function createArena(plan) {
     const dir = direction(p.yaw);
     const ox=p.x, oz=p.z;
     move(p,(dir.x*forward-dir.z*strafe)*speed,(dir.z*forward+dir.x*strafe)*speed,RADIUS);
-    p.moving = ox!==p.x || oz!==p.z;
+    const traveled=Math.hypot(p.x-ox,p.z-oz);
+    p.travel+=traveled;
+    p.moving = traveled>0;
     p.sprinting = p.moving && Boolean(input.sprint);
     if (input.fire) fire();
     if (state.phase !== 'play') return;
@@ -287,7 +290,6 @@ export function createArena(plan) {
     }
     for (const e of enemies) {
       if (e.hp <= 0) continue;
-      e.anim += dt;
       e.hurt = Math.max(0,e.hurt-dt);
       e.firing = Math.max(0,e.firing-dt);
       const dx=p.x-e.x, dz=p.z-e.z, d=Math.hypot(dx,dz);
@@ -295,6 +297,7 @@ export function createArena(plan) {
       if (see || d<7) e.alert=true;
       e.moving=false;
       if (!e.alert) continue;
+      e.yaw=Math.atan2(dx,-dz);
       e.attack-=dt;
       if (see && d<e.spec.range && e.attack<=0 && state.time>lastAttack+.33) {
         e.attack=1+1.1*rng()+d/52;
@@ -320,7 +323,11 @@ export function createArena(plan) {
       const length=Math.hypot(vx,vz)||1;
       const ex=e.x,ez=e.z;
       move(e,vx/length*e.spec.speed*dt,vz/length*e.spec.speed*dt,ENEMY_RADIUS);
-      e.moving=e.x!==ex||e.z!==ez;
+      const step=Math.hypot(e.x-ex,e.z-ez);
+      const gait=dt>0?step/dt:0;
+      e.stride+=step/(e.spec.height*clamp(.38+gait*.05,.46,.58));
+      e.moving=step>0;
+      if(e.moving)e.yaw=Math.atan2(e.x-ex,ez-e.z);
     }
     for (let i=bolts.length-1;i>=0;i--) {
       const b=bolts[i];

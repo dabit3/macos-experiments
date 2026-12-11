@@ -147,7 +147,7 @@ export async function createView(parent, plan) {
   parent.append(viewCanvas);
   const overlay=viewCanvas.getContext('2d');
   const names=['basalt','limestone','bronze','asphalt','district_0','district_1','vfx',
-    'belt-scout','belt-raider','belt-ward','belt-rogue','belt-landmarks'];
+    'belt-scout-motion','belt-raider-motion','belt-ward-motion','belt-rogue-motion','belt-landmarks'];
   const pairs=await Promise.all(names.map(async name => [name, await Promise.all([
     image('processed/'+name+'.webp'),image('normals/'+name+'_normal.webp')
   ])]));
@@ -304,8 +304,8 @@ export async function createView(parent, plan) {
       landmark(2,(x+1)*size-.45,.88,cz,3.1,2.15,-Math.PI*.5);
     }
   }
-  const opponent=['scout','raider','ward','rogue'].flatMap(name=>Array.from({length:4},(_,i)=>
-    art['belt-'+name].map((im,j)=>texture(clip(im,i,2,2),j===0))));
+  const opponent=['scout','raider','ward','rogue'].flatMap(name=>Array.from({length:16},(_,i)=>
+    art['belt-'+name+'-motion'].map((im,j)=>texture(clip(im,i,4,4),j===0))));
   const loadout=await image('processed/belt-loadout.webp');
   const hands=Array.from({length:4},(_,i)=>clip(loadout,i,2,2));
   const sparks=Array.from({length:12},(_,i)=>art.vfx.map((im,j)=>texture(clip(im,i,4,4),j===0)));
@@ -347,6 +347,7 @@ export async function createView(parent, plan) {
   shadowContext.fillStyle=penumbra;shadowContext.fillRect(0,0,64,64);
   const shadowMat=new T.MeshBasicMaterial({map:texture(shadowCanvas),transparent:true,depthWrite:false});
   let enemies=[], blastTime=1, flashTime=1, flashWeapon=0, motion=0, bob=0, shake=0,
+    previousYaw=0, previousPitch=0, yawLag=0, pitchLag=0,
     widthPx=0, heightPx=0, drawHands=0, swap=0, oldWeapon=0, renderedWeapon=0, scorch=0;
   let resolution=1, filteredFrame=1/60, load=0, lastScale=0, heat=0;
   const zoneColor=new T.Color(), white=new T.Color('#ffffff'), injury=new T.Color('#fa986b');
@@ -361,6 +362,7 @@ export async function createView(parent, plan) {
         normalScale:new T.Vector2(.57,.57),emissive:'#57c5bc',emissiveIntensity:0}));
       const obj=new T.Mesh(plane,mat);
       obj.userData.frame=-1;
+      obj.userData.heading=e.yaw;
       const shadow=new T.Mesh(plane,shadowMat);
       shadow.rotation.x=-Math.PI/2;
       obj.userData.shadow=shadow;
@@ -368,6 +370,8 @@ export async function createView(parent, plan) {
       return obj;
     });
     motion=bob=shake=heat=0;flashTime=blastTime=1;drawHands=swap=0;
+    previousYaw=state.player.yaw;previousPitch=state.player.pitch;
+    yawLag=pitchLag=0;
     oldWeapon=renderedWeapon=state.player.weapon;
     particles.length=scorch=0;
     for (const mesh of scorches) mesh.visible=false;
@@ -447,7 +451,11 @@ export async function createView(parent, plan) {
     }
     const p=state.player;
     bob=T.MathUtils.damp(bob,p.moving?1:0,12,dt);
-    motion+=dt*(p.sprinting?15:11)*bob;
+    motion=p.travel*1.72;
+    const yawDelta=Math.atan2(Math.sin(p.yaw-previousYaw),Math.cos(p.yaw-previousYaw));
+    yawLag=T.MathUtils.damp(T.MathUtils.clamp(yawLag+yawDelta,-.14,.14),0,11,dt);
+    pitchLag=T.MathUtils.damp(T.MathUtils.clamp(pitchLag+p.pitch-previousPitch,-.12,.12),0,11,dt);
+    previousYaw=p.yaw;previousPitch=p.pitch;
     shake*=Math.exp(-dt*12);
     const sway=Math.cos(motion*.5)*.022*bob;
     camera.position.set(p.x+sway*Math.cos(p.yaw),EYE+Math.sin(motion)*.035*bob,p.z+sway*Math.sin(p.yaw));
@@ -464,21 +472,31 @@ export async function createView(parent, plan) {
     enemies.forEach((mesh,i)=>{
       const e=state.enemies[i];
       if(e.hp<=0) e.fallen=(e.fallen??0)+dt;
-      const fall=Math.min(1,(e.fallen??0)/.50);
+      const fall=Math.min(1,(e.fallen??0)/.72);
       mesh.visible=mesh.userData.shadow.visible=fall<1;
       if (!mesh.visible) return;
-      const frame=e.spec.frame*4+(e.firing>0?3:e.moving&&e.hp>0?(Math.floor(e.anim*5)%2)+1:0);
+      const data=mesh.userData;
+      const course=Math.atan2(Math.sin(e.yaw-data.heading),Math.cos(e.yaw-data.heading));
+      data.heading+=course*(1-Math.exp(-dt*10));
+      const bearing=Math.atan2(camera.position.x-e.x,e.z-camera.position.z);
+      const side=Math.sin(data.heading-bearing);
+      const pose=fall>0?13+Math.min(2,Math.floor(fall*4)):
+        e.hurt>0?13:e.firing>0?(e.firing>.182?12:11):
+          Math.abs(course)>.48?(course>0?9:10):
+            e.moving?1+Math.floor(e.stride*8)%8:Math.abs(side)>.63?(side>0?9:10):0;
+      const frame=e.spec.frame*16+pose;
       if (mesh.userData.frame!==frame) {
         [mesh.material.map,mesh.material.normalMap]=opponent[frame];
-        mesh.material.needsUpdate=true;mesh.userData.frame=frame;
+        if(data.frame<0)mesh.material.needsUpdate=true;
+        data.frame=frame;
       }
       mesh.material.color.copy(white).lerp(injury,Math.max(fall*.55,e.hurt*5));
       mesh.material.emissive.copy(heat>.15?(e.kind==='bounty'?targetGlow:synthGlow):neutralGlow);
       mesh.material.emissiveIntensity=Math.max(e.hurt*3,(1-fall)*heat*.68);
-      mesh.position.set(e.x,e.spec.height*(.56-.40*fall)+(e.moving?Math.sin(e.anim*12)*.049:0),e.z);
-      mesh.scale.set(e.spec.height*1.13,e.spec.height*1.13*(1-fall*.26),1);
+      mesh.position.set(e.x,e.spec.height*(.56-.25*fall*fall),e.z);
+      mesh.scale.set(e.spec.height*1.13,e.spec.height*1.13,1);
       mesh.rotation.set(0,Math.atan2(camera.position.x-e.x,camera.position.z-e.z),0,'YXZ');
-      mesh.rotateZ(fall*fall*(i%2?1:-1)*1.53);
+      mesh.rotateZ(fall*fall*.65);
       mesh.userData.shadow.position.set(e.x,.019,e.z);
       mesh.userData.shadow.scale.set(e.spec.height*.82,e.spec.height*.51,1);
     });
@@ -536,13 +554,18 @@ export async function createView(parent, plan) {
     renderedWeapon=swap>.14?oldWeapon:p.weapon;
     const handsSlot=drawHands>0?(drawHands>.22?2:drawHands>.04&&drawHands<=.21&&p.thermal?3:renderedWeapon):renderedWeapon;
     const viewWidth=Math.min(widthPx*.96,heightPx*1.04),viewHeight=viewWidth*.75;
-    const reload=p.reload>0?Math.sin(Math.PI*p.reload/WEAPONS[p.weapon].reload):0;
-    const kick=Math.exp(-flashTime*18)*(1-Math.exp(-flashTime*150));
-    const x=widthPx*.5-viewWidth*.31+Math.cos(motion*.54)*bob*8;
-    const y=heightPx-viewHeight*.83+Math.sin(motion)*bob*4+viewHeight*(kick*.08+reload*.36+Math.sin(swap/.28*Math.PI)*.65);
+    const reloadProgress=p.reload>0?1-p.reload/WEAPONS[p.weapon].reload:0;
+    const smooth=T.MathUtils.smoothstep;
+    const reload=smooth(reloadProgress,0,.22)*(1-smooth(reloadProgress,.68,1));
+    const kick=Math.exp(-flashTime*(flashWeapon?13:20))*(1-Math.exp(-flashTime*155));
+    const settle=Math.sin(flashTime*34)*Math.exp(-flashTime*13);
+    const abilityDip=drawHands>0?Math.sin(drawHands/(drawHands>.21?.38:.21)*Math.PI)*.11:0;
+    const x=widthPx*.5-viewWidth*.31+Math.cos(motion*.5)*bob*8-viewWidth*(yawLag*.8+reload*.07);
+    const y=heightPx-viewHeight*.83+Math.sin(motion)*bob*4+viewHeight*
+      (kick*(flashWeapon?.13:.085)+settle*.013+pitchLag*.78+reload*.36+Math.sin(swap/.28*Math.PI)*.65+abilityDip);
     overlay.save();
     overlay.translate(x+viewWidth*.8,y+viewHeight*.88);
-    overlay.rotate(-kick*(p.weapon===1?.19:.12)+reload*.30+sway*.6);
+    overlay.rotate(-kick*(flashWeapon?.25:.16)+settle*.02+reload*.30+sway*.6-yawLag*.48);
     overlay.drawImage(hands[handsSlot],-viewWidth*.8,-viewHeight*.88,viewWidth,viewHeight);
     if (flashTime<.16) {
       const sprite=sparkCanvas[flashWeapon*4+Math.min(3,Math.floor(flashTime*25))];

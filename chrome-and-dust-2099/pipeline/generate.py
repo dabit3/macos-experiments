@@ -5,7 +5,7 @@ from PIL import Image, ImageOps
 
 from chunk_stitcher import guide
 from fal_client import ASSETS, paint
-from pose_guides import render
+from pose_guides import motion_guide, render
 from postprocess import grid, key
 from spectrogram_to_audio import synthesize
 
@@ -113,32 +113,38 @@ def belt_landmarks():
 
 
 def belt_opponents():
-    poses = RAW / "belt_enemy_pose_guide.png"
-    render(poses)
+    poses = RAW / "belt_enemy_motion_guide.png"
+    motion_guide(poses)
     opponents = (
-        ("scout", "lean ivory machine, exposed black pistons, one bright turquoise eye"),
-        ("raider", "rust-cloaked masked scavenger, magnetic carbine, angular maroon cloth"),
-        ("ward", "heavy dark teal riot shell, oversized pauldrons, amber visor and chest plates"),
-        ("rogue", "tall ivory-coated synth, ribbed black ceramic mask, glowing amber sternum"),
+        ("scout", "needle", "lean ivory machine, exposed black pistons, one bright turquoise eye"),
+        ("raider", "rust-cloaked", "rust-cloaked masked scavenger, magnetic carbine, angular maroon cloth"),
+        ("ward", "broad", "heavy dark teal riot shell, oversized pauldrons, amber visor and chest plates"),
+        ("rogue", "rogue", "tall ivory-coated synth, ribbed black ceramic mask, glowing amber sternum"),
     )
 
     def opponent(entry):
-        kind, look = entry
-        source = paint(RAW / f"belt_{kind}.png",
-                       f"Paint one full-body enemy named {kind}, {look}, in four views of "
-                       "the SAME front-facing identity, in a strict exact 2x2 grid. Original "
-                       "AAA science fiction painted videogame sprite sheet, intricate "
-                       "material distinction, chiaroscuro but clear silhouettes. Top left "
-                       "idle, top right running step left, bottom left running step right, "
-                       "bottom right aiming its energy weapon at the camera. Keep each pose "
-                       "centered in its equal cell, consistent scale with boots near the floor "
-                       "and head near the top, enough clear margin. Solid #FF00FF backdrop "
-                       "without shadow, labels, cell lines, graphic marks or scenery.",
-                       (OUT / "key-art.webp", poses))
-        grid(Image.open(source), 2, 2, 416, 416, key).save(
-            OUT / f"belt-{kind}.webp", quality=90)
-        grid(Image.open(normal(source)), 2, 2, 416, 416).convert("RGB").save(
-            NORMALS / f"belt-{kind}_normal.webp", quality=90)
+        kind, design_name, look = entry
+        source = paint(RAW / f"belt_{kind}_motion.png",
+                       f"Paint a strict EXACT 4-column by 4-row 16-frame sprite atlas; every cell "
+                       f"shows the SAME original full-body {kind}: {look}. Match the existing "
+                       "enemy costume faithfully. Use the 4x4 diagram as positional and body pose "
+                       "guide. Read left to right in each row. Row 1: idle then left contact, "
+                       "left compression, left passing. Row 2: left lift, right contact, "
+                       "right compression, right passing. Row 3: right lift, planted three-quarter "
+                       "left pivot, planted three-quarter right pivot, weapon raising. "
+                       "Row 4: firing brace aimed toward camera (no muzzle flash), stagger on hit, "
+                       "buckling knees, collapsing onto the ground. The eight consecutive gait "
+                       "frames are one cyclic run, alternate distinct articulated feet and knees "
+                       "and arm counter-swing. Flat front three-quarter field of view, no camera "
+                       "motion, exactly identical character proportions and scale in every frame, "
+                       "boots on same baseline and figure fully inside its cell with space around "
+                       "it. Premium textured illustration, visible silhouette. Perfectly flat "
+                       "#FF00FF backdrop. No shadows, words, bars, effects, lines or scenery.",
+                       (OUT / "key-art.webp", ASSETS / "style" / f"{design_name}_design.webp", poses))
+        grid(Image.open(source), 4, 4, 256, 256, key).save(
+            OUT / f"belt-{kind}-motion.webp", quality=90)
+        grid(Image.open(normal(source)), 4, 4, 256, 256).convert("RGB").save(
+            NORMALS / f"belt-{kind}-motion_normal.webp", quality=90)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(opponent, opponents))

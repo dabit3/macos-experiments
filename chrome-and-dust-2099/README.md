@@ -36,7 +36,7 @@ Follow the HUD's bounty bearing. Thermal highlights enemies in sight but drains 
 - `game/audio.mjs`: directional combat mix, synthesized foley and ambience, and the painted-spectrogram effects.
 - `assets/plan/map_plan.png`: semantic map. Its palette is defined in `surface_legend.json`; `pipeline/make_plan.py` exports the collision, spawns, and set-piece locations in `arena.json`. The pipeline also paints the same plan in two overlapping passes.
 - `pipeline/config.json`: Nano Banana 3 generation, edit, and dense-perception IDs. In edits the style key is passed as a reference; the single-input dense-perception endpoint receives a composite with the style reference outside the target crop.
-- `assets/{style,processed,normals,audio,type}`: committed style reference, runtime media, and SIL Open Font License typography. Raw model intermediates in `assets/raw` are a local cache. Each opponent's 2×2 sprite sheet is ordered idle, two strides, and attack. VFX rows are revolver, scattergun, plasma, and spectrograms; each effect has four frames.
+- `assets/{style,processed,normals,audio,type}`: committed style reference, runtime media, and SIL Open Font License typography. Raw model intermediates in `assets/raw` are a local cache. Each opponent's 4×4 sprite sheet contains idle, eight distance-driven gait poses, two pivots, two attack poses, a hit reaction, and two collapse poses. VFX rows are revolver, scattergun, plasma, and spectrograms; each effect has four frames.
 
 Optional regeneration (requires a fal.ai credential in `FAL_KEY`):
 

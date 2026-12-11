@@ -133,6 +133,26 @@ test('an alerted enemy routes around a gatepost instead of stalling against it',
   assert(game.state.events.some(e=>e.type==='enemyFire'));
 });
 
+test('gait advances only with ground travel and freezes when movement stops',()=>{
+  const game=range(true,'scout');
+  const {player,enemies}=game.state;
+  const scout=enemies[0];
+  scout.alert=true;
+  const start=scout.stride;
+  pass(game,.3,{forward:1});
+  assert(player.travel>0);
+  assert(scout.stride>start);
+  scout.firing=1;
+  const stride=scout.stride, travel=player.travel;
+  pass(game,.2);
+  assert.equal(scout.stride,stride);
+  assert.equal(player.travel,travel);
+  pass(game,1.5,{forward:1,sprint:true});
+  const blockedTravel=player.travel;
+  pass(game,.2,{forward:1,sprint:true});
+  assert.equal(player.travel,blockedTravel);
+});
+
 test('bounty can be retired by firing and cycles stop on the result',()=>{
   const game=range();
   pass(game,2.1,{fire:true});
