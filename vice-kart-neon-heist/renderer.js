@@ -243,18 +243,6 @@
     return program;
   }
 
-  const rails = [-gateHalfWidth, 0, gateHalfWidth].map(offset => {
-    const line = new Path2D();
-    track.route.forEach(([x,y],i) => {
-      const a = track.route[(i+track.route.length-1)%track.route.length];
-      const b = track.route[(i+1)%track.route.length];
-      const length = Math.hypot(b[0]-a[0],b[1]-a[1]);
-      line[i ? "lineTo" : "moveTo"](x-(b[1]-a[1])*offset/length,y+(b[0]-a[0])*offset/length);
-    });
-    line.closePath();
-    return line;
-  });
-
   class Renderer {
     static camera(w,h,player,angle = player.angle, lead = 128) {
       const rx = -Math.sin(angle), ry = Math.cos(angle), dx = -ry, dy = rx;
@@ -564,10 +552,6 @@
       if (race.boost>0) this.speedLines(ctx,w,h,dpr,race.t);
     }
     markings(ctx,race,visible) {
-      ctx.strokeStyle = "#facc8d50"; ctx.lineWidth = 1.8;
-      ctx.stroke(rails[0]); ctx.stroke(rails[2]);
-      ctx.strokeStyle = "#fff4d15a"; ctx.lineWidth = 1.8; ctx.setLineDash([16,26]);
-      ctx.stroke(rails[1]); ctx.setLineDash([]);
       for (const slick of race.slicks) if (visible(slick)) {
         ctx.beginPath(); ctx.ellipse(slick.x,slick.y,28,19,.3,0,TAU);
         ctx.fillStyle="#1c122bd8"; ctx.strokeStyle="#e18ef59c"; ctx.fill(); ctx.stroke();

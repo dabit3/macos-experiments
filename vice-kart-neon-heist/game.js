@@ -18,7 +18,7 @@
   const movement = ["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowLeft","ArrowDown","ArrowRight","Space"];
   const PLAY_STEP = 1/90;
   let renderer, loaded = false, previous = 0, elapsed = 0, hudTick = 0;
-  let messageUntil = 0, dispatchUntil = 0, lastCount = -1, lastItem = "", lastPlace = 0, lastLap = 0;
+  let messageUntil = 0, messagePriority = 0, lastCount = -1, lastItem = "", lastPlace = 0, lastLap = 0;
   let mode = "title";
   let audio, master, engine, engineGain, squeal, squealGain, loopTime = 0, bar = 0, clips = [];
   let muted = storage.get("mute") === "1", padItem = false, padPause = false;
@@ -99,13 +99,16 @@
       bar++;
     }
   }
-  function feedback(text,duration=1,tone="gold") {
+  function feedback(text,duration=1,tone="gold",priority=0) {
+    if (text && race.t<messageUntil && priority<messagePriority) return;
     const node=$("callout");
-    node.textContent=text;
+    node.firstElementChild.textContent=text;
     node.dataset.tone=tone;
+    node.hidden=!text;
     node.classList.remove("flash");
     if (text) { void node.offsetWidth; node.classList.add("flash"); }
     messageUntil=race.t+duration;
+    messagePriority=text ? priority : 0;
   }
   function readEvents() {
     const motifs={
@@ -121,7 +124,7 @@
       if (motifs[e.kind] && audio) {
         const [from,to,duration,volume] = motifs[e.kind];
         playTone("triangle",from+(e.kind==="charge" ? e.id*135 : 0),to,duration,volume,audio.currentTime);
-        if (e.kind==="finalLap" || e.kind==="podium" || e.kind==="pursuit") {
+        if (e.kind==="finalLap" || e.kind==="podium" || e.kind==="pursuit" || e.kind==="turbo") {
           playTone("triangle",to,to*1.25,.37,.14,audio.currentTime+.09);
           playTone("triangle",to*1.5,to*1.5,.55,.1,audio.currentTime+.18);
         }
@@ -135,12 +138,9 @@
       }
       if (e.kind==="go") feedback("GO!",.68);
       if (e.kind==="rocket") feedback("Rocket start!",.86,"cyan");
-      if (e.kind==="turbo") feedback("Mini-turbo!",.78,"cyan");
-      if (e.kind==="finalLap") feedback("Final lap!",1.65,"pink");
-      if (e.kind==="pursuit") {
-        $("dispatch").classList.add("inbound");
-        dispatchUntil=race.t+2.65;
-      }
+      if (e.kind==="turbo") feedback("Mini-turbo!",.90,"cyan",1);
+      if (e.kind==="finalLap") feedback("Final lap!",1.55,"pink",3);
+      if (e.kind==="pursuit") feedback("Vice PD inbound",1.65,"pink",2);
       if (e.kind==="policeHit") feedback("Roadblock!",.86,"pink");
     }
   }
@@ -198,11 +198,7 @@
     if (race.countdown>0) {
       const count=Math.ceil(race.countdown);
       if (count!==lastCount) { lastCount=count; feedback(String(count),1); }
-    } else if (race.t>messageUntil && $("callout").textContent) feedback("");
-    if (dispatchUntil && race.t>=dispatchUntil) {
-      dispatchUntil=0;
-      $("dispatch").classList.remove("inbound");
-    }
+    } else if (race.t>messageUntil && !$("callout").hidden) feedback("");
     miniMap();
   }
   function clear() {
@@ -217,8 +213,7 @@
     const seed=Number(options.get("seed")) || (capturing ? 832 : 0);
     race.reset(seed || Date.now());
     renderer.reset();
-    previous=elapsed=hudTick=lastPlace=lastLap=dispatchUntil=0;
-    $("dispatch").classList.remove("inbound");
+    previous=elapsed=hudTick=lastPlace=lastLap=0;
     lastCount=-1; lastItem="";
     setMode("race");
     feedback("");
