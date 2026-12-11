@@ -1,0 +1,108 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const { Mission, project, unproject, distance } = require("./mission.js");
+
+const world = { window: {} };
+vm.runInNewContext(fs.readFileSync(require.resolve("../assets/processed/sector.js"), "utf8"), world);
+const sector = world.window.SECTOR;
+const run = (mission, seconds, controls) => {
+  for (let i = 0; i < Math.ceil(seconds * 60); i++) {
+    mission.update(1 / 60, typeof controls === "function" ? controls() : controls);
+  }
+};
+const advanceToAmbush = m => {
+  for (const clue of m.evidence) {
+    Object.assign(m.player, { x: clue.x, y: clue.y });
+    m.activate("scanner");
+    if (m.phase === "investigate") run(m, 2.2);
+  }
+};
+
+test("the map projects cleanly and blocking surfaces stop movement and bolts", () => {
+  const m = new Mission(sector);
+  assert.deepEqual(unproject(...project(73, 23)), { x: 73, y: 23 });
+  assert(m.solid(65, 24));
+  assert(!m.solid(65, 15));
+  assert(!m.clearPath({ x: 65, y: 15 }, { x: 65, y: 34 }));
+  assert(m.clearPath({ x: 60, y: 15 }, { x: 60, y: 34 }));
+  const actor = { x: 65, y: 19 };
+  m.move(actor, 0, 2);
+  assert.equal(actor.y, 19);
+  assert(!m.boltStep({ x: 65, y: 19, vx: 0, vy: 12, age: 0, ttl: 5 }, .3));
+});
+
+test("scanner requires proximity and cooldown; three fragments spawn all three enemy types", () => {
+  const m = new Mission(sector);
+  m.activate("scanner");
+  assert.equal(m.found, 0);
+  const first = m.evidence[0];
+  Object.assign(m.player, { x: first.x, y: first.y });
+  m.activate("scanner");
+  assert.equal(m.found, 0);
+  run(m, 2.2);
+  advanceToAmbush(m);
+  assert.equal(m.found, 3);
+  assert.equal(m.phase, "ambush");
+  assert.deepEqual(new Set(m.enemies.map(e => e.type)), new Set(["stalker", "gunner", "warden"]));
+});
+
+test("a gunner behind a kiosk routes around it rather than firing into it", () => {
+  const m = new Mission(sector);
+  Object.assign(m.player, { x: 30, y: 43 });
+  m.ambush();
+  const gunner = m.enemies.find(e => e.type === "gunner");
+  Object.assign(gunner, { x: 30, y: 64, stun: 0, attack: 0 });
+  m.enemies = [gunner];
+  run(m, 1 / 60);
+  assert.equal(m.bolts.length, 0);
+  run(m, 4);
+  assert(m.clearPath(m.player, gunner));
+  assert(m.player.health < 100);
+});
+
+test("blaster and EMP can clear the ambush; winning requires reaching extraction", () => {
+  const m = new Mission(sector);
+  advanceToAmbush(m);
+  const p = m.player;
+  const origin = { x: p.x, y: p.y };
+  const close = m.enemies[0];
+  Object.assign(close, { x: p.x + 5, y: p.y, stun: 100 });
+  m.activate("dash");
+  assert.equal(close.health, 1);
+  assert(close.stun > 1);
+  run(m, .3);
+  assert(distance(p, origin) > 9);
+  while (m.enemies.length) {
+    const enemy = m.enemies[0];
+    m.enemies.forEach(e => { e.stun = 600; });
+    Object.assign(p, origin);
+    Object.assign(enemy, { x: p.x + 4, y: p.y + 3 });
+    run(m, (enemy.health + 1) * .26, { acts: ["blaster"], aim: enemy });
+  }
+  assert.equal(m.down, 6);
+  assert.equal(m.phase, "extract");
+  Object.assign(p, m.exit);
+  run(m, 1 / 60);
+  assert.equal(m.phase, "won");
+});
+
+test("patches are limited, and hostile damage can end the mission", () => {
+  const m = new Mission(sector);
+  m.hurt(40);
+  m.activate("patch");
+  assert.equal(m.player.health, 96);
+  assert.equal(m.player.patches, 1);
+  m.hurt(40);
+  assert.equal(m.player.health, 96);
+  run(m, 1.1);
+  m.hurt(51);
+  m.activate("patch");
+  assert.equal(m.player.health, 81);
+  assert.equal(m.player.patches, 0);
+  run(m, 1.1);
+  m.hurt(100);
+  assert.equal(m.phase, "lost");
+  assert.equal(new Mission(sector).player.health, 100);
+});

@@ -1,0 +1,265 @@
+((root) => {
+  const cooldowns = { blaster: .225, scanner: 2.15, dash: 2.85, patch: 1 };
+  const dossiers = [
+    ["Torn transit tag", "A transit tag from a line decommissioned in ’41."],
+    ["Burned voiceprint", "Someone recorded a baseline. Someone else erased the name."],
+    ["Stolen baseline", "The voice is yours. Red signatures incoming."]
+  ];
+  const threats = {
+    stalker: { health: 2, speed: 14, reach: 3, damage: 16, delay: .95, color: "#ff6868" },
+    gunner: { health: 3, speed: 8, reach: 25, damage: 12, delay: 1.55, color: "#ffad72" },
+    warden: { health: 6, speed: 6, reach: 19, damage: 21, delay: 2.1, color: "#e496ff" }
+  };
+  const clamp = (x, low, high) => Math.max(low, Math.min(x, high));
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const unit = (x, y) => {
+    const length = Math.hypot(x, y) || 1;
+    return [x / length, y / length];
+  };
+  const place = ([x, y]) => ({ x, y });
+  const project = (x, y) => [768 + 7.1 * (x - y), 237 + 3.5 * (x + y)];
+  const unproject = (x, y) => {
+    const u = (x - 768) / 7.1, v = (y - 237) / 3.5;
+    return place([(v + u) / 2, (v - u) / 2]);
+  };
+  const direction = ([x, y]) => (x + y < 0 ? 2 : 0) + (x >= y ? 1 : 0);
+
+  class Mission {
+    constructor(sector) {
+      this.sector = sector;
+      this.player = { ...place(sector.markers.detective[0]), health: 100, direction: 2, facing: [-.7, -.7],
+        moving: false, patches: 2, dashing: 0, immune: 0, action: 0 };
+      this.evidence = sector.markers.clue.map((point, index) => ({
+        ...place(point), index, name: dossiers[index][0], message: dossiers[index][1], logged: false
+      }));
+      this.exit = place(sector.markers.extract[0]);
+      this.enemies = [];
+      this.bolts = [];
+      this.effects = [];
+      this.events = [];
+      this.cooldowns = Object.fromEntries(Object.keys(cooldowns).map(id => [id, 0]));
+      this.phase = "investigate";
+      this.time = 0;
+      this.found = 0;
+      this.down = 0;
+    }
+
+    solid(x, y) {
+      return x < 1 || x > 99 || y < 1 || y > 99 || this.sector.walls[Math.round(y)][Math.round(x)] === "1";
+    }
+
+    clearPath(from, to) {
+      const dx = to.x - from.x, dy = to.y - from.y;
+      const sx = Math.sign(dx), sy = Math.sign(dy);
+      const endX = Math.round(to.x), endY = Math.round(to.y);
+      let x = Math.round(from.x), y = Math.round(from.y);
+      let tx = sx ? (x + sx * .5 - from.x) / dx : Infinity;
+      let ty = sy ? (y + sy * .5 - from.y) / dy : Infinity;
+      while (x !== endX || y !== endY) {
+        if (y === endY || x !== endX && tx <= ty) {
+          x += sx;
+          tx += 1 / Math.abs(dx);
+        } else {
+          y += sy;
+          ty += 1 / Math.abs(dy);
+        }
+        if (this.solid(x, y)) return false;
+      }
+      return true;
+    }
+
+    route(from, to) {
+      const stride = this.sector.walls.length;
+      const encode = (x, y) => Math.round(x) + stride * Math.round(y);
+      const start = encode(from.x, from.y), goal = encode(to.x, to.y);
+      const visited = new Int16Array(stride * stride).fill(-1);
+      const queue = new Int16Array(visited.length);
+      queue[0] = visited[start] = start;
+      let head = 0, tail = 1;
+      while (head < tail && visited[goal] < 0) {
+        const next = queue[head++];
+        for (const cell of [next - 1, next + 1, next - stride, next + stride]) {
+          if (visited[cell] !== -1 || this.solid(cell % stride, Math.floor(cell / stride))) continue;
+          visited[cell] = next;
+          queue[tail++] = cell;
+        }
+      }
+      if (visited[goal] < 0) return null;
+      const route = [];
+      for (let cell = goal; cell !== start; cell = visited[cell]) route.push(place([cell % stride, Math.floor(cell / stride)]));
+      return route.find(point => this.clearPath(from, point)) || route.at(-1);
+    }
+
+    move(actor, dx, dy) {
+      if (!this.solid(actor.x + dx, actor.y + dy)) {
+        actor.x += dx;
+        actor.y += dy;
+      } else {
+        if (!this.solid(actor.x + dx, actor.y)) actor.x += dx;
+        if (!this.solid(actor.x, actor.y + dy)) actor.y += dy;
+      }
+    }
+
+    activate(id, aim) {
+      const p = this.player;
+      if (this.phase === "won" || this.phase === "lost" || this.cooldowns[id] > 0) return;
+      if (id === "patch" && (!p.patches || p.health === 100)) return;
+      this.cooldowns[id] = cooldowns[id];
+      this.events.push({ sound: id });
+      p.action = .19;
+      if (id === "blaster") {
+        const [dx, dy] = aim ? unit(aim.x - p.x, aim.y - p.y) : p.facing;
+        if (dx || dy) p.facing = [dx, dy];
+        p.direction = direction(p.facing);
+        this.bolts.push({ x: p.x, y: p.y, vx: p.facing[0] * 87, vy: p.facing[1] * 87,
+          damage: 1, age: 0, ttl: .94, color: "#ffc77e", friendly: true });
+        this.effect("blaster", { x: p.x + dx * 2.2, y: p.y + dy * 2.2 }, .24, "#ffd09a");
+      } else if (id === "scanner") {
+        this.effect(id, p, .74, "#71ffe7");
+        const found = this.evidence.filter(clue => !clue.logged && distance(p, clue) < 13);
+        for (const clue of found) {
+          clue.logged = true;
+          this.found++;
+          this.events.push({ text: clue.message });
+        }
+        if (!found.length && this.phase === "investigate") this.events.push({ text: "Nothing in range. Follow the amber signal." });
+        if (this.found === this.evidence.length && this.phase === "investigate") this.ambush();
+      } else if (id === "dash") {
+        p.dashing = .24;
+        p.immune = Math.max(p.immune, .47);
+        p.dashDirection = [...p.facing];
+        this.effect(id, p, .51, "#b2a0ff");
+        for (const enemy of this.enemies) {
+          if (distance(p, enemy) < 18) {
+            enemy.stun = 1.8;
+            if (--enemy.health <= 0) this.kill(enemy);
+          }
+        }
+      } else if (id === "patch") {
+        p.patches--;
+        p.health = Math.min(100, p.health + 36);
+        this.effect(id, p, .63, "#89f6ac");
+      }
+    }
+
+    effect(id, point, ttl, color) {
+      this.effects.push({ id, x: point.x, y: point.y, age: 0, ttl, color });
+    }
+
+    ambush() {
+      const order = ["stalker", "gunner", "warden", "stalker", "gunner", "stalker"];
+      this.enemies = this.sector.markers.hostile.map((point, i) => {
+        const type = order[i % order.length], spec = threats[type];
+        return { ...place(point), type, spec, health: spec.health, attack: 1.3 + i * .18,
+          stun: .9 + i * .15, direction: 0, moving: false, action: 0, gone: false };
+      });
+      this.phase = "ambush";
+    }
+
+    kill(enemy) {
+      if (enemy.gone) return;
+      enemy.gone = true;
+      this.down++;
+      this.effect("impact", enemy, .53, enemy.spec.color);
+    }
+
+    hurt(damage) {
+      const p = this.player;
+      if (p.immune > 0) return;
+      p.immune = .31;
+      p.health = Math.max(0, p.health - damage);
+      this.effect("impact", p, .28, "#ff5556");
+      if (!p.health) this.phase = "lost";
+    }
+
+    update(dt, controls = {}) {
+      if (this.phase === "won" || this.phase === "lost") return;
+      this.time += dt;
+      const p = this.player;
+      p.immune = Math.max(0, p.immune - dt);
+      p.action = Math.max(0, p.action - dt);
+      for (const key of Object.keys(this.cooldowns)) this.cooldowns[key] = Math.max(0, this.cooldowns[key] - dt);
+      let [x, y] = controls.move || [0, 0];
+      const magnitude = clamp(Math.hypot(x, y), 0, 1);
+      [x, y] = unit(x / 7.1 + y / 3.5, -x / 7.1 + y / 3.5);
+      p.moving = magnitude > .06 || p.dashing > 0;
+      if (magnitude > .06 && !p.dashing) {
+        p.facing = [x, y];
+        p.direction = direction(p.facing);
+      }
+      if (p.dashing > 0) {
+        p.dashing = Math.max(0, p.dashing - dt);
+        this.move(p, p.dashDirection[0] * dt * 69, p.dashDirection[1] * dt * 69);
+      } else {
+        this.move(p, x * dt * 22 * magnitude, y * dt * 22 * magnitude);
+      }
+      for (const act of controls.acts || []) this.activate(act, controls.aim);
+      for (const enemy of this.enemies) this.enemyStep(enemy, dt);
+      this.bolts = this.bolts.filter(bolt => this.boltStep(bolt, dt));
+      this.enemies = this.enemies.filter(e => !e.gone);
+      for (const effect of this.effects) effect.age += dt;
+      this.effects = this.effects.filter(e => e.age < e.ttl);
+      if (this.phase === "ambush" && !this.enemies.length) {
+        this.phase = "extract";
+        this.events.push({ text: "Sector clear. Get back to the green extraction point." });
+      }
+      if (this.phase === "extract" && distance(p, this.exit) < 5) this.phase = "won";
+    }
+
+    enemyStep(enemy, dt) {
+      if (enemy.gone || this.phase === "lost") return;
+      const p = this.player, spec = enemy.spec;
+      enemy.attack -= dt;
+      enemy.action = Math.max(0, enemy.action - dt);
+      enemy.stun -= dt;
+      enemy.moving = false;
+      if (enemy.stun > 0) return;
+      const canSee = this.clearPath(enemy, p);
+      if (!canSee && (this.time >= (enemy.reroute || 0) || !enemy.turn || distance(enemy, enemy.turn) < .48)) {
+        enemy.turn = this.route(enemy, p);
+        enemy.reroute = this.time + .4;
+      }
+      const target = (!canSee && enemy.turn) || p;
+      const [x, y] = unit(target.x - enemy.x, target.y - enemy.y);
+      enemy.direction = direction([x, y]);
+      if (!canSee || distance(enemy, p) > spec.reach) {
+        enemy.moving = true;
+        this.move(enemy, x * spec.speed * dt, y * spec.speed * dt);
+        return;
+      }
+      if (enemy.attack > 0) return;
+      enemy.action = .32;
+      enemy.attack = spec.delay;
+      enemy.type === "stalker"
+        ? this.hurt(spec.damage)
+        : this.bolts.push({ x: enemy.x, y: enemy.y, vx: x * 27, vy: y * 27, damage: spec.damage,
+          age: 0, ttl: 1.3, color: spec.color, friendly: false });
+    }
+
+    boltStep(bolt, dt) {
+      const p = this.player;
+      bolt.x += bolt.vx * dt;
+      bolt.y += bolt.vy * dt;
+      bolt.age += dt;
+      if (bolt.age >= bolt.ttl || this.solid(bolt.x, bolt.y)) return false;
+      if (bolt.friendly) {
+        const hit = this.enemies.find(e => !e.gone && distance(e, bolt) < (e.type === "warden" ? 2.9 : 2.35));
+        if (hit) {
+          hit.health -= bolt.damage;
+          hit.stun = .17;
+          this.effect("impact", hit, .24, hit.spec.color);
+          if (hit.health <= 0) this.kill(hit);
+          return false;
+        }
+      } else if (distance(p, bolt) < 2) {
+        this.hurt(bolt.damage);
+        return false;
+      }
+      return true;
+    }
+  }
+
+  const api = { Mission, project, unproject, distance, clamp, cooldowns };
+  if (typeof module === "object") module.exports = api;
+  else root.Rainrunner = api;
+})(globalThis);

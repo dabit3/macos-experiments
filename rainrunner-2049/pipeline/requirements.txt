@@ -1,0 +1,5 @@
+fal-client
+numpy
+Pillow
+requests
+scipy

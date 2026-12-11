@@ -1,0 +1,14 @@
+{
+  "roof": "#17303f",
+  "lane": "#434d55",
+  "market": "#575154",
+  "tram": "#54483e",
+  "planter": "#244a48",
+  "kiosk": "#58405a",
+  "bollard": "#1b4864",
+  "platform": "#4a5955",
+  "detective": "#89e6ef",
+  "clue": "#ffd161",
+  "hostile": "#d64561",
+  "extract": "#62e1b6"
+}
