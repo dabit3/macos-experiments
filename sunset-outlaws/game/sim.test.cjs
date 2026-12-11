@@ -34,6 +34,7 @@ test("a held hop-and-drift charges through blue, orange, purple and releases a t
   R.step(s,{go:true},.02);
   assert.equal(s.player.charge,0);
   assert.ok(s.player.boost>1.6);
+  assert.equal(s.player.boostLevel,3);
   assert.equal(s.events.find(e=>e.type==="turbo"&&e.id===0).value,3);
 });
 

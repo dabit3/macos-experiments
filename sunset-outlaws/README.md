@@ -24,7 +24,7 @@ Touch controls support simultaneous presses. Turn while holding drift to charge 
 
 ## Art and audio
 
-Nano Banana 3 generated the key art and title mark, sky, art-deco facade and ground material atlases, prop and item atlases, kart turnaround, and painted spectrograms. Dense Perception supplied normal maps for the road, sidewalks, sand, and buildings. The game uses a procedural 3D kart mesh based on the turnaround so every angle stays consistent in motion. The circuit spline in `game/race.js` is the shared geometry source for the track, race rules, minimap, and AI. Web Audio layers the reconstructed Griffin–Lim samples and music loop with a synthesized engine and countdown.
+Nano Banana 3 generated the key art and title mark, sky, art-deco facade and ground material atlases, prop, item and VFX atlases, kart turnaround, and painted spectrograms. Dense Perception supplied normal maps for the road, sidewalks, sand, sea, and buildings. The game uses a procedural 3D kart mesh based on the turnaround so every angle stays consistent in motion. The circuit spline in `game/race.js` is the shared geometry source for the track, race rules, minimap, and AI. Web Audio layers the reconstructed Griffin–Lim samples and music loop with a synthesized engine and countdown.
 
 To regenerate assets, make a Fal key available as `FAL_KEY` and run:
 

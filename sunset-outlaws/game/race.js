@@ -63,7 +63,7 @@
     const cars = order.map((skin,id) => ({
       id, skin, s: -2-(Math.floor((id+4)%8/2))*4.8, lane: ((id+4)%2 ? -1 : 1)*2.45,
       speed:0, slide:0, steer:0, drift:0, charge:0, air:0, airMax:0, trick:false,
-      boost:0, shield:0, spin:0, invuln:0, held:false, useHeld:false, item:null, roll:0, money:0,
+      boost:0, boostLevel:1, shield:0, spin:0, invuln:0, held:false, useHeld:false, item:null, roll:0, money:0,
       pad:-1, ramp:-1, finish:null, lapTimes:[], lap:1, place:1
     }));
     const state = { cars, player:cars[0], time:0, clock:0, phase:"countdown", seed,
@@ -77,13 +77,16 @@
     s.cars.slice().sort((a,b) => a.finish !== null && b.finish !== null ? done.indexOf(a.id)-done.indexOf(b.id) :
       a.finish !== null ? -1 : b.finish !== null ? 1 : b.s-a.s || a.id-b.id).forEach((c,i) => { c.place=i+1; });
   }
+  function turbo(c, seconds, level) {
+    if (seconds >= c.boost) { c.boost=seconds; c.boostLevel=level; }
+  }
   function launch(s,c) {
     const item = c.item;
     if (item === null || c.roll > 0 || c.finish !== null) return;
     c.item=null;
     emit(s,"use",c,item);
-    if (item===2) { c.boost=Math.max(c.boost,1.65); return; }
-    if (item===4) { c.shield=5.5; c.boost=Math.max(c.boost,1.25); return; }
+    if (item===2) { turbo(c,1.65,1); return; }
+    if (item===4) { c.shield=5.5; turbo(c,1.25,2); return; }
     s.shots.push({owner:c.id,item,s:c.s+(item===3 ? -4 : 3.5),lane:c.lane,
       life:item===3 ? 18 : 4.7,speed:item===3 ? 0 : Math.max(c.speed+15,53)});
   }
@@ -122,7 +125,7 @@
   }
   function drive(s,c,input,dt) {
     for (const name of ["boost","shield","spin","invuln","roll","air"]) c[name]=Math.max(0,c[name]-dt);
-    if (c.air===0 && c.trick) { c.boost=Math.max(c.boost,.9); c.trick=false; emit(s,"turbo",c,2); }
+    if (c.air===0 && c.trick) { turbo(c,.9,2); c.trick=false; emit(s,"turbo",c,2); }
     const prev=c.s, drive=c.finish===null;
     const go=drive && !!input.go, brake=drive && !!input.brake, steer=drive ? clamp(input.steer||0,-1,1):0;
     const drift=drive && !!input.drift;
@@ -134,7 +137,7 @@
     if (!drift || c.spin || c.speed<10) {
       const level=tier(c.charge);
       if (!drift && c.drift && level && c.spin===0) {
-        c.boost=Math.max(c.boost,[0,.62,1.13,1.72][level]); emit(s,"turbo",c,level);
+        turbo(c,[0,.62,1.13,1.72][level],level); emit(s,"turbo",c,level);
       }
       c.drift=0; c.charge=0;
     } else if (c.drift && Math.abs(c.lane)<WIDTH) {
@@ -168,7 +171,7 @@
     PADS.forEach((p,i)=>{
       const key=i+(lap-1)*PADS.length;
       if (c.pad!==key && cross(prev,c.s,p.s,2) && Math.abs(c.lane-p.lane)<2.1) {
-        c.pad=key; c.boost=Math.max(c.boost,1.08); emit(s,"turbo",c,2);
+        c.pad=key; turbo(c,1.08,2); emit(s,"turbo",c,2);
       }
     });
     RAMPS.forEach((p,i)=>{
