@@ -144,7 +144,7 @@ export class Engine {
       h.firedAt = this.time;
       h.action = 'smg';
       h.actionUntil = this.time + 0.13;
-      const x = h.x + 28 * h.facing;
+      const x = h.x;
       const y = h.y - 51;
       const aim = Number.isFinite(input.aimX) && distance(x, y, input.aimX, input.aimY) > 20
         ? Math.atan2(input.aimY - y, input.aimX - x) : h.facing === 1 ? 0 : Math.PI;
@@ -167,7 +167,7 @@ export class Engine {
       }
       if (target) this.hit(target, 22);
       this.trace(x, y, x + dx * range, y + dy * range, [1, 0.74, 0.38], 0.095, 2);
-      this.effect('vfx_muzzle', x, y, h.facing);
+      this.effect('vfx_muzzle', x + 28 * h.facing, y, h.facing);
       this.sound('sfx_smg');
     }
   }

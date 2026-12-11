@@ -66,6 +66,32 @@ test('cloak burns charge, bladework breaks it, and SMG damages a visible guard',
   assert.equal(game.stats.takedowns, 1);
 });
 
+test('SMG hits a point-blank guard without moving the muzzle flash', () => {
+  const game = new Engine(level);
+  game.start();
+  const guard = game.units.find(({ kind }) => kind === 'guard');
+  game.hero.x = guard.x - 12;
+  game.tick(frame, { smg: true });
+  assert.equal(guard.hp, 38);
+  assert.equal(game.traces[0].x, game.hero.x);
+  assert.equal(game.effects[0].x, game.hero.x + 28);
+});
+
+test('SMG can aim behind the player while moving into a blocker', () => {
+  const blocker = level.blockers[0];
+  const guardX = blocker.x - 90;
+  const game = new Engine({
+    ...quietLevel,
+    enemies: [{ kind: 'guard', x: guardX, y: level.spawn.y,
+      patrol: { x: guardX - 30, width: 60 } }],
+  });
+  game.start();
+  game.hero.x = blocker.x - 18;
+  game.tick(frame, { right: true, smg: true, aimX: guardX, aimY: level.spawn.y - 47 });
+  assert.equal(game.hero.x, blocker.x - 18);
+  assert.equal(game.units[0].hp, 38);
+});
+
 test('breach only affects in-range security and requires charge', () => {
   const notices = [];
   const game = new Engine(level, { notify: (text) => notices.push(text) });
