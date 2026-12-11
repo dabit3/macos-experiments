@@ -11,6 +11,7 @@ export const KINDS = {
 export const EYE = 1.74;
 const RADIUS = .54;
 const ENEMY_RADIUS = .61;
+const SCATTER_PATTERN = [[0,0],[-1,0],[1,0],[-.52,.55],[.52,.55],[-.52,-.55],[.52,-.55]];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export function seeded(seed) {
@@ -169,31 +170,39 @@ export function createArena(plan) {
     player.ammo[player.weapon]--;
     player.cooldown = w.delay;
     state.shots++;
-    const ray = direction(player.yaw,player.pitch);
-    const ground = ray.y<0 ? -EYE/ray.y : Infinity;
-    const limit = Math.min(w.range,ground);
-    const terrain=trace(player.x,player.z,ray.x,ray.z,limit,EYE,ray.y);
-    let best=terrain.distance, victim;
-    for (const e of enemies) {
-      if (e.hp <= 0) continue;
-      const x=e.x-player.x, z=e.z-player.z;
-      const t = (x*ray.x+z*ray.z)/(ray.x**2+ray.z**2);
-      if (t <= 0 || t >= best) continue;
-      const side = Math.hypot(x-t*ray.x,z-t*ray.z);
-      const y = EYE+t*ray.y;
-      if (side < .64+t*w.spread && y >= -.25 && y <= e.spec.height+.25) {
-        best=t;
-        victim=e;
+    const scatter=player.weapon===1;
+    const pattern=scatter?SCATTER_PATTERN:[[0,0]];
+    const damage=new Map();
+    let contact;
+    for (const [yaw,pitch] of pattern) {
+      const ray=direction(player.yaw+yaw*w.spread,player.pitch+pitch*w.spread);
+      const ground=ray.y<0?-EYE/ray.y:Infinity;
+      const limit=Math.min(w.range,ground);
+      const terrain=trace(player.x,player.z,ray.x,ray.z,limit,EYE,ray.y);
+      let best=terrain.distance, victim;
+      for (const e of enemies) {
+        if (e.hp<=0) continue;
+        const x=e.x-player.x,z=e.z-player.z;
+        const t=(x*ray.x+z*ray.z)/(ray.x**2+ray.z**2);
+        if (t<=0 || t>=best) continue;
+        const side=Math.hypot(x-t*ray.x,z-t*ray.z);
+        const y=EYE+t*ray.y;
+        if (side<.64+(scatter?0:t*w.spread) && y>=-.25 && y<=e.spec.height+.25) {
+          best=t;
+          victim=e;
+        }
+      }
+      const impact=victim?'actor':terrain.impact??(ground<=w.range?'ground':null);
+      if (!contact || victim && contact.impact!=='actor')
+        contact={weapon:player.weapon,x:player.x+ray.x*best,y:EYE+ray.y*best,z:player.z+ray.z*best,impact};
+      if (victim) {
+        const scale=scatter?clamp(1.18-best/37,.29,1):1;
+        damage.set(victim,(damage.get(victim)??0)+w.damage*scale/pattern.length);
       }
     }
-    const x=player.x+ray.x*best,y=EYE+ray.y*best,z=player.z+ray.z*best;
-    const impact=victim?'actor':terrain.impact??(ground<=w.range?'ground':null);
-    emit('fire',{weapon:player.weapon,x,y,z,impact});
-    if (victim) {
-      state.hits++;
-      const distanceScale = player.weapon === 1 ? clamp(1.18-best/37,.29,1) : 1;
-      hit(victim,Math.round(w.damage*distanceScale));
-    }
+    emit('fire',contact);
+    if (damage.size) state.hits++;
+    for (const [victim,total] of damage) hit(victim,Math.round(total));
     for (const enemy of enemies)
       if (Math.hypot(enemy.x-player.x,enemy.z-player.z)<25) enemy.alert = true;
   }

@@ -17,6 +17,26 @@ function range(blocked = false, kind = 'bounty') {
   return game;
 }
 
+test('scattergun pellets stop at cover even when the center ray clears it',()=>{
+  const game=createArena({...plan,setpieces:[{kind:'gate',x:3,z:14,turn:0}],
+    spawns:[{kind:'player',x:3,z:16},{kind:'ward',x:3,z:13}]});
+  const {player,enemies}=game.state;
+  player.weapon=1;
+  player.x=19.1;
+  player.z=74;
+  player.yaw=0;
+  const ward=enemies[0];
+  ward.x=20.65;
+  ward.z=66;
+  game.action('fire');
+  assert.equal(ward.hp,ward.spec.hp);
+
+  player.cooldown=0;
+  ward.x=19.1;
+  game.action('fire');
+  assert(ward.hp<ward.spec.hp);
+});
+
 test('every authored encounter can be reached from the insertion cell',()=>{
   const spawn=plan.spawns.find(e=>e.kind==='player');
   const seen=new Set([spawn.z*100+spawn.x]);
