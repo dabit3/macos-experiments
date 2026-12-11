@@ -34,3 +34,30 @@ class RenderCacheTests(TestCase):
                 self.assertEqual(nb_fal.render("generate", style), style)
             submit.assert_not_called()
             self.assertEqual(style.read_bytes(), b"cached style")
+
+    def test_style_changes_invalidate_dependent_art_and_uploads(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            style = root / nb_fal.STYLE_KEY
+            style.parent.mkdir(parents=True)
+            style.write_bytes(b"old style")
+            sheet = root / "sheet.png"
+            normal = root / "normal.png"
+            result = {"images": [{"url": "https://example.test/output.png"}]}
+            response = Mock(content=b"unchanged output")
+            with (
+                patch.object(nb_fal, "ROOT", root),
+                patch.object(nb_fal.fal_client, "upload_file", side_effect=["style-v1", "sheet", "style-v2"]) as upload,
+                patch.object(nb_fal.fal_client, "subscribe", return_value=result) as submit,
+                patch.object(nb_fal.requests, "get", return_value=response),
+            ):
+                for _ in range(2):
+                    nb_fal.render("edit", sheet, references=[style])
+                    nb_fal.render("normals", normal, references=[sheet])
+                self.assertEqual(submit.call_count, 2)
+                style.write_bytes(b"new style")
+                nb_fal.render("edit", sheet, references=[style])
+                nb_fal.render("normals", normal, references=[sheet])
+                self.assertEqual(submit.call_count, 4)
+                self.assertEqual(submit.call_args_list[2].kwargs["arguments"]["image_urls"], ["style-v2"])
+                self.assertEqual(upload.call_count, 3)
