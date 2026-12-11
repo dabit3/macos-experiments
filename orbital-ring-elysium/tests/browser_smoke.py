@@ -19,6 +19,10 @@ globalThis.breachTrace = () => {
     audio: audio.context?.state, clips: audio.samples.filter(Boolean).length
   };
 };
+globalThis.sampleControls = () => {
+  mission.step(.016, controls.poll(view.view, mission.hero));
+  return mission.hero.cooldown[1];
+};
 """
 
 
@@ -37,6 +41,7 @@ def desktop(browser, url, save, errors):
     page.wait_for_function("breachTrace().audio === 'running' && breachTrace().clips === 4")
     assert page.evaluate("localStorage.getItem('orbital-ring-elysium.best')") is None
     save(page, "start")
+    quick_click(page)
 
     def aim(unit, view):
         bounds = page.viewport_size
@@ -138,6 +143,18 @@ def desktop(browser, url, save, errors):
     save(page, "loss")
     print(f"Desktop: keyboard, mouse, four abilities, audio, win and loss; {refresh:.1f} observed RAF FPS; best {best}")
     page.close()
+
+
+def quick_click(page):
+    cooldown = page.evaluate("""() => {
+      const canvas = document.querySelector('#arena');
+      const event = {pointerType: 'mouse', button: 0, clientX: 400, clientY: 380, bubbles: true};
+      canvas.dispatchEvent(new PointerEvent('pointerdown', event));
+      canvas.dispatchEvent(new PointerEvent('pointerup', event));
+      return sampleControls();
+    }""")
+    assert cooldown > 0, f"Quick click did not fire the Rail Rifle: cooldown={cooldown}"
+    page.wait_for_function("breachTrace().hero.cooldown[1] === 0", timeout=5000)
 
 
 def touch(browser, url, save, errors):

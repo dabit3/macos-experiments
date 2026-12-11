@@ -39,7 +39,10 @@ export class Controls {
     canvas.addEventListener('pointermove', mouse);
     canvas.addEventListener('pointerdown', event => {
       mouse(event);
-      if (event.button === 0 && this.mode === 'mouse') this.mouseDown = true;
+      if (event.button === 0 && this.mode === 'mouse') {
+        this.mouseDown = true;
+        this.queued.add(1);
+      }
     });
     const release = () => { this.mouseDown = false; };
     addEventListener('pointerup', release);
