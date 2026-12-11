@@ -60,7 +60,7 @@ Raw paintings and perception outputs live in `assets/raw/`. HUD, road markings, 
 
 From the game folder, run `node --test tests/race.test.cjs` and `python3 -m unittest discover -s tests -p 'test_*.py'`. With the local server running, install Playwright for Python, set `CHROME_PATH` to your Chrome executable, and run `python3 tests/browser.py`. Set `VICE_SCREENSHOTS=1` to refresh [docs/screenshots/](docs/screenshots/). The browser test drives all three laps with trusted keyboard input, checks two-finger touch controls and restart, and checks rotated camera coverage across four aspect ratios. Chrome's software rasterizer is for functional coverage, not a hardware GPU benchmark.
 
-On a Tesla T4 with an X display, run the same browser test with `VICE_GPU=1` for headed ANGLE OpenGL ES at 1920×1080. The test confirms the active WebGL renderer and floating-point buffer support and reports mean and median frame rate and p95 frame interval.
+On a Tesla T4 with an X display, run the same browser test with `VICE_GPU=1` for headed ANGLE OpenGL ES at 1920×1080. The test confirms the active WebGL renderer, floating-point buffer support, and HDR scene MSAA, and reports mean and median frame rate and p95 frame interval. The game resolves the multisampled scene before bloom and uses the browser's antialiased backbuffer on the non-HDR path.
 
 ## Walkthrough
 

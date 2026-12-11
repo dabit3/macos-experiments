@@ -255,7 +255,7 @@
       this.surface = surface;
       this.ink = ink;
       this.ctx = ink.getContext("2d");
-      const gl = this.gl = surface.getContext("webgl2",{alpha:false,antialias:false,depth:true});
+      const gl = this.gl = surface.getContext("webgl2",{alpha:false,antialias:true,depth:true});
       if (!gl) throw Error("Graphics acceleration is required to race.");
       const info = gl.getExtension("WEBGL_debug_renderer_info");
       this.software = info && /swiftshader|llvmpipe|software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
@@ -264,8 +264,23 @@
       if (this.hdr) {
         this.bloom = this.postProgram(bloomFragment,["scene","stepUV"]);
         this.composite = this.postProgram(compositeFragment,["scene","bloom","stepUV","flare"]);
-        this.scene = this.target(true);
+        const depthSamples=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,gl.SAMPLES);
+        const colorSamples=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES);
+        this.msaaSamples=[4,2].find(n=>depthSamples.includes(n)&&colorSamples.includes(n)) || 0;
+        this.scene = this.target(!this.msaaSamples);
         this.glow = this.target();
+        if (this.msaaSamples) {
+          const fb=gl.createFramebuffer();
+          gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+          const attach=point=>{
+            const buffer=gl.createRenderbuffer();
+            gl.bindRenderbuffer(gl.RENDERBUFFER,buffer);
+            gl.framebufferRenderbuffer(gl.FRAMEBUFFER,point,gl.RENDERBUFFER,buffer);
+            return buffer;
+          };
+          this.msaa={fb,color:attach(gl.COLOR_ATTACHMENT0),depth:attach(gl.DEPTH_ATTACHMENT),width:0,height:0};
+          gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+        }
       }
       this.meshes=new ViceKartMeshes(gl,compile);
       gl.useProgram(program);
@@ -336,8 +351,24 @@
       target.width=width; target.height=height;
       return complete;
     }
+    resizeMultisample(width,height) {
+      const {gl,msaa}=this;
+      if (!msaa || (msaa.width===width && msaa.height===height)) return true;
+      gl.bindFramebuffer(gl.FRAMEBUFFER,msaa.fb);
+      for (const [buffer,format] of [[msaa.color,gl.RGBA16F],[msaa.depth,gl.DEPTH_COMPONENT16]]) {
+        gl.bindRenderbuffer(gl.RENDERBUFFER,buffer);
+        gl.renderbufferStorageMultisample(gl.RENDERBUFFER,this.msaaSamples,format,width,height);
+      }
+      msaa.width=width; msaa.height=height;
+      return gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+    }
     finishFrame(w,h,flare) {
-      const {gl,bloom,composite,scene,glow} = this;
+      const {gl,bloom,composite,scene,glow,msaa} = this;
+      if (msaa) {
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER,msaa.fb);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,scene.fb);
+        gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+      }
       gl.disable(gl.BLEND);
       gl.bindFramebuffer(gl.FRAMEBUFFER,glow.fb);
       gl.viewport(0,0,glow.width,glow.height);
@@ -449,8 +480,8 @@
         const car=this.awardKarts[rank];
         gl.uniform1i(u.mode,3);
         this.quad(cx,cy,span*.56,span*.46,.65);
-        Object.assign(car,{x:cx,y:cy,angle:Math.atan2(v.dy,v.dx)});
-        this.vehicle(car,race,dt,span*.27);
+        Object.assign(car,{x:cx,y:cy,angle:Math.atan2(v.dy,v.dx)-.38});
+        this.vehicle(car,race,dt,span*.405);
       }
     }
     celebration(ctx,{x,y,span}) {
@@ -539,8 +570,9 @@
         surface.width = pw; surface.height = ph;
       }
       if (this.hdr) this.hdr = this.resizeTarget(this.scene,pw,ph) &&
-        this.resizeTarget(this.glow,Math.max(1,pw>>2),Math.max(1,ph>>2));
-      gl.bindFramebuffer(gl.FRAMEBUFFER,this.hdr ? this.scene.fb : null);
+        this.resizeTarget(this.glow,Math.max(1,pw>>2),Math.max(1,ph>>2)) &&
+        this.resizeMultisample(pw,ph);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,this.hdr ? (this.msaa || this.scene).fb : null);
       gl.viewport(0,0,pw,ph);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(this.program);
@@ -564,7 +596,7 @@
       const props = canopies.filter(prop => visible(prop));
       const dusk = clamp(.53+(race.lap-1)*.19+race.t*.004,0,.98);
       const lights=this.lighting(race,dusk,stage);
-      this.meshes.lights(v,dusk,lights);
+      this.meshes.lights(v,dusk,lights,ceremony);
       gl.useProgram(this.program);
       gl.uniform1i(u.count,lights.dir.length/2);
       gl.uniform4fv(u.lightPos,lights.pos);

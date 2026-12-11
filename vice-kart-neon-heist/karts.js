@@ -7,6 +7,7 @@
   layout(location=1) in vec3 normal;
   layout(location=2) in vec3 paint;
   uniform vec2 camera, viewport, right, down, center, heading;
+  uniform vec2 elevation;
   uniform vec4 suspension, wheel;
   uniform float size, ink, headTurn;
   uniform int part;
@@ -39,9 +40,10 @@
     n.xy=yaw*n.xy;
     surface=vec3(center+p.xy*size,p.z*size);
     norm=n; tint=paint;
-    vec2 delta=surface.xy-camera;
-    vec2 screen=vec2(dot(delta,right),dot(delta,down)-surface.z*.83)/viewport;
-    float depth=-(dot(delta,down)+surface.z*.9)/viewport.y+ink*.14;
+    vec2 delta=center-camera, offset=surface.xy-center;
+    float across=dot(offset,right), along=dot(offset,down);
+    vec2 screen=vec2(dot(delta,right)+across,dot(delta,down)+along*elevation.x-surface.z*elevation.y)/viewport;
+    float depth=-(dot(delta,down)+along*elevation.y+surface.z*elevation.x)/viewport.y+ink*.14;
     gl_Position=vec4(screen.x*2.,-screen.y*2.,depth,1.);
   }`;
   const fragment = `#version 300 es
@@ -52,6 +54,7 @@
   uniform vec4 lightPos[9], lightColor[9];
   uniform vec2 lightDir[9];
   uniform float dusk, ink;
+  uniform vec2 down,elevation;
   uniform int part, skin;
   out vec4 outColor;
   void main() {
@@ -73,7 +76,7 @@
         if (local.x>.40 && n.x>.42 && band>.17 && band<.30) pigment=vec3(.77,.97,1.);
       }
     }
-    vec3 eye=normalize(vec3(0.,.58,.815));
+    vec3 eye=vec3(down*elevation.y,elevation.x);
     float key=dot(n,normalize(vec3(-.57,-.41,.83)));
     float ramp=.62+.26*smoothstep(-.18,-.10,key)+.27*smoothstep(.48,.56,key);
     vec3 shaded=pigment*mix(vec3(.95,.92,1.0),vec3(.68,.72,.86),dusk)*ramp;
@@ -169,7 +172,7 @@
     constructor(gl, compile) {
       this.gl=gl;
       this.program=compile(gl,vertex,fragment);
-      this.u=Object.fromEntries(("camera viewport right down center heading suspension wheel size count lightPos lightColor lightDir dusk ink part skin headTurn")
+      this.u=Object.fromEntries(("camera viewport right down center heading suspension wheel size count lightPos lightColor lightDir dusk ink part skin headTurn elevation")
         .split(" ").map(k=>[k,gl.getUniformLocation(this.program,k)]));
       this.bodies=OCEAN_MESHES.map(({vertices,indices,wheels},skin)=>
         ({...this.upload(decode(vertices,Float32Array),decode(indices,Uint32Array)),wheels,
@@ -191,13 +194,16 @@
       gl.bindVertexArray(null);
       return {vao,count:indices.length};
     }
-    lights(v,dusk,{pos,color,dir}) {
+    lights(v,dusk,{pos,color,dir},ceremony) {
       const {gl,u}=this;
       gl.useProgram(this.program);
       gl.uniform2f(u.camera,v.x,v.y);
       gl.uniform2f(u.viewport,v.width,v.height);
       gl.uniform2f(u.right,v.rx,v.ry);
       gl.uniform2f(u.down,v.dx,v.dy);
+      const pitch=ceremony ? .62 : .79;
+      gl.uniform2f(u.elevation,pitch,Math.sqrt(1-pitch*pitch));
+      this.zoom=v.zoom;
       gl.uniform1f(u.dusk,dusk);
       gl.uniform1i(u.count,dir.length/2);
       gl.uniform4fv(u.lightPos,pos);
@@ -219,7 +225,8 @@
         gl.bindVertexArray(mesh.vao);
         gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_INT,0);
       };
-      for(const ink of [.027,0]) {
+      const inkWidth=.03+(.017-.03)*Math.min(1,Math.max(0,(size*this.zoom-35)/83));
+      for(const ink of [inkWidth,0]) {
         gl.uniform1f(u.ink,ink);
         if (ink) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); }
         else gl.disable(gl.CULL_FACE);

@@ -44,7 +44,12 @@ Object.defineProperty(globalThis, "ViceRenderer", {
   set(renderer) {
     Object.defineProperty(globalThis, "ViceRenderer", {value:renderer, configurable:true});
     const awards = renderer.prototype.awards;
+    const finishFrame = renderer.prototype.finishFrame;
     const bind = renderer.prototype.bind;
+    renderer.prototype.finishFrame = function(...args) {
+      window.sceneSamples = this.gl.getParameter(this.gl.SAMPLES);
+      return finishFrame.apply(this,args);
+    };
     renderer.prototype.bind = function(unit,key) {
       window.releaseTextures.add(key);
       return bind.call(this,unit,key);
@@ -169,6 +174,10 @@ def desktop(browser):
     callout = page.locator("#callout.countdown")
     callout.get_by_text("3",exact=True).wait_for()
     assert callout.evaluate("el => parseFloat(getComputedStyle(el).fontSize)") >= 90
+    assert callout.evaluate("""el => {
+      const r=el.getBoundingClientRect();
+      return Math.abs(r.x+r.width/2-innerWidth/2)<1 && Math.abs(r.y+r.height/2-innerHeight/2)<1;
+    }""")
     shot(page,"grid")
     page.evaluate("trustedKeys.clear(); frameStamps.length = 0")
     state,deployed = drive(page)
@@ -180,6 +189,10 @@ def desktop(browser):
     assert {"stage","stageNormals","street"} <= set(page.evaluate("[...releaseTextures]"))
     assert set(page.evaluate("[...renderedKartSkins]")) == set(range(5))
     assert page.locator("#world").evaluate("(canvas) => canvas.getContext('webgl2').getError()") == 0
+    if HARDWARE:
+        samples = page.evaluate("window.sceneSamples")
+        assert samples in (2,4),samples
+        print(f"HDR scene: {samples}× MSAA.",flush=True)
     assert "ocean-roulette.webp" in page.locator(".item-dial").evaluate("(el) => getComputedStyle(el).backgroundImage")
     assert "Personal best" in page.locator("#record").text_content()
     assert int(page.locator("#standings .you strong").inner_text()) == state["position"]

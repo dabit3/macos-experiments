@@ -64,10 +64,13 @@ nav:has(.menu-button:is(:hover,:focus-visible)) .menu-button.primary:not(:hover,
 .callout{left:50%;top:26%;transform:translate(-50%,-50%) rotate(-4deg);width:max-content;max-width:90%;text-align:center;letter-spacing:.025em;font:clamp(35px,6.7vw,87px)/1 Vice;text-transform:uppercase;filter:drop-shadow(3px 6px 0 #15102e) drop-shadow(0 4px 9px #100a25);--callout-light:#fff9df;--callout-dark:#ffad44}
 .callout span{display:block;padding:.08em .12em;background:linear-gradient(var(--callout-light) 22%,var(--callout-dark) 83%);background-clip:text;color:transparent;-webkit-text-stroke:.083em #19122d;paint-order:stroke fill}
 .callout.flash{animation:callout-in .32s cubic-bezier(.12,.91,.32,1.2) both}
-.callout.countdown{top:45%;font-size:clamp(90px,min(19vw,25vh),245px);letter-spacing:.01em;pointer-events:none}
+.callout.countdown{top:50%;font-size:clamp(90px,min(19vw,25vh),245px);letter-spacing:.01em;pointer-events:none}
+.callout.countdown.flash{animation:none}
+.callout.countdown.flash span{animation:countdown-in .32s cubic-bezier(.12,.91,.32,1.2) both}
 .callout[data-tone=cyan]{--callout-light:#edfff7;--callout-dark:#42edec}
 .callout[data-tone=pink]{--callout-light:#fff6ef;--callout-dark:#ff719e}
 @keyframes callout-in{from{translate:20px 22px;scale:.62}to{translate:0 0;scale:1}}
+@keyframes countdown-in{from{scale:.62}to{scale:1}}
 @keyframes pop{from{scale:.64;opacity:.1}to{scale:1;opacity:1}}
 .place.shift,.lap-label.advance{transform-origin:right;animation:hud-punch .32s ease-out both}
 @keyframes hud-punch{0%{scale:.86;filter:brightness(1.85)}42%{scale:1.14}100%{scale:1;filter:none}}
@@ -152,4 +155,4 @@ nav:has(.menu-button:is(:hover,:focus-visible)) .menu-button.primary:not(:hover,
   .overlay{padding-block:13px}
   .overlay h2{font-size:49px}
 }
-@media(prefers-reduced-motion:reduce){.cover,.callout.flash,.place.shift,.lap-label.advance,#standings li,.item-icon{animation:none}}
+@media(prefers-reduced-motion:reduce){.cover,.callout.flash,.callout.countdown.flash span,.place.shift,.lap-label.advance,#standings li,.item-icon{animation:none}}
