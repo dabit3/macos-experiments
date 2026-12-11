@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 from chunk_stitcher import SIZE
 from nb_fal import ROOT, render
 from pose_guides import MOTION, motion_guide
-from postprocess import atlas, pixel_art
+from postprocess import atlas, keyed, pixel_art
 from spectrogram_to_audio import convert
 
 ASSETS = ROOT / "assets"
@@ -38,6 +38,12 @@ SURFACES = {
 MARKERS = {"detective": [(84, 84)], "clue": [(77, 64), (46, 47), (23, 32)],
            "hostile": [(18, 50), (22, 19), (51, 22), (68, 57), (40, 74), (69, 77)],
            "extract": [(82, 86)]}
+FIELD_MARKERS = {
+    **MARKERS,
+    "clue": [(77, 64), (46, 47), (29, 52)],
+    "hostile": [(18, 50), (53, 31), (51, 22), (68, 57), (40, 74), (69, 77)],
+}
+ARCADE_FOOTPRINT = ((600, 447), (900, 435), (936, 454), (847, 510), (737, 529), (606, 491))
 CAST = {
     "detective": "tall detective in black split-tail rain trench coat, pale face, sleek dark haircut, cyan collar and giant steel ion pistol",
     "stalker": "lean synthetic in off-white poncho, oxidized black legs and feral red visor, elongated metal gauntlets",
@@ -97,10 +103,14 @@ def plan():
     image.save(PLAN)
     solid = [bytes.fromhex(SURFACES[name][1:]) for name in ("roof", "kiosk", "bollard", "planter")]
     walls = image.load()
-    grid = ["".join("1" if bytes(walls[project(x, y)]) in solid else "0" for x in range(101)) for y in range(101)]
+    footprints = Image.new("1", SIZE)
+    ImageDraw.Draw(footprints).polygon(ARCADE_FOOTPRINT, fill=1)
+    blocked = footprints.load()
+    grid = ["".join("1" if blocked[point] or bytes(walls[point]) in solid else "0"
+                    for point in (project(x, y) for x in range(101))) for y in range(101)]
     for file, data in [
         (PLAN.with_name("surface_legend.json"), SURFACES),
-        (PLAY / "sector.js", {"walls": grid, "markers": MARKERS}),
+        (PLAY / "sector.js", {"walls": grid, "markers": FIELD_MARKERS}),
     ]:
         value = json.dumps(data, indent=2)
         file.write_text(("window.SECTOR = " + value + ";" if file.suffix == ".js" else value) + "\n")
@@ -148,6 +158,22 @@ def result_plate(item):
     alpha.putdata([0 if r > 145 and b > 145 and g < min(r, b) * .48 else 255 for r, g, b, _ in art.getdata()])
     art.putalpha(alpha)
     art.crop(alpha.getbbox()).save(PLAY / f"{name}.webp", lossless=True)
+
+
+def menu_selector():
+    raw = render("edit", RAW / "ui-selector.png",
+                 "One small, crisp arcade pixel-art menu cursor: a narrow gilded feather curling into "
+                 "a right-facing spear point with a teal enamel inlay, weathered bronze pixels and two "
+                 "small warm highlights. Like a tiny hand-painted ornamental weapon tip, not a button, "
+                 "no backing, border, letters, text, gradient or light bloom. Exactly one small object "
+                 "in a flat pure #FF00FF field. Match the reference's restrained game art.",
+                 [STYLE], "3:2")
+    art = keyed(Image.open(raw))
+    alpha = art.getchannel("A").point(lambda value: 255 if value > 128 else 0)
+    art.putalpha(alpha)
+    art = art.crop(alpha.getbbox())
+    art.thumbnail((36, 24), Image.Resampling.BOX)
+    art.save(PLAY / "selector.webp", lossless=True)
 
 
 def character_design(item):
@@ -276,10 +302,11 @@ def main():
         interface()
         with ThreadPoolExecutor(max_workers=2) as jobs:
             list(jobs.map(result_plate, RESULT_PLATES.items()))
+        menu_selector()
     (PLAY / "atlases.js").write_text(f"window.ATLASES = {{character: [{len(MOTION) * 4}, 4], gadget: [2, 2]}};\n")
     textures = [folder / f"{name}.webp" for folder in (PLAY, NORMALS)
                 for name in ("market", *CAST, *GADGETS, *EXTRA_EFFECTS)]
-    textures.extend(PLAY / f"{name}.webp" for name in (*INTERFACE, *RESULT_PLATES))
+    textures.extend(PLAY / f"{name}.webp" for name in (*INTERFACE, *RESULT_PLATES, "selector"))
     if all(file.exists() for file in textures):
         offline = {file.relative_to(ASSETS).as_posix(): "data:image/webp;base64," + b64encode(file.read_bytes()).decode("ascii")
                    for file in textures}

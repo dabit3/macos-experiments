@@ -22,7 +22,7 @@
     }
 
     async load() {
-      await Promise.all(["title", "logo", "portrait", "frame", "market", "victory", "defeat"].map(id => new Promise((resolve, reject) => {
+      await Promise.all(["title", "logo", "portrait", "frame", "market", "victory", "defeat", "selector"].map(id => new Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => { this.art[id] = img; resolve(); };
         img.onerror = reject;
@@ -67,7 +67,12 @@
 
     choice(id, text, y, bright = false) {
       const x = this.w / 2, span = Math.max(162, width(text, 2) + 52);
-      this.text((bright ? "> " : "  ") + text, x, y, 2, bright ? colors.gold : colors.paper, "center");
+      this.text(text, x, y, 2, bright ? colors.gold : colors.paper, "center");
+      const selector = this.art.selector;
+      if (bright && selector) {
+        const height = Math.round(25 * selector.height / selector.width);
+        this.ctx.drawImage(selector, Math.round(x - width(text, 2) / 2 - 34), Math.round(y + (14 - height) / 2), 25, height);
+      }
       this.target(id, x - span / 2, y - 8, span, 34);
     }
 

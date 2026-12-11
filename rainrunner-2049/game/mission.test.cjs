@@ -70,9 +70,19 @@ test("scanner requires proximity and cooldown; three fragments spawn all three e
   assert.deepEqual(new Set(m.enemies.map(e => e.type)), new Set(["stalker", "gunner", "warden"]));
 });
 
+test("the noodle arcade blocks travel and all field objectives are on the connected street", () => {
+  const m = new Mission(sector);
+  assert(m.solid(36, 41));
+  const accessible = [m.exit, ...m.evidence, ...m.sector.markers.hostile.map(([x, y]) => ({x, y}))];
+  for (const point of accessible) {
+    assert(!m.solid(point.x, point.y));
+    assert(m.route(m.player, point));
+  }
+});
+
 test("a gunner behind a kiosk routes around it rather than firing into it", () => {
   const m = new Mission(sector);
-  Object.assign(m.player, { x: 30, y: 43 });
+  Object.assign(m.player, { x: 30, y: 47 });
   m.ambush();
   const gunner = m.enemies.find(e => e.type === "gunner");
   Object.assign(gunner, { x: 30, y: 64, stun: 0, attack: 0 });
@@ -88,6 +98,7 @@ test("blaster and EMP can clear the ambush; winning requires reaching extraction
   const m = new Mission(sector);
   advanceToAmbush(m);
   const p = m.player;
+  Object.assign(p, { x: 73, y: 66 });
   const origin = { x: p.x, y: p.y };
   const close = m.enemies[0];
   Object.assign(close, { x: p.x + 5, y: p.y, stun: 100 });
@@ -96,8 +107,7 @@ test("blaster and EMP can clear the ambush; winning requires reaching extraction
   assert(close.stun > 1);
   run(m, .3);
   assert(distance(p, origin) > 9);
-  while (m.enemies.length) {
-    const enemy = m.enemies[0];
+  for (const enemy of [...m.enemies]) {
     m.enemies.forEach(e => { e.stun = 600; });
     Object.assign(p, origin);
     Object.assign(enemy, { x: p.x + 4, y: p.y + 3 });
