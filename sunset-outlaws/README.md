@@ -1,48 +1,38 @@
-# Sunset Outlaws: Drift & Turf
+# Sunset Outlaws — Ocean Drive
 
-A top-down arcade racer set in Del Sol, a fictional beachside block at golden hour. Claim three contracts in one run to take the district: race the Ocean Drive checkpoints, wreck Heatwave's two-car convoy, and hold the Lockdown ring for ten seconds. In between, free-roam or spend cash at Nightshift on nitro, armor, and paint.
+Eight karts, three laps, and one golden-hour sprint from Ocean Drive through Solar Causeway and the Neon District. Cut across the pack for question-mark boxes, collect chips, and chain drifts for blue, orange, and purple mini-turbos.
 
 ## Play
 
-Open **`game/index.html`** in a modern browser with WebGL 2 enabled. Keep the `game/` folder intact: all art and audio are local, and opening the file does not need a web server. To serve it instead, run from `sunset-outlaws/`:
+Open **`game/index.html`** in a modern browser with WebGL2 enabled. Everything is local. Alternatively:
 
 ```sh
 python3 -m http.server 8069 --directory game
+python3 pipeline/package.py sunset-outlaws.html
 ```
 
-Then open [localhost:8069](http://localhost:8069/).
-
-For a single shareable file, run `python3 pipeline/package.py sunset-outlaws.html` and open the output. The packager uses only the Python standard library.
+The first command serves [localhost:8069](http://localhost:8069/). The second creates a portable, offline HTML file.
 
 | Action | Keyboard | Standard gamepad |
 |---|---|---|
-| Drive toward a direction | Arrow keys or WASD | Left stick or D-pad |
-| Drift and regenerate charge | Space | LB |
-| Nitro | Shift | RT |
-| Ram | Q | RB |
-| Pulse and stun nearby rivals | E | X |
-| Interact with a marker or the garage | F | A |
-| Restart the run | R | Menu |
+| Accelerate / brake | ↑ / ↓ or W / S | RT / LT (or A / B) |
+| Steer | ← / → or A / D | Left stick or D-pad |
+| Hop / hold to drift / air trick | Space or Shift | LB or RB |
+| Use item | X or E | X |
 
-On a touch screen, use the directional pad and ability buttons. You can press a direction and an ability at the same time. Local best scores update only when a run ends.
+Touch controls support simultaneous presses. Turn while holding drift to charge a mini-turbo and release to boost. Tap hop again after hitting a ramp to land with a trick boost. Boxes can roll a straight green shell, homing red shell, Jet Soda boost, oil slick, or protective Sun Star.
 
-## Art, audio, and builds
+## Art and audio
 
-`assets/style/style_key.png` is the canonical Nano Banana 3 style image. `assets/plan/` contains the flat semantic atlas and color legend. The plan drives collision, spawn and contract markers, the minimap, and registration of street art; the painted environment does not define collision.
+Nano Banana 3 generated the key art and title mark, sky, art-deco facade and ground material atlases, prop and item atlases, kart turnaround, and painted spectrograms. Dense Perception supplied normal maps for the road, sidewalks, sand, and buildings. The game uses a procedural 3D kart mesh based on the turnaround so every angle stays consistent in motion. The circuit spline in `game/race.js` is the shared geometry source for the track, race rules, minimap, and AI. Web Audio layers the reconstructed Griffin–Lim samples and music loop with a synthesized engine and countdown.
 
-The shipped build uses a palette-locked render of the style image, two overlapping edited environment chunks, four vehicle turnaround and eight-direction sets, and four six-frame ability sheets. Fal's dense-perception output supplies the matching normal maps. The WebGL 2 shader lights the scene and atlases with the headlights, neon garage, patrol cars, and ability flashes. The sound for each ability is drawn in the bottom quarter of its sheet, then converted to WAV by seeded Griffin–Lim reconstruction and decoded by Web Audio. There is no generated background music.
-
-To regenerate, install the pipeline-only dependencies and make a fal key available as `FAL_KEY` in your shell:
+To regenerate assets, make a Fal key available as `FAL_KEY` and run:
 
 ```sh
 python3 -m pip install -r pipeline/requirements.txt
-python3 pipeline/build.py style
-python3 pipeline/build.py world
-python3 pipeline/build.py vehicles
-python3 pipeline/build.py effects
-python3 pipeline/package.py --textures
+python3 pipeline/racer_art.py
 ```
 
-Endpoint IDs, palette, and audio frequency bounds are in `pipeline/config.json`. Requests cache their original outputs under the ignored `assets/raw/`; post-processing is repeatable on those inputs, while new fal calls can return different paintings. Chunks are stitched from west to east using the prior overlap as a guide, then street texture and striping are registered to the semantic mask. Normals have the style key appended as a reference strip outside the target image, because dense perception accepts one image; the strip is cropped off before slicing.
+Endpoint IDs are in `pipeline/config.json`. Cached generations in `assets/raw/racer/` are ignored by Git. `python3 pipeline/racer_art.py bundle` packs the current race assets into the runtime script for offline loading. Font and renderer licenses are included in `game/assets/`.
 
-Run the simulation tests with `node --test game/sim.test.cjs`.
+Run the race tests with `node --test game/sim.test.cjs`.

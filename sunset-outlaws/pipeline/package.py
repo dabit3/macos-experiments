@@ -2,13 +2,14 @@ from argparse import ArgumentParser
 from base64 import b64encode
 from pathlib import Path
 import json
+from mimetypes import guess_type
 import re
 
 GAME = Path(__file__).resolve().parents[1] / "game"
 
 
 def data(path):
-    return "data:image/png;base64," + b64encode((GAME / path).read_bytes()).decode()
+    return "data:" + (guess_type(path)[0] or "application/octet-stream") + ";base64," + b64encode((GAME / path).read_bytes()).decode()
 
 
 def write_textures():

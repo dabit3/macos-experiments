@@ -1,0 +1,130 @@
+import argparse
+import base64
+from concurrent.futures import ThreadPoolExecutor
+import json
+
+import numpy as np
+from PIL import Image
+
+from fal_client import ROOT, generate, image_ref, paint
+from spectrogram_to_audio import synthesize
+
+RAW = ROOT / "assets/raw/racer"
+OUT = ROOT / "game/assets"
+STYLE = ROOT / "assets/style/vice_key.png"
+KEY_PROMPT = ("Canonical premium arcade kart racing key art: a low chase camera behind an orange dune kart "
+              "with wide tires, roll cage, and bright blue boost sparks. A pack of colorful karts races along "
+              "a sweeping Ocean Drive in retrofuturist Miami Beach: pastel art deco hotels and angled neon "
+              "signs, tropical palms with long shadows, hibiscus, striped umbrellas, and cyan ocean beyond "
+              "the beach railings. Rich late-afternoon sunlight from the right. Detailed stylized 3D game art "
+              "with vivid color, clear silhouettes, and strong velocity. Leave the left third comparatively "
+              "dark for title graphics. No UI, lettering, logos, or watermarks.")
+PROMPTS = {
+    "sky": ("A seamless panoramic game sky panorama. Only sky above a perfectly flat clear ocean horizon on the BOTTOM 12%, no sun disk, no roads or buildings or trees. Exquisite hand-painted highly detailed warm South Florida golden-hour cumulus clouds, dramatic pink blush illuminated by peach sunlight in the low center-left, clean cobalt and dreamy lavender high above. The cloud formations are soft but rich with crisp internal detail, saturation as reference. Wide outdoor location establishing shot.", "21:9"),
+    "facades": ("A game texture atlas of exactly 3 columns and 2 rows, each cell completely filled edge-to-edge by a flat square front elevation of a South Beach art deco building facade. Orthographic material render face on, zero perspective, no sides or roof visible and no background. No letters. Row 1 left pastel shell-pink deco hotel with horizontal turquoise neon and bright dark teal windows, center pale ivory yellow art-deco hotel with mint windows and lavender arches, right teal and periwinkle ocean hotel with cream ribbing. Row 2 left salmon and yellow pastel condo with blue glass, middle cerulean high rise with saturated aqua window glazing and ribbons, right cream deco driving club with crimson plinth and repeating balconies. Palatial ornamental detail and cohesion with reference. Absolute rigid equal size grid, no gutters, no margins, no frames.", "3:2"),
+    "props": ("Exactly four separate video game sprite shapes in a strict 2x2 grid with one prop centered in each square quadrant. Top left tall single slender Florida palm tree about 8m with elegant curved trunk, lush fine leaflets grouped into sweeping fronds. Top right broad shorter coconut palm tree with thick curved trunk deep green gold lit leaflets. Bottom left dense low hibiscus hedge with emerald leaves and coral blooms. Bottom right elegant South Beach striped turquoise and white beach parasol on slender pole. Entire silhouettes visible, not cropped, pure flat vivid key-magenta #ff00ff background without shadows, lettering or borders; no magenta in the props. Ultra clean detailed contemporary stylized video game painted realism, warm late afternoon key light.", "1:1"),
+    "materials": ("Seamless texture atlas exactly 2x2 same size cells edge-to-edge. Game PBR orthographic straight-down swatches with flat diffuse lighting, no depth perspective or drop shadows, strictly tileable. Top-left finely textured smooth clean slate-purple dark gray asphalt with faint tire dust and small aggregate, NO paint or lines. Top-right pale pink and warm ivory concrete aggregate tiles used in Miami sidewalks. Bottom-left pale peachy white South Beach sand with tiny ripples, bright warm and subtle. Bottom-right saturated South Florida sea surface in deep cyan turquoise, fine repeating stylized glint structure with cyan and cream ripples, no horizon or objects. Match reference game colors, no hard black lines, no gutters, no words.", "1:1"),
+    "wordmark": ("Create a bespoke distinctive polished premium game LOGO that literally reads SUNSET OUTLAWS. ONLY those two correctly spelled words in two wide centered lines. Top line SUNSET, larger bottom line OUTLAWS. Late 80s Florida arcade racing brand, fiercely forward tilted, chunky wide custom racing block letters with sculpted off-white, pale apricot and salmon surfaces, tiny turquoise accent notch, sharp square angular glyphs and cool deep navy extruded paper-cut drop shadow, explosive kinetic slanted layout. Absolutely NO other words, signage, icons, figures, gradients or sparkles outside the mark. Whole logo centered with clear margins on flat pure key-magenta #ff00ff field; do not use magenta in lettering.", "4:3"),
+    "kart": ("Single vivid orange street kart with wide black slick tires, low body, tow hook, cyan headlights, visible central seat and gold open-face helmet of driver. Exactly four orthographic views in equal 2x2 grid: front three-quarter, rear three-quarter, left side, top down. Industrial toy hero design in an incredible modern arcade racer. No lettering or frames or shadows outside kart. Flat exact pure #ff00ff background. Keep each complete silhouette inside its quadrant.", "1:1"),
+    "items": ("Six game item icons in strict equally sized grid 3 columns and 2 rows, isolated with generous padding. Top row: green aerodynamic turtle-shell-inspired toy bumper projectile with white rim; red aerodynamic bumper projectile with white rim and tiny fins; shiny turquoise soda nitro bottle with pink lightning decal. Bottom row: ludicrous black-and-yellow leaking oil can with drip; bright gold five point star with sunglasses; gold casino chip with carved letter S. Each item stylized rendered handheld vinyl toy with cast shadows inside silhouette, consistent elevated 3/4 camera and warm highlights, no labels, no UI frame or borders, flat #ff00ff background. Do not use magenta on objects.", "3:2"),
+    "audio_sheet": ("Six sound-effect spectrograms — nothing else. A 3 columns by 2 rows equal cells atlas. Each panel completely black with only the painted sound spectrum, no labels, ticks, grids, margins or frames. Time runs left to right for 0.55s, frequency runs from 80Hz bottom to 10kHz top on log scale. Row 1 col 1 a short chunky ascending laser chirp with a harmonic at twice the frequency; col 2 two stacked peaks and upward low engine woosh; col 3 broadband bright burst at 10% decaying down with low rumble. Row 2 col 1 a short staccato high click with grain; col 2 running series of double thin bright bands, drift tire scrape; col 3 sharp impact into long curving bright bass note. Color and white amplitude on pure black, no fade around edges outside the signal.", "3:2"),
+    "music_sheet": ("Paint one continuous wide rectangular audio spectrogram on pure black. No landscape, no subject, no text, no margins, no grid. Time left to right is an exactly 4-second loop of 120 BPM 1980s Miami synthwave video-game bass line. Frequency bottom-to-top is logarithmic 80Hz to 10kHz. Warm magenta and cyan spectral intensity. Eight evenly spaced warm bursts at 100–170Hz with long horizontal bands at 220, 440 and 660 Hz in groups, additional ascending thin horizontal ribbons from 500 to 1300 Hz in a four-note repeating phrase, bright fine snare transients at about 25% and 75%, soft hi hat dithering above 5000 Hz. Full width black background and sparse contrast. Electronics visualization, no lettering.", "4:1"),
+}
+
+
+def atlas(image, cols, rows):
+    return [image.crop((round(x*image.width/cols), round(y*image.height/rows),
+                       round((x+1)*image.width/cols), round((y+1)*image.height/rows)))
+            for y in range(rows) for x in range(cols)]
+
+
+def keyed(image):
+    pixels = np.array(image.convert("RGB"), dtype=np.int16)
+    r,g,b = pixels.transpose(2,0,1)
+    excess = np.minimum(r,b) - g
+    mask = (r > 140) & (b > 125) & (excess > 52)
+    alpha = np.uint8(~mask) * 255
+    pixels[mask] = 0
+    return Image.fromarray(np.dstack((pixels.astype(np.uint8), alpha)), "RGBA")
+
+
+def export(im, key, size, alpha=False, crop=False):
+    if alpha:
+        im = keyed(im)
+        if crop and im.getbbox():
+            im = im.crop(im.getbbox())
+    im.thumbnail(size, Image.Resampling.LANCZOS)
+    path = OUT / f"race-{key}.{'png' if alpha else 'webp'}"
+    if alpha:
+        im.save(path, optimize=True)
+    else:
+        im.convert("RGB").save(path, quality=89, method=6)
+    return path
+
+
+def normals(path):
+    image = Image.open(path).convert("RGB")
+    strip = image.height//8
+    guide = Image.new("RGB", (image.width, image.height+strip), "#808080")
+    guide.paste(image, (0,0))
+    guide.paste(Image.open(STYLE).convert("RGB").resize((strip*2,strip)), (0,image.height))
+    guide_file = RAW / f"{path.stem}-normal-input.png"
+    guide.save(guide_file)
+    f = generate("normals", RAW / f"{path.stem}-normal.png",
+                 {"image_url":image_ref(guide_file), "task":"surface_normals", "resolution":"2K",
+                  "prompt":"Keep every position aligned. The far bottom small strip is only style reference. Translate the upper atlas one-to-one into a camera-space surface normal atlas, flat areas RGB 128 128 255."},
+                 field="image")
+    result=Image.open(f).convert("RGB")
+    return result.crop((0,0,result.width,round(result.height*image.height/(image.height+strip))))
+
+
+def produce(name):
+    prompt, ratio = PROMPTS[name]
+    raw = paint(RAW / f"{name}.png", prompt, STYLE, ratio=ratio)
+    im = Image.open(raw)
+    if name in ("sky","wordmark","kart"):
+        export(im,name,(1600,800) if name=="sky" else (1050,850),alpha=name!="sky",crop=name=="wordmark")
+    elif name in ("facades","materials","props","items"):
+        cols,rows = (3,2) if name in ("facades","items") else (2,2)
+        for i,tile in enumerate(atlas(im,cols,rows)):
+            max_size=(360,360) if name in ("facades","materials") else (300,300)
+            export(tile,f"{name}-{i}",max_size,alpha=name in ("props","items"),crop=True)
+        if name in ("facades","materials"):
+            for i,tile in enumerate(atlas(normals(raw),cols,rows)):
+                export(tile,f"{name}-n{i}",(360,360))
+    elif name == "audio_sheet":
+        for snd,spectrum in zip(("coin","boost","hit","item","drift","go"),atlas(im,3,2)):
+            synthesize(spectrum, OUT / f"race-{snd}.wav", .56)
+    elif name == "music_sheet":
+        synthesize(im, OUT / "race-music.wav", 4)
+
+
+def bundle():
+    textures={}
+    audio={}
+    for path in sorted(OUT.glob("race-*")):
+        key=path.stem[5:]
+        data=base64.b64encode(path.read_bytes()).decode()
+        if path.suffix in (".webp",".png"):
+            textures[key]="data:image/"+path.suffix[1:]+";base64,"+data
+        elif path.suffix==".wav":
+            audio[key]=data
+    (OUT/"racer.js").write_text("globalThis.RACE_ART="+json.dumps(textures,separators=(",",":"))+
+                               ";\nglobalThis.RACE_AUDIO="+json.dumps(audio,separators=(",",":"))+";\n")
+
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("assets", nargs="*", help="Names to generate (all if omitted); bundle skips fal calls")
+    args=parser.parse_args()
+    RAW.mkdir(parents=True,exist_ok=True)
+    if args.assets != ["bundle"]:
+        paint(STYLE, KEY_PROMPT, ratio="16:9")
+        export(Image.open(STYLE), "key", (1800,1020))
+        with ThreadPoolExecutor(max_workers=5) as workers:
+            list(workers.map(produce,args.assets or list(PROMPTS)))
+    bundle()
+
+
+if __name__=="__main__":
+    main()

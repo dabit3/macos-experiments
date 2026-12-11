@@ -2,105 +2,70 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#15151f">
-  <title>Sunset Outlaws: Drift &amp; Turf</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#111326">
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
-  <script defer src="assets/map.js"></script>
-  <script defer src="assets/audio.js"></script>
-  <script defer src="assets/textures.js"></script>
-  <script defer src="sim.js"></script>
-  <script defer src="render.js"></script>
+  <title>Sunset Outlaws</title>
+  <script defer src="assets/three.min.js"></script>
+  <script defer src="assets/racer.js"></script>
+  <script defer src="race.js"></script>
+  <script defer src="vice.js"></script>
   <script defer src="game.js"></script>
 </head>
-<body>
-  <main id="cabinet" aria-label="Sunset Outlaws game">
-    <canvas id="world" aria-label="Driving view" tabindex="0"></canvas>
-    <canvas id="ink" aria-hidden="true"></canvas>
-    <section id="hud" hidden aria-label="Driving dashboard">
-      <header class="hud-head">
-        <div class="hud-brand">SUNSET<span> OUTLAWS</span><small>◆ &nbsp; DRIFT &amp; TURF</small></div>
-        <div class="mission"><small id="mission-type">FREE ROAM • 01</small><strong id="mission-text">Find a contract</strong><span id="mission-detail">Drive to a marker and press F</span></div>
-        <div class="head-actions"><button id="mute" aria-label="Mute audio" title="Toggle sound" type="button">♪</button><button id="restart" aria-label="Restart run" title="Restart (R)" type="button">↻</button></div>
-      </header>
-      <div class="gauges panel">
-        <div class="velocity"><output id="speed">000</output><small> MPH</small></div>
-        <div class="meter"><span>ARMOR</span><i><b id="armor"></b></i></div>
-        <div class="meter"><span>CHARGE</span><i><b id="charge"></b></i></div>
-        <div class="wallet"><span id="cash">$120</span><span id="turf">0 / 3 TURF</span></div>
-      </div>
-      <div class="radar panel"><span>DEL SOL <b>▲ N</b></span><canvas id="map" width="150" height="90" aria-label="District minimap"></canvas></div>
-      <div id="alert" role="status" aria-live="polite"></div>
-      <div id="nearby"></div>
-      <div id="abilities" aria-label="Ability charge"></div>
-      <div class="touch" aria-label="Touch controls">
-        <div class="dpad">
-          <button type="button" data-control="up" aria-label="Drive up">▲</button>
-          <button type="button" data-control="left" aria-label="Drive left">◀</button>
-          <button type="button" data-control="down" aria-label="Drive down">▼</button>
-          <button type="button" data-control="right" aria-label="Drive right">▶</button>
-        </div>
-        <div class="touch-actions">
-          <button type="button" data-control="action" aria-label="Interact">USE</button>
-          <button type="button" data-control="drift">DRIFT</button>
-          <button type="button" data-control="boost">NITRO</button>
-          <button type="button" data-control="ram">RAM</button>
-          <button type="button" data-control="pulse">PULSE</button>
-        </div>
-      </div>
-    </section>
-    <section id="title" class="overlay">
-      <header class="mast"><span>◆ &nbsp; OUTLAW MOTOR CLUB</span><span>DEL SOL COAST <b>//</b> EST. 1989</span></header>
-      <div class="title-content">
-        <div class="kicker"><span></span> THE COAST IS YOURS</div>
-        <h1>Sunset<br>Outlaws<span>.</span></h1>
-        <div class="subtitle">DRIFT <span>&amp;</span> TURF</div>
-        <p>One city block. Three crews. Take the coast before the lights go out.</p>
-        <div class="title-actions"><button autofocus class="primary" id="play" type="button">START ENGINE <span>↗</span></button><button class="secondary" id="help" type="button">HOW TO PLAY</button></div>
-        <div class="record" id="record">◆ &nbsp; LOCAL BEST &nbsp; —</div>
-      </div>
-      <footer class="title-footer"><span><b>01</b> &nbsp; THE DEL SOL TAKEOVER</span><span>STREET SPRINTS &nbsp; / &nbsp; CONVOY CLASHES &nbsp; / &nbsp; TURF WARS</span></footer>
-    </section>
-    <section id="guide" class="overlay veil" hidden>
-      <div class="dialog panel">
-        <div class="kicker">DRIVER’S BRIEFING</div><h2>Take the coast.</h2>
-        <p>Claim all three contracts in a single run. Armor at zero ends the run; visit the Nightshift garage to upgrade and change paint.</p>
-        <dl class="controls">
-          <dt>Drive</dt><dd>WASD / arrows / left stick</dd>
-          <dt>Drift · rebuild charge</dt><dd>Space / LB</dd>
-          <dt>Nitro · burst of speed</dt><dd>Shift / RT</dd>
-          <dt>Ram · damage on impact</dt><dd>Q / RB</dd>
-          <dt>Pulse · stun nearby rivals</dt><dd>E / X</dd>
-          <dt>Interact · marker or garage</dt><dd>F / A (or USE)</dd>
-          <dt>Browse garage upgrades</dt><dd>↑ / ↓ on pad or stick, A to confirm</dd>
-          <dt>Restart</dt><dd>R / Menu</dd>
-        </dl>
-        <button id="back" class="primary" type="button">BACK TO TITLE <span>↗</span></button>
-      </div>
-    </section>
-    <section id="shop" class="overlay veil" hidden>
-      <div class="dialog panel">
-        <div class="kicker">DEL SOL / GARAGE 01</div><h2>Nightshift.</h2>
-        <p id="shop-cash"></p>
-        <div class="shop-grid">
-          <img src="assets/outrider_design.png" alt="Outrider street coupe turnaround">
-          <div>
-            <button class="shop-item" type="button" data-upgrade="0"></button>
-            <button class="shop-item" type="button" data-upgrade="1"></button>
-            <button class="shop-item" type="button" data-upgrade="2"></button>
-          </div>
-        </div>
-        <button id="leave" class="primary" type="button">BACK TO STREET <span>↗</span></button>
-      </div>
-    </section>
-    <section id="result" class="overlay veil" hidden>
-      <div class="dialog panel result">
-        <div id="result-label" class="kicker"></div><h2 id="result-title"></h2><p id="result-copy"></p>
-        <div class="result-stats"><div><small>SCORE</small><strong id="result-score"></strong></div><div><small>LOCAL BEST</small><strong id="result-best"></strong></div></div>
-        <button id="retry" class="primary" type="button">RUN IT BACK <span>↗</span></button><button id="to-title" class="secondary" type="button">TITLE</button>
-      </div>
-    </section>
-    <div id="fatal" class="overlay veil" hidden><div class="dialog panel"><h2>Engine offline.</h2><p id="fatal-message"></p></div></div>
+<body data-mode="title">
+  <canvas id="world" aria-label="Ocean Drive kart racing circuit"></canvas>
+  <div id="speedlines" aria-hidden="true"></div>
+  <button id="sound" aria-label="Mute audio" title="Mute audio">♫</button>
+  <main id="title" class="screen" aria-label="Sunset Outlaws">
+    <div class="title-titling">
+      <p class="eyebrow"><span>◢</span> SUNSTATE KART LEAGUE <span>◣</span></p>
+      <img id="wordmark" alt="Sunset Outlaws">
+      <h1>OCEAN DRIVE</h1>
+      <button id="start" class="go action">PRESS START <i>❯</i></button>
+      <div class="deck"><b>01</b><span>GRAND PRIX</span><b>03</b><span>LAPS</span><b>08</b><span>RIVALS &amp; YOU</span></div>
+    </div>
+    <div class="title-serial">FL / <b>25°47′ N</b> <i></i> <b>MIAMI COAST</b></div>
   </main>
+  <section id="select" class="screen" aria-label="Kart selection" hidden>
+    <div class="select-copy">
+      <p class="eyebrow">01 / OCEAN DRIVE GRAND PRIX</p>
+      <h2>CHOOSE<br>YOUR KART</h2>
+      <div id="swatches" aria-label="Kart colors"></div>
+      <output id="kart-name">MAKO</output>
+      <button id="race" class="go action">LET'S RACE <i>❯</i></button>
+    </div>
+    <p class="prompts"><kbd>↑</kbd><kbd>↓</kbd> DRIVE <kbd>←</kbd><kbd>→</kbd> STEER <kbd>SPACE</kbd> HOP / DRIFT <kbd>X</kbd> ITEM</p>
+  </section>
+  <section id="intro" class="screen" aria-label="Track preview" hidden>
+    <div class="track-banner"><span>CIRCUIT 01 / SUNSTATE LEAGUE</span><h2>OCEAN DRIVE</h2><p>03 LAPS <i></i> 08 RACERS</p></div>
+    <button id="skip" class="action">SKIP <kbd>↵</kbd></button>
+  </section>
+  <section id="hud" class="screen" aria-label="Race HUD" hidden>
+    <div id="item-frame"><img id="item" alt=""><span id="item-empty">?</span><kbd id="item-key">X</kbd></div>
+    <div id="cash"><img id="chip" alt=""><output id="count">00</output></div>
+    <div id="lap-wrap"><span>LAP</span><div><output id="lap">1</output><small> / 3</small></div><output id="clock">0:00.00</output></div>
+    <svg id="map" role="img" aria-label="Track minimap" viewBox="0 0 174 176"></svg>
+    <div id="place" aria-label="Current position"><output id="rank">5</output><sup id="ordinal">TH</sup></div>
+    <output id="callout" aria-live="polite"></output>
+    <output id="countdown" aria-live="polite"></output>
+    <div class="prompts race-prompts"><kbd>↑</kbd> GAS <kbd>SPACE</kbd> DRIFT <kbd>X</kbd> ITEM</div>
+    <div id="touch" aria-label="Touch driving controls">
+      <div><button data-input="left" aria-label="Steer left">◀</button><button data-input="right" aria-label="Steer right">▶</button></div>
+      <div><button data-input="use" aria-label="Use item">?</button><button data-input="drift" aria-label="Hop or drift">◆</button><button data-input="go" aria-label="Accelerate">▲</button><button data-input="brake" aria-label="Brake">▼</button></div>
+    </div>
+  </section>
+  <section id="results" class="screen" aria-label="Race results" hidden>
+    <div class="results-copy">
+      <p class="eyebrow">OCEAN DRIVE / GRAND PRIX</p>
+      <h2 id="finish-title">FINISH!</h2>
+      <p id="record">PERSONAL BEST</p>
+      <dl id="splits"></dl>
+      <button id="again" class="go action">RACE AGAIN <i>❯</i></button>
+      <button id="back" class="action">CHANGE KART <i>↗</i></button>
+    </div>
+    <ol id="leaderboard" aria-label="Race standings"></ol>
+  </section>
+  <p id="unavailable" role="alert" hidden>WebGL2 is unavailable. Open Sunset Outlaws in a browser with hardware acceleration enabled.</p>
 </body>
 </html>

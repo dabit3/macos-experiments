@@ -1,75 +1,106 @@
-const { test } = require("node:test");
+const test = require("node:test");
 const assert = require("node:assert/strict");
-const { district, create, step, buy, nearby, ROUTE } = require("./sim.js");
-require("./assets/map.js");
-const map = district(globalThis.MAP);
-const tick = (s, input={}, seconds=1/60) => {
-  const frames=Math.round(seconds*60);
-  for(let i=0;i<frames;i++) step(s,{x:0,y:0,...input},1/60);
+const R = require("./race.js");
+const active = (seed) => {
+  const s = R.create(0, seed);
+  s.phase = "race";
+  return s;
 };
-const put=(s,p)=>Object.assign(s.p,p,{vx:0,vy:0});
+const go = (s, seconds, input={go:true}) => {
+  const events = [];
+  for (let t=0;t<seconds;t+=.02) {
+    R.step(s,input,.02);events.push(...s.events.filter(e=>e.id===0));
+  }
+  return events;
+};
 
-test("the semantic map supplies route, blocked curbs, and all contract markers",()=>{
-  assert.equal(map.pass(-1,0),false);
-  assert.equal(map.pass(30,558),false);
-  assert.equal(map.pass(225,218),false);
-  for(const [x,y] of ROUTE) assert.equal(map.pass(x,y),true);
-  for(const position of Object.values(map.zones)) assert.equal(map.pass(position.x,position.y),true);
-  assert.deepEqual(Object.keys(map.zones).sort(),["convoy","enforcer","garage","spawn","sprint"]);
+test("eight selectable karts are seeded and hold position through the capped countdown", () => {
+  const s=R.create(6), grid=s.cars.map(c=>c.s);
+  assert.equal(s.player.skin,6);
+  assert.equal(new Set(s.cars.map(c=>c.skin)).size,8);
+  R.step(s,{go:true},12);
+  assert.equal(s.time,.05);
+  assert.deepEqual(s.cars.map(c=>c.s),grid);
+  assert.equal(go(s,3.02).some(e=>e.type==="go"),true);
+  assert.equal(s.phase,"race");
 });
-test("driving, drifting, nitro, ramming, and the pulse consume the expected resources",()=>{
-  const s=create(map);
-  tick(s,{x:1},.5);
-  assert.ok(s.p.x>map.zones.spawn.x+35);
-  tick(s,{x:1,drift:true,boost:true,ram:true,pulse:true});
-  assert.deepEqual(s.events,["drift","boost","ram","pulse"]);
-  assert.equal(s.energy,40);
-  assert.ok(s.burst>0&&s.lunge>0);
-  tick(s,{x:1,drift:true});
-  assert.ok(s.energy>40);
+
+test("a held hop-and-drift charges through blue, orange, purple and releases a turbo", () => {
+  const s=active();
+  Object.assign(s.player,{speed:29,lane:-3,s:45});
+  const events=go(s,2.1,{go:true,steer:.47,drift:true});
+  assert.deepEqual(events.filter(e=>e.type==="spark").map(e=>e.value),[1,2,3]);
+  assert.equal(events[0].type,"hop");
+  R.step(s,{go:true},.02);
+  assert.equal(s.player.charge,0);
+  assert.ok(s.player.boost>1.6);
+  assert.equal(s.events.find(e=>e.type==="turbo"&&e.id===0).value,3);
 });
-test("garage upgrades and vanity selection cost only the advertised amounts",()=>{
-  const s=create(map);
-  tick(s,{x:-1},.55);
-  tick(s,{},.3);
-  assert.ok(Math.abs(s.p.y-map.zones.spawn.y)<1);
-  assert.equal(nearby(s),"garage");
-  assert.equal(buy(s,1),false);
-  tick(s,{action:true});
-  assert.equal(s.garage,true);
-  assert.equal(buy(s,1),true);
-  assert.equal(buy(s,0),false);
-  assert.equal(buy(s,2),true);
-  assert.equal(s.credits,50);
-  assert.equal(s.hp,125);
-  assert.equal(s.paint,1);
+
+test("pickup rolls deterministic items, rejects early fire, and launches shells", () => {
+  function pickup() {
+    const s=active(308), box=R.BOXES[0];
+    Object.assign(s.player,{s:box.s-1,lane:box.lane,speed:31});
+    R.step(s,{go:true},.02);
+    assert.ok(s.player.roll>0&&s.pickups[0]>0);
+    R.step(s,{go:true,use:true},.02);
+    assert.ok(s.player.item!==null);
+    return s;
+  }
+  const a=pickup(),b=pickup();
+  assert.equal(a.player.item,b.player.item);
+  a.player.item=1;
+  go(a,1.1);
+  const player=a.player, rival=a.cars[1];
+  Object.assign(rival,{s:player.s+6,lane:player.lane,shield:0,speed:14});
+  go(a,.22,{go:true,use:true});
+  assert.equal(player.item,null);
+  assert.ok(rival.spin>0);
 });
-test("the three contracts pay out and completing all three wins",()=>{
-  const s=create(map);
-  put(s,map.zones.sprint); tick(s,{action:true});
-  for(const [x,y] of ROUTE){put(s,{x,y});tick(s);}
-  assert.equal(s.done.sprint,true);
-  put(s,map.zones.convoy);tick(s,{action:true});
-  for(const enemy of s.enemies){enemy.x=s.p.x+18; enemy.y=s.p.y;}
-  tick(s,{pulse:true,ram:true},.2);
-  assert.equal(s.done.convoy,true);
-  put(s,map.zones.enforcer);tick(s,{action:true});
-  tick(s,{pulse:true},10.2);
-  assert.equal(s.done.enforcer,true);
-  assert.equal(s.run,"won");
-  assert.ok(s.score>=1100);
+
+test("the star blocks hits, oil is dropped behind, and soda boosts", () => {
+  const s=active(), p=s.player;
+  Object.assign(p,{item:4,s:70,lane:0,speed:27});
+  R.step(s,{go:true,use:true},.02);
+  assert.ok(p.shield>5);
+  s.shots.push({owner:1,item:0,s:p.s-2,lane:p.lane,speed:57,life:2});
+  go(s,.12);
+  assert.equal(p.spin,0);
+  p.item=3;
+  R.step(s,{go:true,use:true},.02);
+  assert.ok(s.shots.some(q=>q.item===3&&q.s<p.s));
+  go(s,.04);
+  p.item=2;
+  R.step(s,{go:true,use:true},.02);
+  assert.ok(p.boost>1.5);
 });
-test("contract failure can retry; abandoning turf can lose and reset is clean",()=>{
-  const s=create(map);
-  put(s,map.zones.sprint);tick(s,{action:true});
-  tick(s,{},20);
-  assert.equal(s.active,null);
-  assert.equal(s.run,"live");
-  put(s,map.zones.enforcer);tick(s,{action:true});
-  put(s,map.zones.spawn);tick(s,{},56);
-  assert.equal(s.run,"lost");
-  const reset=create(map);
-  assert.equal(reset.run,"live");
-  assert.equal(reset.score,0);
-  assert.deepEqual(reset.done,{});
+
+test("coins, pads, and ramp tricks award their corresponding race advantages", () => {
+  const s=active(),p=s.player,coin=R.COINS[0],pad=R.PADS[0],ramp=R.RAMPS[0];
+  Object.assign(p,{s:coin.s-1,lane:coin.lane,speed:29,money:9});
+  R.step(s,{go:true},.02);
+  assert.equal(p.money,10);
+  Object.assign(p,{s:pad.s-1,lane:pad.lane});
+  R.step(s,{go:true},.02);
+  assert.ok(p.boost>1);
+  Object.assign(p,{s:ramp.s-1,lane:ramp.lane,boost:0});
+  R.step(s,{go:true},.02);
+  assert.ok(p.air>.8);
+  R.step(s,{go:true,drift:true},.02);
+  assert.equal(p.trick,true);
+  go(s,.9);
+  assert.ok(p.boost>.7);
+});
+
+test("three ordered lap splits finish the race and preserve eight unique positions", () => {
+  const s=R.create();
+  go(s,3.01);
+  assert.ok(s.cars.some(c=>c.id!==0&&c.s>s.player.s));
+  for(let i=0;i<7000&&s.phase!=="finish";i++) R.step(s,{go:true},.02);
+  assert.equal(s.phase,"finish");
+  assert.equal(s.player.lap,3);
+  assert.equal(s.player.lapTimes.length,3);
+  assert.ok(Math.abs(s.player.finish-s.player.lapTimes.reduce((a,b)=>a+b,0))<.001);
+  assert.deepEqual(s.cars.map(c=>c.place).sort((a,b)=>a-b),[1,2,3,4,5,6,7,8]);
+  assert.equal(R.create().player.finish,null);
 });
