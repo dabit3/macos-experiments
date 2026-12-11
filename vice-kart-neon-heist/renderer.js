@@ -61,8 +61,6 @@
       color = mix(color, vec3(.058,.073,.104) + color * .22 + grit * .033 +
                   vec3(.025,.014,.038)*streak, wet);
       n = mix(n, vec3((grit-.5)*.19, (streak-.5)*.24, 1.), wet * .68);
-      float outside = min(min(uv.x, uv.y), min(1.-uv.x,1.-uv.y));
-      color = mix(vec3(.018,.034,.069), color, smoothstep(0.,.016,outside));
     } else {
       n.xy = vec2(n.x * direction.x - n.y * direction.y,
                   n.x * direction.y + n.y * direction.x);
@@ -99,6 +97,16 @@
   });
 
   class Renderer {
+    static camera(w, h, player) {
+      const zoom = Math.max(Math.min(w / 560, h / 520, 1.85), w / track.width, h / track.height);
+      const width = w / zoom, height = h / zoom;
+      const lead = Math.min(94, player.speed * .32);
+      const clampCenter = (center, span, size) => Math.max(span / 2, Math.min(size - span / 2, center));
+      const x = clampCenter(player.x + Math.cos(player.angle) * lead, width, track.width);
+      const y = clampCenter(player.y + Math.sin(player.angle) * lead, height, track.height);
+      return { x, y, width, height, zoom };
+    }
+
     constructor(surface, ink) {
       this.surface = surface;
       this.ink = ink;
@@ -203,11 +211,9 @@
         this.ink.width = iw;
         this.ink.height = ih;
       }
-      const p = race.player, zoom = Math.min(w / 560, h / 520, 1.85);
-      const cx = p.x + Math.cos(p.angle) * Math.min(94, p.speed * .32);
-      const cy = p.y + Math.sin(p.angle) * Math.min(94, p.speed * .32);
-      gl.uniform2f(u.viewport, w / zoom, h / zoom);
-      gl.uniform2f(u.camera, cx, cy);
+      const p = race.player, camera = Renderer.camera(w, h, p);
+      gl.uniform2f(u.viewport, camera.width, camera.height);
+      gl.uniform2f(u.camera, camera.x, camera.y);
       this.lights(race);
       this.bind(0, "coast");
       this.bind(1, "landNormal");
@@ -227,8 +233,8 @@
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      ctx.translate(w / 2 - cx * zoom, h / 2 - cy * zoom);
-      ctx.scale(zoom, zoom);
+      ctx.translate(w / 2 - camera.x * camera.zoom, h / 2 - camera.y * camera.zoom);
+      ctx.scale(camera.zoom, camera.zoom);
       ctx.lineWidth = 1.1;
       ctx.strokeStyle = "#8af3d540";
       ctx.stroke(laneLines[0]);

@@ -21,6 +21,8 @@ MONITOR = """Object.defineProperty(globalThis, "Vice", {
   }
 });
 const stamps = globalThis.frameStamps = [];
+const keys = globalThis.trustedKeys = new Set();
+addEventListener("keydown", event => { if (event.isTrusted) keys.add(event.code); });
 requestAnimationFrame(function sample(t) {
   stamps.push(t);
   requestAnimationFrame(sample);
@@ -66,6 +68,7 @@ def desktop(browser):
     drifting = False
     deployed = set()
     seen = set()
+    checkpoints = []
     last = None
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
@@ -75,6 +78,7 @@ def desktop(browser):
         gate = (state["lap"], state["gate"])
         if gate != last:
             print("  lap/gate:", gate, "hull:", state["hull"], flush=True)
+            checkpoints.append(gate)
             last = gate
         seen.update(car["id"] for car in state["enemies"])
         if seen and 0 not in deployed:
@@ -112,6 +116,10 @@ def desktop(browser):
             steer = desired
         time.sleep(.028)
     assert state["mode"] == "win", state
+    assert checkpoints == [(lap, gate) for lap in (1, 2) for gate in (1, 2, 3, 4, 0)], checkpoints
+    keys = set(page.evaluate("[...trustedKeys]"))
+    assert {"KeyW", "Digit1", "Digit2", "Digit3", "Digit4"} <= keys
+    assert keys & {"KeyA", "KeyD"} and "KeyR" not in keys
     assert seen == {0, 1, 2} and len(deployed) == 4, (seen, deployed)
     assert page.get_by_role("heading", name="CLEAN GETAWAY").is_visible()
     assert page.locator("#record").inner_text() == "NEW PERSONAL BEST"
@@ -121,6 +129,8 @@ def desktop(browser):
     average_fps = 1000 * (len(intervals)-1) / (intervals[-1]-intervals[0])
     print(f"Desktop 1280×720: won in {state['t']:.1f}s with all four abilities and all three types; "
           f"{average_fps:.1f} FPS mean, {fps:.1f} FPS median frame interval (SwiftShader).", flush=True)
+    print("Verified all 10 gates in order using trusted keyboard events; no recovery or position changes by the test.",
+          flush=True)
 
     page.locator("#retry").click()
     page.keyboard.down("KeyW")
@@ -138,6 +148,20 @@ def portrait(browser):
     page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
     page.add_init_script(MONITOR)
     begin(page)
+    assert page.evaluate("""() => {
+      const { width, height, route } = Vice.track;
+      const points = [...route, [0, 0], [width, 0], [0, height], [width, height]];
+      const angles = [0, Math.PI / 2, Math.PI, 3 * Math.PI / 2];
+      const epsilon = 1e-6;
+      return [[390, 844], [1280, 720], [320, 960], [2560, 560]].every(([w, h]) =>
+        points.every(([x, y]) => angles.every(angle => {
+          const view = ViceRenderer.camera(w, h, { x, y, angle, speed: 382 });
+          return view.x - view.width / 2 >= -epsilon &&
+            view.y - view.height / 2 >= -epsilon &&
+            view.x + view.width / 2 <= width + epsilon &&
+            view.y + view.height / 2 <= height + epsilon;
+        })));
+    }""")
     session = page.context.new_cdp_session(page)
 
     def target(name, identifier):
@@ -156,6 +180,8 @@ def portrait(browser):
     screenshot(page, "portrait")
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     print("Portrait 390×844: simultaneous touch steering and throttle, touch power-up, no overflow.", flush=True)
+    print("Camera: whole viewport remains inside the map at every route sample and map corner, across four aspect ratios.",
+          flush=True)
     page.close()
 
 
