@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {EYE, WEAPONS, direction, seeded} from './arena.mjs';
+import {EYE, WEAPONS, direction, gatePosts, seeded} from './arena.mjs';
 
 const assets = new URL('../assets/', import.meta.url);
 export const url = path => new URL(path, assets);
@@ -241,9 +241,10 @@ export async function createView(parent, plan) {
     const box=(bucket,x,y,z,w,h,d)=>prop.turn?
       addBox(bucket,cx+z,y,cz+x,d,h,w):addBox(bucket,cx+x,y,cz+z,w,h,d);
     if(prop.kind==='gate') {
+      for(const post of gatePosts(prop,size))
+        addBox(0,post.x,post.height/2,post.z,post.width,post.height,post.depth);
       for(const side of [-1,1]) {
         const x=side*size*.48;
-        box(0,x,2.56,0,.43,5.12,1.17);
         box(2,x,3.24,0,.52,1.38,1.25);
         box(4,x,3.43,.64,.16,1.07,.04);
       }
@@ -406,7 +407,7 @@ export async function createView(parent, plan) {
         if(e.impact!=='actor') {
           const mark=scorches[scorch++%scorches.length];
           mark.visible=true;mark.position.set(e.x-aim.x*.011,e.y+.008,e.z-aim.z*.011);
-          mark.rotation.set(e.impact==='ground'?-Math.PI/2:0,e.impact==='wall-x'?Math.PI/2:0,0);
+          mark.rotation.set(e.impact==='ground'||e.impact==='wall-y'?-Math.PI/2:0,e.impact==='wall-x'?Math.PI/2:0,0);
           mark.rotateZ(rng()*Math.PI*2);
         }
       }

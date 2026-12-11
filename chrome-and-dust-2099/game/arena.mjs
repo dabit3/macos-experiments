@@ -23,9 +23,19 @@ export function direction(yaw, pitch = 0) {
   return {x: Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch)};
 }
 
+export function gatePosts(prop,size) {
+  const cx=(prop.x+.5)*size, cz=(prop.z+.5)*size;
+  return [-1,1].map(side=>{
+    const offset=side*size*.48;
+    return {x:cx+(prop.turn?0:offset),z:cz+(prop.turn?offset:0),
+      width:prop.turn?1.17:.43,depth:prop.turn?.43:1.17,height:5.12};
+  });
+}
+
 export function createArena(plan) {
   const size = plan.cellSize;
   const {walls} = plan;
+  const posts=(plan.setpieces??[]).filter(prop=>prop.kind==='gate').flatMap(prop=>gatePosts(prop,size));
   const rng = seeded(plan.seed);
   const events = [];
   const player = {x:0, z:0, yaw:0, pitch:0, hp:100, weapon:0, ammo:WEAPONS.map(w => w.size),
@@ -52,26 +62,52 @@ export function createArena(plan) {
   const blocked = (x,z,r = 0) => {
     for (const dz of [-r,r]) for (const dx of [-r,r])
       if (wall(...cell(x+dx,z+dz))) return true;
-    return false;
+    return posts.some(post=>Math.abs(x-post.x)<post.width/2+r && Math.abs(z-post.z)<post.depth/2+r);
   };
   function move(entity, dx, dz, radius) {
     if (!blocked(entity.x+dx,entity.z,radius)) entity.x += dx;
     if (!blocked(entity.x,entity.z+dz,radius)) entity.z += dz;
   }
-  function wallDistance(x,z,dx,dz,distance) {
+  function trace(x,z,dx,dz,distance,y=EYE,dy=0) {
     let [cx,cz] = cell(x,z);
     const sx = Math.sign(dx), sz = Math.sign(dz);
     const nx = Math.abs(size/dx), nz = Math.abs(size/dz);
     let tx = sx ? ((cx+(sx>0))*size-x)/dx : Infinity;
     let tz = sz ? ((cz+(sz>0))*size-z)/dz : Infinity;
+    let impact=null;
     while (Math.min(tx,tz) < distance) {
       const t = Math.min(tx,tz);
-      if (tx <= tz) {cx += sx; tx += nx;}
+      const crossX=tx<=tz;
+      if (crossX) {cx += sx; tx += nx;}
       else {cz += sz; tz += nz;}
-      if (wall(cx,cz)) return t;
+      if (wall(cx,cz)) {
+        distance=t;
+        impact=crossX?'wall-x':'wall-z';
+        break;
+      }
     }
-    return distance;
+    for (const post of posts) {
+      let enter=0, exit=distance, face=null;
+      for (const [axis,origin,delta,min,max] of [
+        ['x',x,dx,post.x-post.width/2,post.x+post.width/2],
+        ['z',z,dz,post.z-post.depth/2,post.z+post.depth/2],
+        ['y',y,dy,0,post.height]
+      ]) {
+        if (!delta) {
+          if (origin<min || origin>max) {exit=-1;break;}
+          continue;
+        }
+        const a=(min-origin)/delta, b=(max-origin)/delta;
+        const near=Math.min(a,b);
+        if (near>=enter) {enter=near;face='wall-'+axis;}
+        exit=Math.min(exit,Math.max(a,b));
+        if (enter>exit) break;
+      }
+      if (enter<=exit && enter<distance) {distance=enter;impact=face;}
+    }
+    return {distance,impact};
   }
+  const wallDistance=(x,z,dx,dz,distance)=>trace(x,z,dx,dz,distance).distance;
   function visible(a,b) {
     const dx = b.x-a.x, dz = b.z-a.z;
     const d = Math.hypot(dx,dz);
@@ -126,7 +162,8 @@ export function createArena(plan) {
     const ray = direction(player.yaw,player.pitch);
     const ground = ray.y<0 ? -EYE/ray.y : Infinity;
     const limit = Math.min(w.range,ground);
-    let best = wallDistance(player.x,player.z,ray.x,ray.z,limit), victim;
+    const terrain=trace(player.x,player.z,ray.x,ray.z,limit,EYE,ray.y);
+    let best=terrain.distance, victim;
     for (const e of enemies) {
       if (e.hp <= 0 || !visible(player,e)) continue;
       const x=e.x-player.x, z=e.z-player.z;
@@ -140,9 +177,7 @@ export function createArena(plan) {
       }
     }
     const x=player.x+ray.x*best,y=EYE+ray.y*best,z=player.z+ray.z*best;
-    const impact=victim?'actor':best<limit?
-      (Math.abs(x/size-Math.round(x/size))<.0001?'wall-x':'wall-z'):
-      ground<=w.range?'ground':null;
+    const impact=victim?'actor':terrain.impact??(ground<=w.range?'ground':null);
     emit('fire',{weapon:player.weapon,x,y,z,impact});
     if (victim) {
       state.hits++;

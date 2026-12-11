@@ -42,6 +42,32 @@ test('semantic wall stops both walking and a direct revolver shot',()=>{
   assert(game.state.player.z<21.1);
 });
 
+test('authored gateposts block movement, shots and enemy sight without closing the gate',()=>{
+  const game=createArena({...plan,setpieces:[{kind:'gate',x:3,z:14,turn:0}],
+    spawns:[{kind:'player',x:3,z:16},{kind:'ward',x:3,z:13}]});
+  const {player,enemies,events}=game.state;
+  const ward=enemies[0];
+  ward.spec={...ward.spec,speed:0};
+  player.x=ward.x=19.9;
+  player.yaw=0;
+  game.action('fire');
+  assert.equal(ward.hp,ward.spec.hp);
+  const impact=events.find(e=>e.type==='fire');
+  assert.equal(impact.impact,'wall-z');
+  assert.equal(impact.z,73.085);
+  ward.attack=0;
+  pass(game,1.4,{forward:1,sprint:true});
+  assert(player.z>=73.625 && player.z<73.9,player.z);
+  assert(!events.some(e=>e.type==='enemyFire'));
+
+  player.x=ward.x=17.5;
+  game.action('fire');
+  assert(ward.hp<ward.spec.hp);
+  pass(game,.55,{forward:1,sprint:true});
+  assert(player.z<72.5,player.z);
+  assert(events.some(e=>e.type==='enemyFire'));
+});
+
 test('shots report the first surface contact for world effects',()=>{
   const wall=range(true);
   wall.action('fire');
