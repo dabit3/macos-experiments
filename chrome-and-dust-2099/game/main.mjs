@@ -172,16 +172,18 @@ function hud(s) {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt=Math.min(.04,(now-(previous||now))/1000);
+  const dt=Math.min(.2,(now-(previous||now))/1000);
   previous=now;
   if(!arena||phase!=='play')return;
   const has=(...codes)=>codes.some(c=>keys.has(c));
   if(has('ArrowLeft','ArrowRight'))turn((Number(has('ArrowRight'))-Number(has('ArrowLeft')))*dt*520,0);
-  arena.update(dt,{
+  const input={
     forward:Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown'))-stick.dy,
     strafe:Number(has('KeyD'))-Number(has('KeyA'))+stick.dx,
     sprint:has('ShiftLeft','ShiftRight'),fire:pointer||tapFire||has('Space')
-  });
+  };
+  const steps=Math.max(1,Math.ceil(dt/.04));
+  for(let i=0;i<steps;i++) arena.update(dt/steps,input);
   feedTime-=dt;hitTime-=dt;damageTime-=dt;
   const s=arena.state;
   for (const e of s.events) {

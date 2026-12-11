@@ -26,7 +26,7 @@ Follow the HUD's bounty bearing. Thermal highlights enemies in sight but drains 
 
 ![The Chrome & Dust contract terminal overlooking the ruined megacity](docs/desktop-title.jpg)
 
-- Desktop: [first contact](docs/desktop-gameplay.jpg) · [thermal visor](docs/desktop-thermal.jpg) · [plasma blast](docs/desktop-engagement.jpg)
+- Desktop: [first contact](docs/desktop-gameplay.jpg) · [thermal visor](docs/desktop-thermal.jpg) · [plasma blast](docs/desktop-engagement.jpg) · [contract closed](docs/desktop-win.jpg) · [signal lost](docs/desktop-loss.jpg)
 - Touch: [portrait title](docs/mobile-title.jpg) · [portrait controls](docs/mobile-gameplay.jpg) · [paused](docs/mobile-pause.jpg) · [landscape thermal view](docs/mobile-landscape.jpg)
 
 ## Source and asset pipeline
