@@ -1,5 +1,7 @@
 export const QUOTA = 100;
 export const LIMIT = 125;
+export const BLADE_CHARGE = .34;
+const HITSTOP = .045;
 export const WORM_LANE = { halfLength: 11, halfWidth: 4.4 };
 export const ABILITIES = [
   { id: "blade", name: "Slow blade", seconds: .62 },
@@ -54,17 +56,14 @@ export class Game {
     this.vibration = 0;
     this.wave = 0;
     this.shake = 0;
+    this.hitstop = 0;
     this.spice = 0;
     this.kills = 0;
     this.diversions = 0;
     this.harvestClock = 0;
     this.harvesting = null;
-    this.notice = null;
     this.reason = null;
-    if (phase === "playing") {
-      this.spawnWave();
-      this.notify("SIEGE ACTIVE", "Reach a glowing vein and stay close to harvest.", 4.5);
-    }
+    if (phase === "playing") this.spawnWave();
   }
 
   spawnWave() {
@@ -78,12 +77,12 @@ export class Game {
     this.wave++;
   }
 
-  notify(title, detail, seconds = 2.8) {
-    this.notice = { title, detail, until: this.time + seconds };
-  }
-
   effect(type, position, life, extra = {}) {
     this.effects.push({ ...position, type, life, age: 0, ...extra });
+  }
+
+  callout(position, text, tone, lift = 5) {
+    this.effect("callout", position, .82, { text, tone, lift });
   }
 
   aimAt(position) {
@@ -109,19 +108,21 @@ export class Game {
       this.effect("shield", p, .55);
       this.audio.play("shield_bash");
       for (const enemy of this.enemies) {
-        if (distance(enemy, p) < 6.7) {
+        if (enemy.hp > 0 && distance(enemy, p) < 6.7) {
           enemy.stagger = .8;
           enemy.windup = 0;
           enemy.vulnerable = .85;
           this.slide(enemy, between(p, enemy), 1.2);
+          this.hitstop = HITSTOP;
+          this.shake = Math.max(this.shake, 7);
+          this.callout(enemy, "STAGGERED", "shield");
         }
       }
-      this.notify("HOLTZMAN BURST", "Nearby troopers staggered. Incoming darts deflect.");
     } else if (id === "thumper") {
       const pad = this.world.pads.find((spot) => distance(p, spot) < 5);
       const site = pad ?? plus(p, p.dir, 3.8);
       if (!this.world.passable(site.x, site.y) || this.world.surface(site.x, site.y) === "spice_vein") {
-        this.notify("CANNOT PLANT", "Find open sand or a stone thumper pad.");
+        this.callout(p, "BLOCKED", "spice", 8);
         return;
       }
       this.cooldowns.thumper = ABILITIES[2].seconds;
@@ -129,7 +130,6 @@ export class Game {
         nextAt: this.time + 4.8, used: false };
       this.audio.play("thumper_pulse");
       this.effect("pulse", site, 1.15);
-      this.notify("THUMPER ACTIVE", "Move away. Its rhythm pulls Shai-Hulud to the device.");
     } else if (id === "dash") {
       const d = this.moveInput;
       if (d.x || d.y) p.dir = d;
@@ -144,7 +144,7 @@ export class Game {
 
   release(id, cancel = false) {
     if (id !== "blade" || this.bladeAt === null) return;
-    const slow = this.time - this.bladeAt >= .34;
+    const slow = this.time - this.bladeAt >= BLADE_CHARGE;
     this.bladeAt = null;
     if (cancel || this.phase !== "playing") return;
     this.bladeSwing = { slow, dir: this.player.dir, at: this.time + (slow ? .14 : .065) };
@@ -158,28 +158,30 @@ export class Game {
     const p = this.player;
     let deflected = false, hits = 0;
     for (const enemy of this.enemies) {
+      if (enemy.hp <= 0) continue;
       const to = between(p, enemy);
       if (distance(p, enemy) > (slow ? 6.3 : 5.1) || to.x * dir.x + to.y * dir.y < -.05) continue;
       if (!slow && enemy.stats.shield && enemy.vulnerable <= 0) {
         this.effect("shield", enemy, .39);
+        this.callout(enemy, "DEFLECTED", "shield");
         deflected = true;
         continue;
       }
-      enemy.hp -= slow ? 54 : 18;
+      const damage = slow ? 54 : 18;
+      enemy.hp -= damage;
+      this.callout(enemy, `-${damage}`, "strike", 7);
+      if (slow && enemy.hp <= 0) this.hitstop = HITSTOP;
       enemy.stagger = slow ? .58 : .18;
       enemy.windup = 0;
       hits++;
     }
-    if (deflected) {
-      this.audio.play("shield_bash");
-      this.notify("STRIKE DEFLECTED", "Hold the blade until it charges, then release through the shield.");
-    }
+    if (deflected) this.audio.play("shield_bash");
     if (!deflected || hits) {
-      this.effect("strike", plus(p, dir, 2.8), .45, { dir });
+      this.effect("strike", plus(p, dir, 2.8), .45, { dir, slow });
       this.audio.play("slow_blade");
-      if (slow && hits) this.notify("SLOW BLADE", "Deliberate steel passes through Holtzman defenses.");
+      if (slow && hits) this.callout(p, "SLOW BLADE", "strike", 9);
     }
-    this.shake = Math.max(this.shake, hits ? 4 : 1.7);
+    this.shake = Math.max(this.shake, hits ? (slow ? 8 : 4) : 1.7);
   }
 
   slide(entity, direction, amount) {
@@ -209,6 +211,7 @@ export class Game {
       if (blocked > 0) this.effect("shield", p, .29);
     }
     p.hp = Math.max(0, p.hp - amount);
+    this.callout(p, `-${Math.round(amount)}`, "strike", 7);
     p.shieldDelay = 2.4;
     p.invulnerable = .33;
     this.shake = Math.max(this.shake, 6);
@@ -250,6 +253,7 @@ export class Game {
     this.spice += gain;
     this.harvesting.remaining -= gain;
     this.effect("harvest", this.harvesting, .58, { amount: gain });
+    this.callout(this.harvesting, `+${gain} SPICE`, "spice", 3);
     this.audio.play("spice_harvest", .58);
     if (this.spice === QUOTA) this.phase = "victory";
   }
@@ -355,7 +359,6 @@ export class Game {
     this.worm = { kind: "sandworm", x: p.x, y: p.y, age: 0, dir: p.dir, diverted: false };
     this.vibration = 100;
     this.audio.play("worm_roar", .85);
-    this.notify("WORMSIGN!", "Clear the rumbling lane or divert it with a thumper.", 3);
   }
 
   updateWorm(dt) {
@@ -387,7 +390,7 @@ export class Game {
       if (w.diverted) {
         this.diversions++;
         if (this.thumper) t.used = true;
-        this.notify("WORM DIVERTED", "The thumper has drawn the breach away from you.");
+        this.callout(w, "DIVERTED", "spice");
       }
       this.shake = Math.max(this.shake, 16);
       this.effect("breach", w, 1.35);
@@ -410,6 +413,12 @@ export class Game {
   update(dt) {
     if (this.phase !== "playing") return;
     dt = Math.max(0, Math.min(.05, dt));
+    if (this.hitstop > 0) {
+      const paused = Math.min(dt, this.hitstop);
+      this.hitstop -= paused;
+      dt -= paused;
+      if (dt <= 0) return;
+    }
     this.time += dt;
     if (this.time >= LIMIT) {
       this.reason = "The extraction window closed.";
@@ -430,9 +439,6 @@ export class Game {
     this.enemies = alive;
     if (this.phase !== "playing") return;
     this.harvest(dt);
-    if (this.wave < WAVES.length && (this.spice >= 33 * this.wave || this.time > 37 * this.wave)) {
-      this.spawnWave();
-      this.notify("IMPERIAL REINFORCEMENTS", `Wave 0${this.wave} has entered the basin.`);
-    }
+    if (this.wave < WAVES.length && (this.spice >= 33 * this.wave || this.time > 37 * this.wave)) this.spawnWave();
   }
 }

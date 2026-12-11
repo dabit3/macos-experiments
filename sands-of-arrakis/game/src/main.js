@@ -9,7 +9,7 @@ async function boot() {
   const canvas = document.getElementById("scene");
   const loading = document.getElementById("loading");
   const audio = new AudioBank();
-  const renderer = new Renderer(canvas);
+  const renderer = new Renderer(canvas, document.getElementById("combat-text"));
   const [world] = await Promise.all([loadWorld(), renderer.load()]);
   const game = new Game(world, audio);
   const clearInput = bindInput(game, renderer, canvas, audio);
@@ -19,7 +19,7 @@ async function boot() {
     game.reset();
     renderer.focus(game.player);
     document.activeElement?.blur();
-    hud.update();
+    hud.update(performance.now() / 1000);
   });
   loading.hidden = true;
   let previous;
@@ -28,7 +28,7 @@ async function boot() {
     previous = now;
     game.update(dt);
     renderer.draw(game, dt, now / 1000);
-    hud.update();
+    hud.update(now / 1000);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

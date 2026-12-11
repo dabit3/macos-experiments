@@ -1,4 +1,4 @@
-import { distance, LANCE, WORM_LANE } from "./game.js";
+import { BLADE_CHARGE, distance, LANCE, WORM_LANE } from "./game.js";
 import { loadImage, loadJSON, SIZE } from "./world.js";
 
 const KINDS = ["hero", "trooper_melee", "trooper_ranged", "trooper_heavy",
@@ -8,6 +8,8 @@ const SIZES = { hero: 11, trooper_melee: 11, trooper_ranged: 11, trooper_heavy: 
 const ISO = .51;
 const TAU = Math.PI * 2;
 const LIGHTS = 16;
+const TEXT_COLORS = { spice: "#ffdb93", shield: "#a7edff", strike: "#ffae90" };
+const sequence = (index) => ((index * .61803398875) % 1 + 1) % 1;
 const COLORS = {
   shield: [.32, .74, 1], strike: [1, .17, .23], pulse: [1, .56, .22],
   harvest: [1, .45, .63], breach: [1, .47, .19], spice: [.96, .30, .65],
@@ -127,8 +129,9 @@ function makeTexture(gl, image, mipmaps) {
 }
 
 export class Renderer {
-  constructor(canvas) {
+  constructor(canvas, captions) {
     this.canvas = canvas;
+    this.captions = captions.getContext("2d");
     this.gl = canvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "high-performance" });
     if (!this.gl) throw new Error("WebGL2 is unavailable. Enable graphics acceleration and try again.");
     const gl = this.gl;
@@ -173,21 +176,32 @@ export class Renderer {
   }
 
   focus(point) {
-    this.camera.x = point.x;
-    this.camera.y = point.y;
+    Object.assign(this.camera, this.cameraTarget(point));
+  }
+
+  cameraTarget(point) {
+    const axis = point.x - point.y;
+    const bias = (axis - Math.max(-30, Math.min(30, axis))) * .26;
+    return { x: point.x - bias, y: point.y + bias };
   }
 
   resize() {
     const { canvas, gl } = this;
     this.width = canvas.clientWidth;
     this.height = canvas.clientHeight;
-    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    const dpr = Math.min(1.5, window.devicePixelRatio || 1,
+      1280 / Math.max(1, this.width), 720 / Math.max(1, this.height));
     const width = Math.max(1, Math.round(this.width * dpr));
     const height = Math.max(1, Math.round(this.height * dpr));
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
       gl.viewport(0, 0, width, height);
+    }
+    const text = this.captions.canvas;
+    if (text.width !== width || text.height !== height) {
+      text.width = width;
+      text.height = height;
     }
     const narrow = this.width < 650;
     this.zoom = narrow ? Math.max(4.7, Math.min(this.width / 75, this.height / 67))
@@ -329,6 +343,12 @@ export class Renderer {
   paintGround(game, time) {
     for (const pad of game.world.pads) this.disk(pad, 2.2, COLORS.pulse, .32, .12);
     this.disk(game.player, 2.05, [.15, .75, 1], .83, .19);
+    if (game.bladeAt !== null) {
+      const progress = Math.min(1, (game.time - game.bladeAt) / BLADE_CHARGE);
+      this.disk(game.player, 3.15, COLORS.strike, .27, .22);
+      this.arc(game.player, 3.15, -Math.PI / 2, progress * TAU, [1, .51, .31], 3.5, .95);
+      if (progress === 1) this.disk(game.player, 3.48, [1, .39, .22], .45, .09);
+    }
     for (const node of game.nodes) {
       if (!node.remaining) continue;
       const active = node === game.harvesting;
@@ -384,6 +404,91 @@ export class Renderer {
     }
   }
 
+  arc(center, radius, start, length, color, width, alpha, lift = 0) {
+    const point = (fraction) => {
+      const angle = start + length * fraction;
+      const p = this.project({ x: center.x + Math.cos(angle) * radius,
+        y: center.y + Math.sin(angle) * radius });
+      p.y -= lift * this.zoom;
+      return p;
+    };
+    let previous = point(0);
+    const steps = Math.max(1, Math.ceil(Math.abs(length) * 5));
+    for (let i = 1; i <= steps; i++) {
+      const p = point(i / steps);
+      this.line(previous, p, width, color, alpha);
+      previous = p;
+    }
+  }
+
+  paintParticles(game, now) {
+    for (let i = 1; i <= 55; i++) {
+      const x = ((sequence(i) * this.width + now * (11 + i % 9)) % this.width);
+      const y = ((sequence(i * 31) * this.height + now * 5) % this.height);
+      const alpha = .10 + .27 * Math.sin(now + i) ** 2;
+      this.line({ x, y }, { x: x + 2 + i % 3, y: y + .8 }, i % 5 ? 1.1 : 2, [1, .81, .49], alpha);
+    }
+    for (const node of game.nodes) {
+      if (!node.remaining) continue;
+      const p = this.project(node);
+      if (p.x < -50 || p.x > this.width + 50 || p.y < -50 || p.y > this.height + 75) continue;
+      for (let i = 0; i < 8; i++) {
+        const a = (now * (.49 + .03 * i) + node.x + sequence(i)) % 1;
+        const x = p.x + (sequence(i * 13 + 1) - .5) * 45 + a * 6;
+        const y = p.y - this.zoom * (1 + 5.2 * a);
+        this.line({ x, y }, { x: x + 1, y: y - 2.5 }, 2.2,
+          i % 3 ? [1, .54, .29] : [1, .51, .82], Math.sin(a * Math.PI) * .84);
+      }
+    }
+    for (const effect of game.effects) {
+      const { type, age } = effect;
+      if (type !== "shield" && type !== "strike" && type !== "breach") continue;
+      const progress = age / effect.life;
+      if (type === "strike") {
+        const theta = Math.atan2(effect.dir.y, effect.dir.x) - 1.34;
+        const tint = COLORS.strike, sweep = 2.65 * Math.min(1, .23 + progress * 3);
+        const radius = (effect.slow ? 4.9 : 3.6) + progress * 2;
+        this.arc(effect, radius, theta, sweep, tint, effect.slow ? 10 : 5, (1 - progress) * .36, 3);
+        this.arc(effect, radius, theta, sweep, [1, .69, .49], effect.slow ? 3 : 2, 1 - progress, 3);
+      }
+      const count = type === "breach" ? 37 : type === "shield" ? 20 : 9;
+      for (let i = 1; i <= count; i++) {
+        const theta = sequence(i + effect.x) * TAU;
+        const speed = .5 + sequence(i * 11) * 1.35;
+        const radius = (.8 + progress * (type === "breach" ? 14 : 7)) * speed;
+        const dx = Math.cos(theta), dy = Math.sin(theta);
+        const p = this.project({ x: effect.x + dx * radius, y: effect.y + dy * radius });
+        const arc = type === "breach" ? 4 * progress * (1 - progress) * speed : 0;
+        p.y -= (2 + arc * 8) * this.zoom;
+        const tip = { x: p.x + (dx - dy) * (type === "breach" ? 3 : 6),
+          y: p.y + (dx + dy - arc) * 3 };
+        this.line(p, tip, type === "breach" ? 2 + i % 4 : 1.8,
+          type === "shield" && i % 4 === 0 ? [.73, .93, 1] : COLORS[type], (1 - progress) * .9);
+      }
+    }
+  }
+
+  paintCallouts(effects) {
+    const ctx = this.captions;
+    ctx.setTransform(ctx.canvas.width / this.width, 0, 0, ctx.canvas.height / this.height, 0, 0);
+    ctx.clearRect(0, 0, this.width, this.height);
+    ctx.textAlign = "center";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#1a0e10";
+    ctx.lineWidth = 3.5;
+    for (const effect of effects) {
+      if (effect.type !== "callout") continue;
+      const p = this.project(effect), progress = effect.age / effect.life;
+      const y = p.y - effect.lift * this.zoom - 29 * Math.sin(progress * Math.PI / 2);
+      ctx.font = effect.text.startsWith("-") ? "900 21px system-ui" : "800 14px system-ui";
+      ctx.globalAlpha = Math.min(1, (1 - progress) * 3);
+      ctx.fillStyle = TEXT_COLORS[effect.tone];
+      ctx.strokeText(effect.text, p.x, y);
+      ctx.fillText(effect.text, p.x, y);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   renderActors(game, now, lights) {
     const actors = [];
     const p = game.player;
@@ -436,6 +541,7 @@ export class Renderer {
       this.line({ x: pos.x - 12, y }, { x: pos.x - 12 + 24 * enemy.hp / enemy.stats.hp, y }, 2.5,
         enemy.windup ? [1, .57, .26] : enemy.stagger ? COLORS.shield : [.96, .42, .26], 1);
     }
+    this.paintParticles(game, now);
     this.flush();
   }
 
@@ -445,7 +551,7 @@ export class Renderer {
       && this.canvas.clientHeight === this.height) return;
     this.lastPhase = game.phase;
     this.resize();
-    const p = game.player;
+    const p = this.cameraTarget(game.player);
     const follow = 1 - Math.exp(-dt * 7);
     this.camera.x += (p.x - this.camera.x) * follow;
     this.camera.y += (p.y - this.camera.y) * follow;
@@ -458,5 +564,6 @@ export class Renderer {
     this.drawMap();
     this.paintGround(game, now);
     this.renderActors(game, now, lights);
+    this.paintCallouts(game.effects);
   }
 }

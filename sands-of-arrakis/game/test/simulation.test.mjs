@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Game, LIMIT, QUOTA, WORM_LANE, distance } from "../src/game.js";
+import { BLADE_CHARGE, Game, LIMIT, QUOTA, WORM_LANE, distance } from "../src/game.js";
 import { decodePlan } from "../src/world.js";
 
 function fixture(options = {}) {
@@ -94,6 +94,32 @@ test("a heavy lance hits only in its locked forward warning cone", () => {
     Object.assign(game.player, { x, y });
     step(game, 1.1);
     assert.equal(game.player.hp < 100, hit, `player location ${x},${y}`);
+  }
+});
+
+test("impact hitstop is 45 ms and applies only to a stagger or charged kill", () => {
+  for (const [ability, hp, charged, paused] of [
+    ["bash", 0, false, false], ["bash", 48, false, true],
+    ["blade", 1, false, false], ["blade", 100, true, false], ["blade", 48, true, true],
+  ]) {
+    const { game } = fixture();
+    const [enemy] = game.enemies;
+    game.enemies = [enemy];
+    Object.assign(enemy, { x: 34, y: 30, hp, vulnerable: 1, recovery: 10 });
+    game.press(ability, enemy);
+    if (ability === "blade") {
+      if (charged) game.time = BLADE_CHARGE;
+      game.release("blade");
+      game.resolveBlade();
+      assert.ok(game.effects.some((effect) => effect.text === (charged ? "-54" : "-18")));
+    }
+    assert.equal(game.hitstop, paused ? .045 : 0);
+    const before = game.time;
+    game.update(.04);
+    assert.ok(Math.abs(game.time - before - (paused ? 0 : .04)) < 1e-8);
+    game.update(.01);
+    assert.ok(Math.abs(game.time - before - (paused ? .005 : .05)) < 1e-8);
+    assert.equal(game.hitstop, 0);
   }
 });
 
