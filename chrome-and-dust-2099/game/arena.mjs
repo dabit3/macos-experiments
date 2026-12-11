@@ -10,6 +10,7 @@ export const KINDS = {
 };
 export const EYE = 1.74;
 const RADIUS = .54;
+const ENEMY_RADIUS = .61;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export function seeded(seed) {
@@ -68,7 +69,7 @@ export function createArena(plan) {
     if (!blocked(entity.x+dx,entity.z,radius)) entity.x += dx;
     if (!blocked(entity.x,entity.z+dz,radius)) entity.z += dz;
   }
-  function trace(x,z,dx,dz,distance,y=EYE,dy=0) {
+  function trace(x,z,dx,dz,distance,y=EYE,dy=0,radius=0) {
     let [cx,cz] = cell(x,z);
     const sx = Math.sign(dx), sz = Math.sign(dz);
     const nx = Math.abs(size/dx), nz = Math.abs(size/dz);
@@ -89,8 +90,8 @@ export function createArena(plan) {
     for (const post of posts) {
       let enter=0, exit=distance, face=null;
       for (const [axis,origin,delta,min,max] of [
-        ['x',x,dx,post.x-post.width/2,post.x+post.width/2],
-        ['z',z,dz,post.z-post.depth/2,post.z+post.depth/2],
+        ['x',x,dx,post.x-post.width/2-radius,post.x+post.width/2+radius],
+        ['z',z,dz,post.z-post.depth/2-radius,post.z+post.depth/2+radius],
         ['y',y,dy,0,post.height]
       ]) {
         if (!delta) {
@@ -113,6 +114,15 @@ export function createArena(plan) {
     const d = Math.hypot(dx,dz);
     return d < .01 || wallDistance(a.x,a.z,dx/d,dz/d,d) >= d;
   }
+  function enemyRoute(x,z,tx,tz) {
+    const d=Math.hypot(tx-x,tz-z);
+    return d<.01 || trace(x,z,(tx-x)/d,(tz-z)/d,d,EYE,0,ENEMY_RADIUS).distance>=d;
+  }
+  const center = i => (i+.5)*size;
+  const neighbors = (x,z) => [[x,z-1],[x+1,z],[x,z+1],[x-1,z]];
+  const navEdge = (x,z,nx,nz) => !wall(nx,nz) &&
+    !blocked(center(nx),center(nz),ENEMY_RADIUS) &&
+    enemyRoute(center(x),center(z),center(nx),center(nz));
   function nav() {
     const [px,pz] = cell(player.x,player.z);
     const w = walls[0].length;
@@ -123,8 +133,8 @@ export function createArena(plan) {
     const queue = [[px,pz]];
     for (let i=0;i<queue.length;i++) {
       const [x,z] = queue[i];
-      for (const [nx,nz] of [[x,z-1],[x+1,z],[x,z+1],[x-1,z]]) {
-        if (wall(nx,nz) || field[nz][nx] !== Infinity) continue;
+      for (const [nx,nz] of neighbors(x,z)) {
+        if (!navEdge(x,z,nx,nz) || field[nz][nx] !== Infinity) continue;
         field[nz][nx] = field[z][x]+1;
         queue.push([nx,nz]);
       }
@@ -288,9 +298,9 @@ export function createArena(plan) {
       }
       if (e.firing || see && d<e.spec.range*.57) continue;
       let vx=dx,vz=dz;
-      if (!see || d>e.spec.range+8) {
+      if (!see || !enemyRoute(e.x,e.z,p.x,p.z)) {
         const [x,z]=cell(e.x,e.z);
-        const next=[[x,z-1],[x+1,z],[x,z+1],[x-1,z]].find(([a,b])=>field[b]?.[a]<field[z][x]);
+        const next=neighbors(x,z).find(([a,b])=>field[b]?.[a]<field[z][x]&&navEdge(x,z,a,b));
         if (!next) continue;
         const cx=(x+.5)*size, cz=(z+.5)*size;
         vx=(next[0]!==x || Math.abs(e.x-cx)<.28 ? (next[0]+.5)*size : cx)-e.x;
@@ -300,7 +310,7 @@ export function createArena(plan) {
       }
       const length=Math.hypot(vx,vz)||1;
       const ex=e.x,ez=e.z;
-      move(e,vx/length*e.spec.speed*dt,vz/length*e.spec.speed*dt,.61);
+      move(e,vx/length*e.spec.speed*dt,vz/length*e.spec.speed*dt,ENEMY_RADIUS);
       e.moving=e.x!==ex||e.z!==ez;
     }
     for (let i=bolts.length-1;i>=0;i--) {

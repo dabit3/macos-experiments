@@ -101,6 +101,18 @@ test('a shot grazing a gatepost can hit the exposed edge of an enemy',()=>{
   assert(ward.hp<ward.spec.hp);
 });
 
+test('an alerted enemy routes around a gatepost instead of stalling against it',()=>{
+  const walls=Array.from({length:9},(_,z)=>Array.from({length:9},(_,x)=>
+    Number(x===0||x===8||z===0||z===8)));
+  const game=createArena({seed:2099,cellSize:4,walls,setpieces:[{kind:'gate',x:3,z:4,turn:0}],
+    spawns:[{kind:'player',x:6,z:4},{kind:'scout',x:3,z:4}]});
+  const scout=game.state.enemies[0];
+  scout.alert=true;
+  pass(game,4);
+  assert(scout.x>16.75,scout.x);
+  assert(game.state.events.some(e=>e.type==='enemyFire'));
+});
+
 test('bounty can be retired by firing and cycles stop on the result',()=>{
   const game=range();
   pass(game,2.1,{fire:true});
