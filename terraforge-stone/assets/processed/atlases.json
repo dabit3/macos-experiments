@@ -1,0 +1,44 @@
+{
+  "materials": [
+    4,
+    2,
+    "materials.webp",
+    "materials.png"
+  ],
+  "props": [
+    4,
+    2,
+    "props.png",
+    "props.png"
+  ],
+  "effects": [
+    4,
+    4,
+    "effects.png",
+    "effects.png"
+  ],
+  "builder": [
+    2,
+    2,
+    "builder.png",
+    "builder.png"
+  ],
+  "skitter": [
+    2,
+    2,
+    "skitter.png",
+    "skitter.png"
+  ],
+  "stalker": [
+    2,
+    2,
+    "stalker.png",
+    "stalker.png"
+  ],
+  "golem": [
+    2,
+    2,
+    "golem.png",
+    "golem.png"
+  ]
+}

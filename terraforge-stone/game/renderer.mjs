@@ -1,0 +1,239 @@
+import {target, buildAt, distance} from './sim.mjs';
+import {asset} from './assets.mjs';
+
+const vs=`#version 300 es
+precision highp float;
+layout(location=0) in vec2 p;
+layout(location=1) in vec3 w;
+layout(location=2) in vec2 uv;
+layout(location=3) in vec3 tint;
+layout(location=4) in float face;
+layout(location=5) in float glow;
+uniform vec2 viewport;
+out vec2 vUV;
+out vec3 vWorld, vTint;
+flat out float vFace, vGlow;
+void main(){
+  gl_Position=vec4(p.x*2.0/viewport.x-1.0,1.0-p.y*2.0/viewport.y,-(w.x+w.y+w.z*0.18)/72.0+0.25,1.0);
+  vUV=uv; vWorld=w; vTint=tint; vFace=face; vGlow=glow;
+}`;
+const fs=`#version 300 es
+precision highp float;
+in vec2 vUV;
+in vec3 vWorld,vTint;
+flat in float vFace,vGlow;
+uniform sampler2D albedo, normals, terrain0, terrain1, terrainN0, terrainN1;
+uniform float dusk;
+uniform int count;
+uniform vec4 lights[14];
+out vec4 color;
+void main(){
+  vec4 tex=texture(albedo,vUV);
+  if(tex.a<0.31) discard;
+  vec3 tangent=texture(normals,vUV).rgb*2.0-1.0;
+  if(vFace==0.0 && vGlow==0.0){
+    vec2 coords=vec2((vWorld.x+0.5-(vWorld.x<13.0?0.0:12.0))/14.0,(vWorld.y+0.5)/24.0);
+    vec3 map=vWorld.x<13.0?texture(terrain0,coords).rgb:texture(terrain1,coords).rgb;
+    vec3 mapN=vWorld.x<13.0?texture(terrainN0,coords).rgb:texture(terrainN1,coords).rgb;
+    tex.rgb=mix(tex.rgb,map,0.16);
+    tangent=mix(tangent,mapN*2.0-1.0,0.18);
+  }
+  tangent=normalize(vec3(tangent.xy*0.48,max(tangent.z,0.42)));
+  vec3 n=tangent;
+  if(vFace==1.0) n=vec3(tangent.z,tangent.x,tangent.y);
+  if(vFace==2.0) n=vec3(tangent.x,tangent.z,tangent.y);
+  if(vFace==3.0) n=normalize(vec3(0.42*tangent.z+tangent.x*0.55,0.42*tangent.z-tangent.x*0.55,0.62+tangent.y));
+  float sun=max(dot(n,normalize(vec3(-0.53,0.22,1.0))),0.0);
+  vec3 sky=mix(vec3(0.68,0.75,0.72)+sun*vec3(0.54,0.43,0.26),vec3(0.20,0.31,0.45)+sun*vec3(0.12,0.13,0.14),dusk);
+  vec3 fire=vec3(0.0);
+  for(int i=0;i<14;i++){
+    if(i>=count) break;
+    vec3 ray=lights[i].xyz-vWorld;
+    float range=length(ray);
+    float power=lights[i].w*max(0.0,1.0-range/5.3);
+    fire+=vec3(1.0,0.47,0.14)*power*power*(0.42+0.8*max(0.0,dot(n,normalize(ray))));
+  }
+  if(vGlow<0.0) {color=vec4(vTint,tex.a*-vGlow);return;}
+  float ember=smoothstep(0.18,0.64,tex.r-tex.b);
+  float emissive=vGlow<0.6?vGlow*max(0.21,ember):vGlow;
+  color=vec4(tex.rgb*vTint*mix(sky+min(fire,1.8),vec3(1.52,1.25,0.9),clamp(emissive,0.0,1.0)),tex.a);
+}`;
+
+function shader(gl,kind,source) {
+  const shader=gl.createShader(kind);
+  gl.shaderSource(shader,source); gl.compileShader(shader);
+  if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+  return shader;
+}
+async function texture(gl, path) {
+  const img=new Image();
+  img.src=asset(path);
+  await img.decode();
+  const tex=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  return tex;
+}
+function flat(gl,r,g,b) {
+  const tex=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([r,g,b,255]));
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  return tex;
+}
+const material={grass:0,trail:1,water:2,ridge:3,cave:4,forest:5,granite:0,iron:4,camp:1,nest:4,ledge:3};
+const actorSize={builder:[1.51,1.58],skitter:[1.42,.84],stalker:[1.46,1.60],golem:[1.72,1.9]};
+const effectId={mine:0,torch:1,wall:2,turret:3};
+const WHITE=[1,1,1];
+export async function makeRenderer(canvas) {
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false});
+  if (!gl) throw Error('WebGL2 is unavailable. Enable graphics acceleration or try another browser.');
+  const debug=gl.getExtension('WEBGL_debug_renderer_info');
+  const software=debug&&/swiftshader|llvmpipe|software/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
+  const prog=gl.createProgram();
+  gl.attachShader(prog,shader(gl,gl.VERTEX_SHADER,vs)); gl.attachShader(prog,shader(gl,gl.FRAGMENT_SHADER,fs));
+  gl.linkProgram(prog);
+  if(!gl.getProgramParameter(prog,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(prog));
+  const canvasRect=()=>canvas.getBoundingClientRect();
+  const loc={};
+  for(const k of ['viewport','albedo','normals','terrain0','terrain1','terrainN0','terrainN1','dusk','count','lights[0]']) loc[k]=gl.getUniformLocation(prog,k);
+  const buffer=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+  [2,3,2,3,1,1].reduce((offset,n,i)=>{
+    gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i,n,gl.FLOAT,false,48,offset*4); return offset+n;
+  },0);
+  const manifest=await fetch(asset('processed/atlases.json'));
+  if(!manifest.ok) throw Error('The texture atlas manifest could not be loaded.');
+  const atlasSpec=await manifest.json();
+  const [sets,maps] = await Promise.all([
+    Promise.all(Object.entries(atlasSpec).map(async ([name,[cols,rows,art,normal]])=>
+      [name,[cols,rows,...await Promise.all([texture(gl,'processed/'+art),texture(gl,'normals/'+normal)])]])),
+    Promise.all(['processed/chunk0.webp','processed/chunk1.webp','normals/chunk0.png','normals/chunk1.png'].map(p=>texture(gl,p))),
+  ]);
+  const texs=Object.fromEntries(sets);
+  texs.flat=[1,1,flat(gl,255,255,255),flat(gl,128,128,255)];
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+  gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  let width=1,height=1,unit=36,cx=11,cy=11;
+  const project=(x,y,z=0)=>[width*.5+(x-cx-y+cy)*unit,height*.48+(x-cx+y-cy)*unit*.52-z*unit];
+  function inverse(x,y) {
+    const rect=canvasRect(), a=(x-rect.left-width*.5)/unit,b=(y-rect.top-height*.48)/(unit*.52);
+    return {x:cx+(a+b)/2,y:cy+(b-a)/2};
+  }
+  let batches={};
+  function quad(atlas,frame,verts,tint=WHITE,face=0,glow=0,flip=false) {
+    const [cols,rows]=texs[atlas], u=(frame%cols)/cols,v=Math.floor(frame/cols)/rows;
+    const du=1/cols,dv=1/rows, pad=.0025;
+    const left=u+(flip?du-pad:pad),right=u+(flip?pad:du-pad);
+    const coords=[[left,v+pad],[right,v+pad],[right,v+dv-pad],[left,v+dv-pad]];
+    const dst=batches[atlas]??(batches[atlas]=[]);
+    for(const i of [0,1,2,0,2,3]) dst.push(...verts[i],...coords[i],...tint,face,glow);
+  }
+  const vertex=(x,y,z)=>[...project(x,y,z),x,y,z];
+  function sprite(atlas,frame,x,y,z,w,h,tint=WHITE,glow=0,flip=false) {
+    const [sx,sy]=project(x,y,z), r=w*unit/2, tall=h*unit;
+    quad(atlas,frame,[[sx-r,sy-tall,x-.19,y-.19,z+h],[sx+r,sy-tall,x+.19,y+.19,z+h],
+      [sx+r,sy,x+.19,y+.19,z],[sx-r,sy,x-.19,y-.19,z]],tint,3,glow,flip);
+  }
+  function polygon(x,y,z,r,tint,alpha) {
+    quad('flat',0,[vertex(x-r,y-r,z),vertex(x+r,y-r,z),vertex(x+r,y+r,z),vertex(x-r,y+r,z)],tint,0,-alpha);
+  }
+  function line(a,b,w,tint,alpha) {
+    const dx=b[0]-a[0], dy=b[1]-a[1], l=Math.hypot(dx,dy)||1, x=-dy/l*w,y=dx/l*w;
+    quad('flat',0,[[a[0]+x,a[1]+y,...a.slice(2)],[b[0]+x,b[1]+y,...b.slice(2)],
+      [b[0]-x,b[1]-y,...b.slice(2)],[a[0]-x,a[1]-y,...a.slice(2)]],tint,0,-alpha);
+  }
+  function marker(tile,good) {
+    if(!tile) return;
+    const {x,y,z}=tile, r=.475, tint=good?[.94,.73,.37]:[.9,.35,.20];
+    const points=[vertex(x-r,y-r,z+.02),vertex(x+r,y-r,z+.02),vertex(x+r,y+r,z+.02),vertex(x-r,y+r,z+.02)];
+    for(let i=0;i<4;i++) line(points[i],points[(i+1)%4],1.1,tint,.68);
+  }
+  function render(s,slot,aim,clock,dt) {
+    const rect=canvasRect();
+    width=rect.width; height=rect.height;
+    const scale=Math.min(devicePixelRatio,1.65,Math.sqrt((software?220000:2000000)/(width*height)));
+    const w=Math.round(width*scale), h=Math.round(height*scale);
+    if(w!==canvas.width||h!==canvas.height) {canvas.width=w; canvas.height=h; gl.viewport(0,0,w,h);}
+    unit=Math.max(33,Math.min(58,width/24,height/11));
+    const p=s.player, follow=1-Math.exp(-dt*6);
+    cx+=(p.x+.25-cx)*follow; cy+=(p.y-.25-cy)*follow;
+    const dusk=s.stage==='won'?.33:s.stage==='lost'||s.stage==='night'?1:Math.min(.72,Math.max(0,(s.elapsed/s.time.day-.65)*1.8));
+    gl.clearColor(.043,.065,.069,1);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    batches={};
+    const camp=s.camp, lights=[[camp.x,camp.y,.83,(.92+Math.sin(clock*15)*.11)*(s.fire/100+.12)]];
+    if(s.stage==='night') lights.push([p.x,p.y,.9,.67]);
+    const visible=(x,y)=>{const [px,py]=project(x,y); return px>-unit*3&&px<width+unit*3&&py>-unit*2&&py<height+unit*3;};
+    for(const b of s.builds.values()) if(b.id==='torch' && visible(b.x,b.y)) lights.push([b.x,b.y,1.1,.96+Math.sin(clock*17+b.x)*.12]);
+    for(const e of s.bolts) lights.push([e.b.x,e.b.y,.7,.9]);
+    for(const row of s.world) for(const t of row) {
+      const {x,y}=t;
+      if(!visible(x,y)) continue;
+      const z=t.z*.68+(t.kind==='water'?-.24:0);
+      const id=!t.hits&&t.kind==='granite'?6:!t.hits&&t.kind==='iron'?7:material[t.kind];
+      const variation=.79+((x*31+y*71)%17)/67;
+      const tint=t.kind==='grass'?[.84,1.02,.79]:t.kind==='water'?[.56,.84,.88]:t.kind==='cave'?[.67,.79,.90]:WHITE;
+      const col=tint.map(n=>n*variation);
+      const a=vertex(x-.501,y-.501,z), b=vertex(x+.501,y-.501,z), c=vertex(x+.501,y+.501,z),d=vertex(x-.501,y+.501,z);
+      quad('materials',id,[a,b,c,d],col);
+      if(z>0) {
+        const east=(s.world[y]?.[x+1]?.z ?? 0)*.68, south=(s.world[y+1]?.[x]?.z ?? 0)*.68;
+        if(east<z) quad('materials',3,[b,c,vertex(x+.501,y+.501,east),vertex(x+.501,y-.501,east)],[.68,.70,.72],1);
+        if(south<z) quad('materials',3,[d,c,vertex(x+.501,y+.501,south),vertex(x-.501,y+.501,south)],[.70,.72,.74],2);
+      }
+      if(t.hits) {
+        const prop={forest:[0,1.67,2.48],granite:[1,1.08,.83],iron:[2,1.12,.9]}[t.kind], size=.86+variation*.17;
+        sprite('props',prop[0],x,y,z+.012,prop[1]*size,prop[2]*size,WHITE,0,(x+y)%2===0);
+      }
+      if(t.kind==='camp') sprite('props',6,x,y,.02,1.03,.95,WHITE,.48);
+      if(t.kind==='nest') sprite('props',7,x,y,.02,1.68,1.56);
+      const placed=buildAt(s,x,y);
+      if(placed) {
+        const prop={wall:[3,1.12,.97],torch:[4,.65,1.34],turret:[5,1.24,1.12]}[placed.id];
+        sprite('props',prop[0],x,y,.03,prop[1],prop[2],WHITE,placed.id==='torch'?.57:0);
+      }
+    }
+    const aimPoint=aim?inverse(aim.x,aim.y):null;
+    const tile=target(s,slot,aimPoint);
+    if(tile && distance(p,tile)<2.25) marker(tile,slot===0?tile.hits>0:!tile.hits&&!tile.z&&!buildAt(s,tile.x,tile.y)&&!['water','nest','camp'].includes(tile.kind));
+    const entities=[[p,'builder',p.fx-p.fy,p.swing>0?[1.27,1.18,.91]:WHITE]];
+    for(const e of s.enemies) entities.push([e,e.type.id,e.facing??1,e.flash>0?[1.65,1.35,1.08]:WHITE]);
+    for(const [a,id,facing,tint] of entities) {
+      if(!visible(a.x,a.y)) continue;
+      polygon(a.x,a.y,.009,.29,[.04,.07,.07],.53);
+      sprite(id,Math.floor(a.walk*2)%4,a.x,a.y,.02,...actorSize[id],tint,id==='builder'?.13:.08,facing<0);
+    }
+    for(const fx of s.sparks) if(visible(fx.x,fx.y)) {
+      sprite('effects',effectId[fx.id]*4+Math.min(3,Math.floor(fx.t/.095)),fx.x,fx.y,.28,1.35,1.25,WHITE,1);
+    }
+    for(const bolt of s.bolts) line(vertex(bolt.a.x,bolt.a.y,.79),vertex(bolt.b.x,bolt.b.y,.68),1.45,[1,.73,.34],1-bolt.t/.19);
+    const particles=(x,y,total,fire)=>{
+      for(let i=0;i<total;i++){
+        const phase=(clock*(.51+i*.08)+i*.27)%1, px=x+Math.sin(i*4.1+phase*3)*phase*.36, py=y+Math.cos(i*7.1)*phase*.3;
+        const at=vertex(px,py,.43+phase*1.2), r=1.6-phase*.95;
+        line([at[0]-r,at[1],...at.slice(2)],[at[0]+r,at[1]-r,...at.slice(2)],r*.7,[1,fire?.66:.76,.22],(1-phase)*.78);
+      }
+    };
+    if(s.fire>0) particles(camp.x,camp.y,13,true);
+    for(const b of s.builds.values()) if(b.id==='torch' && visible(b.x,b.y)) particles(b.x,b.y,6,false);
+    gl.useProgram(prog);
+    gl.uniform2f(loc.viewport,width,height); gl.uniform1f(loc.dusk,dusk);
+    const points=lights.slice(0,14);
+    gl.uniform1i(loc.count,points.length); gl.uniform4fv(loc['lights[0]'],points.flat());
+    maps.forEach((tex,i)=>{gl.activeTexture(gl.TEXTURE2+i);gl.bindTexture(gl.TEXTURE_2D,tex);});
+    ['albedo','normals','terrain0','terrain1','terrainN0','terrainN1'].forEach((uniform,i)=>gl.uniform1i(loc[uniform],i));
+    for(const [atlas,verts] of Object.entries(batches)) {
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,texs[atlas][2]);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,texs[atlas][3]);
+      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.DYNAMIC_DRAW);
+      gl.drawArrays(gl.TRIANGLES,0,verts.length/12);
+    }
+  }
+  return {render,inverse};
+}

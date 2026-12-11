@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {buildAt, canCraft, craft, create, tick, use} from '../game/sim.mjs';
+
+const map=()=>Array.from({length:9},(_,y)=>Array.from({length:11},(_,x)=>[
+  x===0||y===0||x===10||y===8?'ridge':x===5&&y===4?'camp':x===9&&y===4?'nest':
+  x===3&&y===4?'forest':x===4&&y===5?'granite':x===4&&y===3?'iron':'grass',
+  Number(x===0||y===0||x===10||y===8),
+]));
+const advance=(s,seconds,motion=[0,0])=>{
+  for(let n=0;n<Math.ceil(seconds/.02);n++) tick(s,.02,motion);
+};
+test('mines timber, granite and iron; recipes consume resources and wait for placement',()=>{
+  const s=create(map());
+  for(const [x,y,n] of [[3,4,2],[4,5,2],[4,3,3]]) {
+    for(let hit=0;hit<n;hit++){use(s,0,{x,y});advance(s,.3);}
+  }
+  assert.deepEqual(s.bag,{timber:5,granite:5,iron:3});
+  const targets=[{x:3,y:4},{x:4,y:5},{x:4,y:3}];
+  for(let i=1;i<=3;i++){
+    assert.ok(canCraft(s,i));
+    craft(s,i);
+    use(s,i,s.camp);
+    assert.equal(s.builds.size,i-1);
+    use(s,i,targets[i-1]);
+    advance(s,.3);
+  }
+  assert.deepEqual(s.bag,{timber:1,granite:0,iron:1});
+  assert.equal(buildAt(s,3,4).id,'torch');
+  assert.equal(buildAt(s,4,5).id,'wall');
+  assert.equal(buildAt(s,4,3).id,'turret');
+});
+test('movement cannot cross a resource tile, and simulation delta is capped',()=>{
+  const s=create(map());
+  tick(s,100,[-1,0]);
+  assert.equal(s.elapsed,.04);
+  advance(s,2,[-1,0]);
+  assert.ok(s.player.x>3.7 && s.player.x<4);
+});
+test('night transitions to dawn with a score when the ember survives',()=>{
+  const signals=[];
+  const s=create(map(),(type)=>signals.push(type),{day:1,night:3});
+  advance(s,4.1);
+  assert.equal(s.stage,'won');
+  assert.equal(s.score,900);
+  assert.deepEqual(signals,['message','night','end']);
+});
+test('a long unprotected siege loses, and all three enemy types arrive',()=>{
+  const s=create(map(),undefined,{day:1,night:90});
+  s.ready=true;
+  const seen=new Set();
+  for(let i=0;i<3000&&s.stage!=='lost';i++){
+    tick(s,.03,[0,0]);
+    for(const e of s.enemies) seen.add(e.type.id);
+  }
+  assert.equal(s.stage,'lost');
+  assert.deepEqual([...seen].sort(),['golem','skitter','stalker']);
+  assert.ok(s.fire===0||s.player.hp===0);
+});
