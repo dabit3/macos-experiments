@@ -736,9 +736,9 @@
       if(c.trick&&!k.trickAir)k.trickAir=c.air;
       if(!c.trick)k.trickAir=0;
       const trickPhase=k.trickAir?1-c.air/k.trickAir:0;
-      const trickRoll=TAU*trickPhase*trickPhase*(3-2*trickPhase);
+      const trickRoll=TAU()*trickPhase*trickPhase*(3-2*trickPhase);
       k.g.rotation.set(-(up.y-p.y)+.14*Math.sin(c.air*9)+flip*.26,
-        -drift*.45-c.steer*.14+bias*hit*TAU*2,k.bank+bias*flip*.78+trickRoll,"YXZ");
+        -drift*.45-c.steer*.14+bias*hit*TAU()*2,k.bank+bias*flip*.78+trickRoll,"YXZ");
       for(let i=0;i<k.wheels.length;i++){
         const {pivot,spin}=k.wheels[i];spin.rotation.x-=c.speed*dt/.532;
         pivot.position.y=.49-travel*.75+(i%2===0?1:-1)*k.bank*.34-Math.min(air,.25)*.33;
