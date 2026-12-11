@@ -131,7 +131,7 @@
     const drift=drive && !!input.drift;
     if (drift && !c.held && c.speed>11 && c.spin===0) {
       if (c.air>.12 && c.airMax>.35) { c.trick=true; emit(s,"trick",c); }
-      else { c.air=c.airMax=.31; c.drift=0; emit(s,"hop",c); }
+      else if (c.air===0) { c.air=c.airMax=.31; c.drift=0; emit(s,"hop",c); }
     }
     if (drift && c.speed>13 && Math.abs(steer)>.14 && !c.drift && !c.spin) c.drift=Math.sign(steer);
     if (!drift || c.spin || c.speed<10) {
