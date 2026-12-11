@@ -1,7 +1,7 @@
 import {WIDTH, HEIGHT, GROUND_ASPECT, distance, TABLETS, areaName, nearbyTablet, wardenPhase} from './temple.js';
 
-const art = ['temple','hero','hero_combat','sentry','wisp','guardian','sentry_combat','wisp_combat',
-  'guardian_combat','sword','bow','hook','ocarina','era','props'];
+const art = ['temple','hero_combat','hero_run','sword','bow','hook','ocarina','era','props',
+  ...['hero','sentry','wisp','guardian'].flatMap(a=>['stride','strike','reactions'].map(m=>a+'_'+m))];
 const scenery = [
   [1,132,283,133],[1,390,391,121],[1,585,294,119],[1,865,640,115],[1,1030,395,112],[1,1318,673,139],
   [3,456,485,184],[3,1080,488,177],
@@ -29,11 +29,19 @@ uniform vec3 colors[12];
 uniform vec3 ambient;
 uniform float flash, emission;
 uniform bool ground;
+uniform bool actor;
+uniform vec2 texel;
 in vec2 uv, where;
 out vec4 pixel;
 void main(){
   vec4 albedo=texture(colorMap,uv);
-  if(albedo.a<.025) discard;
+  if(albedo.a<.025) {
+    if(!actor) discard;
+    float edge=max(max(texture(colorMap,uv+vec2(texel.x,0)).a,texture(colorMap,uv-vec2(texel.x,0)).a),
+      max(texture(colorMap,uv+vec2(0,texel.y)).a,texture(colorMap,uv-vec2(0,texel.y)).a));
+    if(edge<.5) discard;
+    pixel=vec4(.035,.061,.075,.82); return;
+  }
   vec3 n=texture(normalMap,uv).rgb*2.-1.;
   n=normalize(vec3(n.x,-n.y,max(n.z,.1)));
   vec3 lit=ambient*(.71+.29*max(0.,dot(n,normalize(vec3(-.35,-.45,1.)))));
@@ -56,6 +64,11 @@ void main(){
   }
   vec3 bloom=max(vec3(0.),lit-1.20);
   lit=min(vec3(1.20),lit)+bloom/(1.+bloom*1.28);
+  if(actor){
+    lit=clamp(lit,vec3(.65),vec3(1.19));
+    pixel=vec4(albedo.rgb*lit+vec3(.30,.20,.13)*flash,albedo.a);
+    return;
+  }
   pixel=vec4(albedo.rgb*max(lit,vec3(emission))+vec3(.58,.31,.18)*flash,albedo.a);
 }`;
 
@@ -69,7 +82,7 @@ function imageFile(path) {
 }
 const asset = (name, folder) => imageFile(new URL('../assets/'+folder+'/'+name+'.png',import.meta.url).href);
 const full = [0,0,1,1];
-function cell(x,y,rows) {return [x/4+.001,y/rows+.001,.248,1/rows-.002];}
+function cell(x,y,rows,cols=4) {return [x/cols+.001,y/rows+.001,1/cols-.002,1/rows-.002];}
 
 function makeWebGL(gl, images) {
   const shader=(type,source)=>{
@@ -84,7 +97,7 @@ function makeWebGL(gl, images) {
   if(!gl.getProgramParameter(prog,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
   gl.useProgram(prog);
   const loc=Object.fromEntries(['rect','frame','camera','screen','colorMap','normalMap','points[0]',
-    'colors[0]','ambient','flash','emission','ground'].map(k=>[k,gl.getUniformLocation(prog,k)]));
+    'colors[0]','ambient','flash','emission','ground','actor','texel'].map(k=>[k,gl.getUniformLocation(prog,k)]));
   gl.uniform1i(loc.colorMap,0); gl.uniform1i(loc.normalMap,1);
   const v=gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER,v);
@@ -114,13 +127,16 @@ function makeWebGL(gl, images) {
       });
       gl.uniform4fv(loc['points[0]'],points); gl.uniform3fv(loc['colors[0]'],colors);
     },
-    draw(name,x,y,w,h,frame=full,flash=0,emission=0) {
+    additive(on) {gl.blendFunc(gl.SRC_ALPHA,on?gl.ONE:gl.ONE_MINUS_SRC_ALPHA);},
+    draw(name,x,y,w,h,frame=full,flash=0,emission=0,actor=false) {
       const pair=textures[name];
       pair.forEach((t,i)=>{
         gl.activeTexture(gl.TEXTURE0+i); gl.bindTexture(gl.TEXTURE_2D,t);
       });
       gl.uniform4f(loc.rect,x,y,w,h); gl.uniform4fv(loc.frame,frame);
       gl.uniform1i(loc.ground,name==='temple'?1:0);
+      gl.uniform1i(loc.actor,actor?1:0);
+      if(actor) gl.uniform2f(loc.texel,1/images[name][0].width,1/images[name][0].height);
       gl.uniform1f(loc.flash,flash);gl.uniform1f(loc.emission,emission);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }
   };
@@ -135,10 +151,13 @@ function makeCanvas(ctx,images) {
       ctx.filter='brightness('+(.55-era*.16)+') saturate(1.2)';
       lights=points;
     },
-    draw(name,x,y,w,h,[u,v,s,t]=full) {
+    additive(on) {ctx.globalCompositeOperation=on?'lighter':'source-over';},
+    draw(name,x,y,w,h,[u,v,s,t]=full,_flash=0,_emission=0,actor=false) {
       const [img]=images[name];
       ctx.imageSmoothingEnabled=false;
+      if(actor) {ctx.save();ctx.filter='brightness(.85)';}
       ctx.drawImage(img,img.width*u,img.height*v,img.width*s,img.height*t,x,y,w,h);
+      if(actor) ctx.restore();
       if(name==='temple') {
         ctx.save();ctx.filter='none';ctx.globalCompositeOperation='screen';
         for(const [x,y,r,p,[red,green,blue]] of lights) {
@@ -192,12 +211,22 @@ export async function makePainter(canvas, overlay) {
       if(boss.hp) lights.push([boss.x,boss.y-41,178,boss.mode==='recover'?2.3:1.25,
         wardenPhase(boss)===3?[.65,.39,1]:wardenPhase(boss)===2?[1,.56,.22]:[.32,.88,.97]]);
       for(const a of s.arrows) lights.push([a.x,a.y,120,2,[1,.67,.28]]);
-      for(const e of s.effects) lights.push([e.x,e.y,e.type==='era'?420:155,1.68*(1-e.age/e.life),
+      for(const e of s.effects) lights.push([e.x,e.y,e.type==='era'?370:140,
+        (e.type==='era'||e.type==='surge'?.56:1.04)*(1-e.age/e.life),
         e.type==='sword'||e.type==='bow'||e.type==='hurt'?[1,.60,.22]:e.type==='surge'?[.70,.53,1]:[.37,.87,1]]);
       const nearby=lights.filter(([x,y,r])=>x*z+dx+r*z>0 && y*z+dy+r*z>0 && x*z+dx-r*z<w && y*z+dy-r*z<h);
       nearby.sort((a,b)=>b[3]/(160+distance(p,{x:b[0],y:b[1]}))-a[3]/(160+distance(p,{x:a[0],y:a[1]})));
       layer.start(w,h,[dx,dy,z],s.eraBlend,nearby);
       layer.draw('temple',0,0,WIDTH,HEIGHT);
+      layer.additive(true);
+      for(const e of s.effects) {
+        if(e.type==='hurt') continue;
+        const n=Math.min(11,Math.floor(12*e.age/e.life)),
+          size=e.type==='era'?140+e.age*226:e.type==='surge'?88+e.age*90:e.type==='ocarina'?112:108;
+        layer.draw(e.type==='surge'?'era':e.type,e.x-size/2,e.y-size/2,size,size,
+          cell(n%4,Math.floor(n/4),4),0,e.type==='era'||e.type==='surge'?.47:.73);
+      }
+      layer.additive(false);
       const props=[...scenery,...braziers.map(({x,y})=>[0,x,y,62]),[5,sw.x,sw.y,79]];
       if(night) props.push([6,anchor.x,anchor.y,86]);
       const actors=[...s.enemies.filter(e=>e.hp>0||e.death<1.12),{...p,type:'hero'},
@@ -209,22 +238,21 @@ export async function makePainter(canvas, overlay) {
           paintProp(layer,a.sprite,a.x,a.y,a.size);continue;
         }
         const boss=a.type==='guardian', hero=a.type==='hero', size=boss?175:hero?127:a.type==='wisp'?96:108;
-        const f=a.face, row=Math.abs(f.x)>Math.abs(f.y)?(f.x<0?0:2):(f.y<0?1:3);
-        const dead=!hero&&a.hp<=0, strike=!hero&&a.mode==='recover'&&a.timer>a.recover-.25;
-        const combat=hero?(p.swing||p.guard):dead||a.flash||a.mode==='windup'||strike;
-        const column=combat?(hero?(p.swing?Math.min(2,Math.floor((.34-p.swing)*9)):3):
-          dead?3:a.flash?2:strike?1:0):a.walk?1+Math.floor(a.walk*10)%3:0;
-        const bob=a.type==='wisp'?Math.sin(time*6)*7:0;
-        if(!hero || !p.inv || !p.hp || Math.floor(p.inv*15)%2)
-          layer.draw(a.type+(combat?'_combat':''),Math.round(a.x-size/2),Math.round(a.y-size*(hero?.73:.70)+bob),
-            size,size,cell(column,row,4),a.flash?.61:0,hero?.70:boss?.53:.46);
+        const f=hero&&p.swing?p.swingFace:a.face, row=Math.abs(f.x)>Math.abs(f.y)?(f.x<0?0:2):(f.y<0?1:3);
+        const dead=a.hp<=0, recovery=!hero&&a.mode==='recover';
+        const pose=actorFrame(a,s,p,time,dead,recovery,finishTime(hero,aftermath,a));
+        const bob=a.type==='wisp'?Math.sin(time*6)*6-7:0;
+        const squash=pose.motion==='stride'||pose.motion==='run'?1+.024*Math.cos(a.travel*4*Math.PI):1;
+        const width=size/squash,height=size*squash,dy=height*(hero?.73:.72);
+        layer.draw(a.type+'_'+pose.motion,Math.round(a.x-width/2),Math.round(a.y-dy+bob),width,height,
+          cell(pose.frame,row,4,pose.motion==='combat'?4:8),a.flash||hero&&p.recoil?.27:0,0,true);
         if(dead) continue;
         if(!hero && a.mode==='windup') {
           const radius=a.attackReach, at=a.target??a;
           ring(at.x,at.y,radius,a.target?'#bc9aff':'#ff8259',2.5,ink);
           ink.fillStyle=a.target?'#9b68ff42':'#ee6e4325';ink.fill();
           ink.setLineDash([8,5]);
-          ring(at.x,at.y,radius*Math.max(.15,a.timer/a.wind),a.target?'#ffcbff':'#ffdb8c',2,ink);
+          ring(at.x,at.y,radius*Math.max(.15,a.timer/(a.windSpan??a.wind)),a.target?'#ffcbff':'#ffdb8c',2,ink);
           ink.setLineDash([]);
         }
         if(boss && a.mode==='recover') ring(a.x,a.y-30,23,'#81ffdf',2,ink);
@@ -239,13 +267,8 @@ export async function makePainter(canvas, overlay) {
         ink.strokeStyle='#fbdb8f';ink.lineWidth=4;ink.stroke();
       }
       for(const e of s.effects) {
-        if(e.type==='hurt') continue;
-        const n=Math.min(11,Math.floor(12*e.age/e.life)),
-          size=e.type==='era'?175+e.age*310:e.type==='surge'?111+e.age*115:e.type==='ocarina'?132:113;
-        layer.draw(e.type==='surge'?'era':e.type,e.x-size/2,e.y-size/2,size,size,
-          cell(n%4,Math.floor(n/4),4),0,1.13);
         if(e.type==='era') {
-          ink.globalAlpha=Math.max(0,1-e.age/e.life);
+          ink.globalAlpha=.52*Math.max(0,1-e.age/e.life);
           const r=45+e.age*465;
           ring(e.x,e.y,r,'#8ff9ff',5,ink);ring(e.x,e.y,r*.89,'#adc7ff',2,ink);
           ink.globalAlpha=1;
@@ -264,7 +287,9 @@ export async function makePainter(canvas, overlay) {
         ink.setLineDash([6,4]);ink.strokeStyle='#c7faff';ink.lineWidth=4;ink.stroke();ink.setLineDash([]);
       }
       for(const v of s.particles) {
-        ink.globalAlpha=1-v.age/v.life;ink.fillStyle=v.tint;ink.fillRect(v.x,v.y,3.5,3.5);
+        ink.globalAlpha=(v.kind==='dust'?.37:.83)*(1-v.age/v.life);ink.fillStyle=v.tint;
+        const size=v.kind==='dust'?3+Math.floor(v.age*17):3;
+        ink.fillRect(Math.round(v.x),Math.round(v.y),size,size);
       }
       ink.globalAlpha=1;
       if(!s.cleared) {
@@ -288,6 +313,24 @@ export async function makePainter(canvas, overlay) {
       if(tablet && !s.tune && s.noticeTime<=0) beacon(tablet,'◆','#ffe6a0',time,ink);
     }
   };
+}
+
+function finishTime(hero,aftermath,a) {
+  return hero?aftermath:a.death;
+}
+
+function actorFrame(a,s,p,time,dead,recovery,deathTime) {
+  const hero=a.type==='hero';
+  if(dead) return {motion:'reactions',frame:deathTime<.26?6:7};
+  if(hero&&p.recoil || a.flash) return {motion:'reactions',frame:(hero?p.recoil:a.flash)>.115?4:5};
+  if(hero&&p.swing) return {motion:'strike',frame:Math.min(7,Math.floor((1-p.swing/.34)*8))};
+  if(hero&&s.rope) return {motion:'run',frame:s.rope.age<.13?2:s.rope.age<.29?3:6};
+  if(a.mode==='windup') return {motion:'strike',frame:Math.min(3,Math.floor((1-a.timer/(a.windSpan??a.wind))*4))};
+  if(recovery && a.recover-a.timer<.33) return {motion:'strike',frame:4+Math.min(3,Math.floor((a.recover-a.timer)*12))};
+  if(a.turn>.07) return {motion:'reactions',frame:a.turn>.123?2:3};
+  if(a.pace>19) return {motion:a.running?'run':'stride',frame:Math.floor(a.travel*8)%8};
+  if(hero&&p.guard) return {motion:'combat',frame:3};
+  return {motion:'reactions',frame:Math.floor(time*2.8+a.x/61)%2};
 }
 
 function ring(x,y,r,color,width,ink) {

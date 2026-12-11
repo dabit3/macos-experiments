@@ -35,31 +35,38 @@
   </section>
   <section id="pause" hidden role="dialog" aria-modal="true" aria-labelledby="paused">
     <div class="pause-frame">
-      <p>CHRONICLE OF AETHEL</p><h2 id="paused">Paused</h2>
-      <table aria-label="Controls">
-        <thead><tr><th>Action</th><th>Keyboard</th><th>Gamepad</th></tr></thead>
-        <tbody>
-          <tr><th>Move</th><td>WASD / Arrows</td><td>Stick / D-pad</td></tr>
-          <tr><th>Sword</th><td>J / Space</td><td>A</td></tr>
-          <tr><th>Shield</th><td>K (hold)</td><td>B / LB</td></tr>
-          <tr><th>Bow</th><td>L</td><td>X</td></tr>
-          <tr><th>Hookshot</th><td>I</td><td>Y</td></tr>
-          <tr><th>Ocarina</th><td>O</td><td>RB</td></tr>
-          <tr><th>Notes</th><td>1 / 2 / 3</td><td>A / X / Y</td></tr>
-          <tr><th>Read</th><td>E</td><td>Back</td></tr>
-          <tr><th>Pause</th><td>Esc</td><td>Start</td></tr>
-        </tbody>
-      </table>
+      <div class="menu-emblem" aria-hidden="true">◆</div><h2 id="paused">Paused</h2>
+      <ul class="controls" aria-label="Controls">
+        <li><i class="control-mark" aria-hidden="true">✥</i><strong>Move</strong><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd aria-label="Arrow keys">↕</kbd></span><span><i class="pad stick" aria-label="Left stick">●</i><i class="pad stick" aria-label="D-pad">✚</i></span></li>
+        <li><i class="relic sword"></i><strong>Sword</strong><span><kbd>J</kbd><kbd>Space</kbd></span><span><i class="pad face a">A</i></span></li>
+        <li><i class="relic shield"></i><strong>Shield <small>hold</small></strong><span><kbd>K</kbd></span><span><i class="pad face b">B</i><i class="pad shoulder">LB</i></span></li>
+        <li><i class="relic bow"></i><strong>Bow</strong><span><kbd>L</kbd></span><span><i class="pad face x">X</i></span></li>
+        <li><i class="relic hook"></i><strong>Hookshot</strong><span><kbd>I</kbd></span><span><i class="pad face y">Y</i></span></li>
+        <li><i class="relic ocarina"></i><strong>Ocarina</strong><span><kbd>O</kbd></span><span><i class="pad shoulder">RB</i></span></li>
+        <li><i class="control-mark" aria-hidden="true">♫</i><strong>Notes</strong><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span><span><i class="pad face a">A</i><i class="pad face x">X</i><i class="pad face y">Y</i></span></li>
+        <li><i class="control-mark" aria-hidden="true">◆</i><strong>Read</strong><span><kbd>E</kbd></span><span><i class="pad shoulder">Back</i></span></li>
+        <li><i class="control-mark" aria-hidden="true">Ⅱ</i><strong>Pause</strong><span><kbd>Esc</kbd></span><span><i class="pad shoulder">Start</i></span></li>
+      </ul>
       <button id="resume" aria-label="Resume">◆ Resume ◆</button>
     </div>
+  </section>
+  <section id="ending" hidden>
+    <h2 id="result" class="sr-only"></h2>
+    <div class="end-tone" aria-hidden="true"></div>
+    <div class="end-banner" aria-hidden="true"><div></div></div>
+    <dl class="tally">
+      <div><dt><i class="relic sun"></i> Time</dt><dd><output id="run-time"></output></dd></div>
+      <div><dt><i class="relic life"></i> Hearts</dt><dd><output id="run-hearts"></output></dd></div>
+      <div id="score-tally"><dt><i class="relic rupee"></i> Score</dt><dd><output id="run-score"></output></dd></div>
+      <div><dt><i class="relic key"></i> Best</dt><dd><output id="run-best"></output></dd></div>
+    </dl>
+    <button id="retry">◆ Try again ◆</button>
   </section>
   <section id="cover">
     <h1 class="sr-only">Chrono Ocarina: Ruins of Aethel</h1>
     <div class="hero-copy">
-      <div id="eyebrow"></div>
       <div id="headline" aria-hidden="true"></div>
       <div id="subtitle">RUINS OF AETHEL</div>
-      <p id="story"></p>
       <button id="play">Press Start</button>
       <p id="best"></p>
     </div>

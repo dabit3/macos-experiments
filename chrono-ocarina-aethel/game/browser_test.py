@@ -1,6 +1,5 @@
 """Real Chrome input and screenshot smoke test. Run against a local static server."""
 import argparse
-import re
 from os import environ
 from pathlib import Path
 
@@ -66,7 +65,7 @@ def run(browser, url, evidence):
     page.screenshot(path=evidence / "courtyard-1280x720.png")
     page.keyboard.press("Escape")
     expect(page.get_by_role("dialog",name="Paused")).to_be_visible()
-    expect(page.get_by_role("table",name="Controls")).to_be_visible()
+    expect(page.get_by_role("list",name="Controls")).to_be_visible()
     page.screenshot(path=evidence / "pause-1280x720.png")
     page.keyboard.press("Escape")
     expect(page.locator("#pause")).to_be_hidden()
@@ -135,6 +134,7 @@ def run(browser, url, evidence):
     expect(page.locator("#phase")).to_have_attribute("data-era", "twilight")
     page.screenshot(path=evidence / "twilight-1280x720.png")
     pause(250)
+    key("d",280)
     page.keyboard.press("i")
     pause(95)
     page.screenshot(path=evidence / "hookshot-1280x720.png")
@@ -149,7 +149,7 @@ def run(browser, url, evidence):
     page.evaluate("localStorage.setItem('aethel.best.v1', '9000')")
     phases = set()
     for _ in range(55):
-        if page.locator("#cover").is_visible():
+        if page.locator("#ending").is_visible():
             break
         page.keyboard.press("j")
         pause(425)
@@ -158,22 +158,27 @@ def run(browser, url, evidence):
             page.screenshot(path=evidence / f"warden-phase-{phase}-1280x720.png")
             phases.add(phase)
     assert phases == {"1", "2", "3"}
-    expect(page.locator("#subtitle")).to_have_text("THE STONE WARDEN FALLS", timeout=1500)
+    expect(page.locator("#result")).to_have_text("Victory", timeout=1500)
     page.keyboard.up("k")
-    score, seconds = re.search(r"Score: ([\d,]+) · (\d+) seconds",page.locator("#story").inner_text()).groups()
+    initial_best = page.locator("#run-best").inner_text()
+    pause(1750)
+    score=page.locator("#run-score").inner_text()
+    minutes,seconds=map(int,page.locator("#run-time").inner_text().split(":"))
     hp = int(page.locator("#hearts").get_attribute("aria-label").split()[1])
     kills = int(page.locator("#rupees").inner_text()) // 5
-    assert int(seconds) == (1600 + kills*150 + hp*125 - int(score.replace(",",""))) // 6
-    expect(page.locator("#best")).to_contain_text("BEST SCORE")
+    assert minutes*60+seconds == (1600 + kills*150 + hp*125 - int(score.replace(",",""))) // 6
+    assert initial_best != "9,000"
     best = page.evaluate("Number(localStorage.getItem('aethel.best.v1'))")
     assert best > 0
     assert best == 9000
-    expect(page.locator("#best")).to_contain_text("9,000")
+    expect(page.locator("#run-best")).to_have_text("9,000")
+    page.wait_for_timeout(730)
     page.screenshot(path=evidence / "victory-1280x720.png")
     page.wait_for_timeout(430)
-    page.locator("#play").click()
+    page.locator("#retry").click()
     pause(18000)
-    expect(page.locator("#subtitle")).to_have_text("THE TEMPLE KEEPS ITS SECRET", timeout=20000)
+    expect(page.locator("#result")).to_have_text("Defeat", timeout=20000)
+    page.wait_for_timeout(730)
     assert page.evaluate("Number(localStorage.getItem('aethel.best.v1'))") == best
     page.screenshot(path=evidence / "defeat-1280x720.png")
     assert not errors, errors

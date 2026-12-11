@@ -10,9 +10,12 @@ function advance(s, seconds, input=neutral) {
 test('starts seeded and caps a suspended frame',()=>{
   const a=makeRun(), b=makeRun();
   act(a,'sword');act(b,'sword');
-  assert.deepEqual(a.particles,b.particles);
   step(a,15,neutral);
   assert.equal(a.elapsed,.04);
+  step(b,.04,neutral);
+  advance(a,.14);advance(b,.14);
+  assert.ok(a.particles.length);
+  assert.deepEqual(a.particles,b.particles);
 });
 
 test('shield blocks; an undefended run ends without scoring',()=>{
@@ -85,14 +88,31 @@ test('a successful sword hit freezes movement before applying knockback',()=>{
   s.hero.x=e.x-50;
   const x=e.x;
   act(s,'sword');
+  assert.equal(e.hp,e.max);
+  advance(s,.12);
+  const impactX=e.x;
   assert.equal(e.hp,e.max-1);
   assert.ok(s.shake>0);
   step(s,.02,neutral);
-  assert.equal(e.x,x);
+  assert.equal(e.x,impactX);
   assert.ok(s.freeze>0);
   step(s,.04,neutral);
   step(s,.04,neutral);
   assert.ok(e.x>x);
+});
+
+test('gait is tied to distance and stops against masonry',()=>{
+  const s=makeRun(), p=s.hero;
+  p.x=126;p.y=300;
+  const x=p.x;
+  step(s,.02,{...neutral,x:-1});
+  assert.ok(x>p.x && x-p.x<225*.02);
+  assert.ok(Math.abs(p.travel-(x-p.x)/66)<1e-6);
+  advance(s,.5,{...neutral,x:-1});
+  const planted=p.travel;
+  advance(s,.2,{...neutral,x:-1});
+  assert.equal(p.travel,planted);
+  assert.equal(p.pace,0);
 });
 
 test('the Warden targeted slam hits only inside its flattened rune',()=>{

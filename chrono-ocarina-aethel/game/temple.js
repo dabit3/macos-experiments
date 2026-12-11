@@ -15,6 +15,7 @@ export const wardenPhase = e => e.hp>5?1:e.hp>2?2:3;
 export const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const point = (world, key) => world.markers[key][0];
 const beat = {sword:.34, bow:.49, hook:.55, ocarina:.2};
+const gait = () => ({vx:0,vy:0,travel:0,pace:0,turn:0});
 const enemies = {
   s: {type:'sentry', hp:3, speed:82, reach:65, aggro:340, wind:.62, recover:.58},
   w: {type:'wisp', hp:2, speed:105, reach:56, aggro:210, wind:.55, recover:.64},
@@ -36,10 +37,10 @@ export function makeRun(seed = 0xAE7E1) {
   }));
   return {
     markers, rng:rng(seed), phase:'day', cleared:false, shrine:false, tune:false, note:0,
-    hero:{...markers.p[0], hp:5, face:{x:1,y:0}, cd:0, inv:0, guard:false, walk:0},
+    hero:{...markers.p[0], ...gait(), hp:5, face:{x:1,y:0}, cd:0, inv:0, guard:false, recoil:0},
     enemies:Object.entries(enemies).map(([key,e]) => ({
-      ...e, ...markers[key][0], max:e.hp, mode:'idle', timer:0,
-      face:{x:-1,y:0}, walk:0, flash:0, death:0, strikes:0, key
+      ...e, ...markers[key][0], ...gait(), max:e.hp, mode:'idle', timer:0,
+      face:{x:-1,y:0}, flash:0, death:0, strikes:0, key
     })),
     effects:[], arrows:[], particles:[], elapsed:0, kills:0, mode:'play', notice:'', noticeTime:0,
     sounds:[], score:0, rope:null, flags:{}, voice:'', freeze:0, shake:0, eraBlend:0
@@ -61,6 +62,36 @@ function slide(s,p,dx,dy,r) {
   const clear = (x,y) => [-r,r].every(a => [-r,r].every(b => !solid(s,x+a,y+b)));
   if (clear(p.x+dx,p.y)) p.x+=dx;
   if (clear(p.x,p.y+dy)) p.y+=dy;
+}
+
+function faceTo(p,face) {
+  if(dot(p.face,face)<.55) p.turn=.17;
+  p.face=face;
+}
+
+function puff(s,p) {
+  const side=Math.floor(p.travel*2)%2?1:-1;
+  for(let i=0;i<3;i++) {
+    s.particles.push({kind:'dust',x:p.x+p.face.y*side*7,y:p.y+5-p.face.x*side*7,
+      vx:-p.face.x*(14+i*7)+p.face.y*side*9,vy:-p.face.y*(14+i*7)-p.face.x*side*9-11,
+      age:0,life:.21+i*.067,tint:i%2?'#8e8a6e':'#bab79a'});
+  }
+}
+
+function moveActor(s,p,dt,target,r,stride,blocked) {
+  const easing=1-Math.exp(-dt*(target.x||target.y?19:31));
+  p.vx+=(target.x-p.vx)*easing;
+  p.vy+=(target.y-p.vy)*easing;
+  if(Math.abs(p.vx)+Math.abs(p.vy)<6) p.vx=p.vy=0;
+  const before={x:p.x,y:p.y};
+  slide(s,p,p.vx*dt,p.vy*dt,r);
+  if(blocked?.(before)) Object.assign(p,before);
+  const d=distance(p,before);
+  if(d<.001 && (p.vx||p.vy)) p.vx=p.vy=0;
+  p.pace=d/(dt||1);
+  const heel=Math.floor(p.travel*2);
+  p.travel+=d/stride;
+  if(p.pace>34 && Math.floor(p.travel*2)>heel && p.type!=='wisp') puff(s,p);
 }
 
 function say(s,message,voice='Ocarina') { s.notice=message; s.voice=voice; s.noticeTime=4.2; }
@@ -87,6 +118,7 @@ function hit(s,e,dmg) {
   effect(s,'hurt',e.x,e.y-20,.21);
   if(e.key==='k' && e.hp && wardenPhase(e)!==phase) {
     e.strikes=0;
+    e.mode='reset';e.timer=.48;
     effect(s,'surge',e.x,e.y-17,.78);
     s.sounds.push(['hook',.54]);
   }
@@ -107,6 +139,14 @@ function fire(s) {
   const aim=target?vector(p,target):p.face;
   s.arrows.push({x:p.x+aim.x*23,y:p.y+aim.y*23,vx:aim.x*560,vy:aim.y*560,life:.7});
   effect(s,'bow',p.x+aim.x*29,p.y+aim.y*29,.25,Math.atan2(aim.y,aim.x));
+}
+
+function swordImpact(s,p) {
+  const f=p.swingFace;
+  effect(s,'sword',p.x+f.x*42,p.y+f.y*42-18,.29,Math.atan2(f.y,f.x));
+  s.enemies.filter(e=>e.hp>0 && distance(p,e)<(e.key==='k'?125:92) &&
+    dot(vector(p,e),f)>-.40).forEach(e=>hit(s,e,1));
+  s.sounds.push(['sword',1+(s.rng()-.5)*.09]);
 }
 
 export function act(s,action) {
@@ -137,12 +177,9 @@ export function act(s,action) {
   if(s.rope || p.cd>0 || !beat[action]) return;
   p.cd=beat[action];
   s.flags[action]=true;
-  const angle=Math.atan2(p.face.y,p.face.x);
   if(action==='sword') {
-    p.swing=.34;
-    effect(s,'sword',p.x+p.face.x*42,p.y+p.face.y*42-18,.37,angle);
-    s.enemies.filter(e=>e.hp>0 && distance(p,e)<(e.key==='k'?125:92) &&
-      dot(vector(p,e),p.face)>-.40).forEach(e=>hit(s,e,1));
+    p.swing=beat.sword;
+    p.swingFace=p.face;
   }
   if(action==='bow') fire(s);
   if(action==='hook') {
@@ -151,6 +188,7 @@ export function act(s,action) {
       say(s,s.phase!=='twilight'?'The iron sleeps in daylight.':'The chain cannot reach from here.');
     } else {
       s.rope={from:{x:p.x,y:p.y},dest,age:0};
+      p.vx=p.vy=p.pace=0;
       effect(s,'hook',p.x,p.y-18,.55);
     }
   }
@@ -161,7 +199,7 @@ export function act(s,action) {
       s.tune=!s.tune; s.note=0; effect(s,'ocarina',shrine.x,shrine.y-12,.52);
     }
   }
-  if(action!=='hook' || s.rope) s.sounds.push([action,1+(s.rng()-.5)*.09]);
+  if(action!=='sword' && (action!=='hook' || s.rope)) s.sounds.push([action,1+(s.rng()-.5)*.09]);
 }
 
 function attackHero(s,e,reach=e.reach,origin=e) {
@@ -175,7 +213,8 @@ function attackHero(s,e,reach=e.reach,origin=e) {
     s.freeze=.036;s.shake=.12;
     return;
   }
-  p.hp--; p.inv=.82; s.tune=false;
+  p.hp--; p.inv=.82; p.recoil=.25; s.tune=false;
+  p.swing=0;p.vx=p.vy=p.pace=0;
   const away=vector(origin,p);
   p.impulse={x:away.x*235,y:away.y*235,time:.16};
   s.freeze=.072;s.shake=.27;
@@ -195,44 +234,53 @@ export function step(s,dt,input) {
   p.guard=input.guard;
   if(s.freeze>0) { s.freeze=Math.max(0,s.freeze-dt); return; }
   p.inv=Math.max(0,p.inv-dt);
-  p.swing=Math.max(0,(p.swing??0)-dt);
+  p.turn=Math.max(0,p.turn-dt);p.recoil=Math.max(0,p.recoil-dt);
+  const swing=p.swing??0;
+  p.swing=Math.max(0,swing-dt);
+  if(swing>.225 && p.swing<=.225) {
+    swordImpact(s,p);
+    if(s.freeze) return;
+  }
   impulse(s,p,dt,13);
   if(s.rope) {
     const r=s.rope; r.age+=dt;
     const f=Math.min(1,r.age/.39), tween=1-(1-f)**2;
     p.x=r.from.x+(r.dest.x-r.from.x)*tween; p.y=r.from.y+(r.dest.y-r.from.y)*tween;
     if(f===1) { effect(s,'hook',p.x,p.y-20,.4); s.rope=null; }
-  } else if(input.x || input.y) {
-    const mag=Math.hypot(input.x,input.y);
-    p.face={x:input.x/mag,y:input.y/mag};
-    const speed=p.guard?89:225;
-    const before={x:p.x,y:p.y};
-    slide(s,p,p.face.x*speed*dt,p.face.y*speed*dt,13);
-    if(s.enemies.some(e=>e.hp>0 && distance(e,p)<(e.key==='k'?46:27) && distance(e,p)<distance(e,before)))
-      Object.assign(p,before);
-    p.walk+=dt;
+  } else {
+    const mag=Math.hypot(input.x,input.y), scale=Math.min(1,mag);
+    const direction=mag?{x:input.x/mag,y:input.y/mag}:{x:0,y:0};
+    if(mag && !p.swing && !p.recoil) {
+      if(p.pace>125 && dot(p.face,direction)<.25) puff(s,p);
+      faceTo(p,direction);
+    }
+    const speed=p.recoil?0:p.swing?68:p.guard?89:225;
+    p.running=!p.guard&&!p.swing&&!p.recoil&&scale>=.79&&p.pace>138;
+    moveActor(s,p,dt,{x:direction.x*speed*scale,y:direction.y*speed*scale},13,p.running?111:66,
+      before=>s.enemies.some(e=>e.hp>0 && distance(e,p)<(e.key==='k'?46:27) && distance(e,p)<distance(e,before)));
     if(s.tune && distance(p,point(s,'o'))>120) s.tune=false;
-  } else p.walk=0;
+  }
 
   for(const e of s.enemies) {
     if(e.hp<=0) { e.death+=dt; continue; }
     impulse(s,e,dt,e.key==='k'?26:12);
     e.flash=Math.max(0,e.flash-dt);
+    e.turn=Math.max(0,e.turn-dt);
     e.timer-=dt;
     const d=distance(e,p), sameRoom=e.key==='k'?p.x>990:e.key==='w'?p.x>540:p.x<540;
-    e.walk=0;
+    let vx=0,vy=0;
     if(e.mode==='windup') {
       if(e.timer<=0) {
         e.mode='recover'; e.timer=e.recover;
         const origin=e.target??e;
-        effect(s,e.key==='k'?'ocarina':'hurt',origin.x,origin.y,.45);
+        effect(s,e.key==='k'?'surge':'hurt',origin.x,origin.y+4,.45);
         if(e.key==='k') s.shake=.23;
         attackHero(s,e,e.attackReach,origin);
       }
-    } else if(e.mode!=='recover' || e.timer<=0) {
+    } else if(e.mode!=='recover' && e.mode!=='reset' || e.timer<=0) {
       e.mode='idle';
-      if(sameRoom && !s.rope && d<e.aggro) {
-        e.face=vector(e,p);
+      if(sameRoom && !s.rope && d<e.aggro && !e.flash) {
+        faceTo(e,vector(e,p));
         const phase=e.key==='k'?wardenPhase(e):1;
         const remote=phase===3 && e.strikes%2===0;
         if(d<=(remote?275:e.reach)) {
@@ -240,13 +288,14 @@ export function step(s,dt,input) {
           e.target=remote?{x:p.x,y:p.y}:null;
           e.attackReach=remote?68:phase>1?e.reach+18:e.reach;
           e.timer=e.wind*(remote?1.15:phase===1?1:.73);
+          e.windSpan=e.timer;
         }
         else {
-          slide(s,e,e.face.x*e.speed*dt,e.face.y*e.speed*dt,e.key==='k'?26:12);
-          e.walk=s.elapsed;
+          vx=e.face.x*e.speed;vy=e.face.y*e.speed;
         }
       }
     }
+    moveActor(s,e,dt,{x:vx,y:vy},e.key==='k'?26:12,e.key==='k'?93:68);
   }
   const sw=point(s,'b');
   for(const a of s.arrows) {

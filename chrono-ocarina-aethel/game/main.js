@@ -11,7 +11,7 @@ const code={
 };
 const keys=new Set(), shieldPointers=new Set();
 const saveKey='aethel.best.v1';
-let best=0, painter, state, view='title', previous=0, lastPad=[], serial='', endingAt=0, finish=0;
+let best=0, painter, state, view='title', previous=0, lastPad=[], serial='', endingAt=0, finish=0, tallyTime=0;
 let jsPointer=null, direction={x:0,y:0}, muted=false, ac, soundFiles;
 const samples={};
 best=readBest();
@@ -48,7 +48,9 @@ function sound(name,pitch) {
 function start() {
   if(!painter || performance.now()<endingAt+400 && endingAt) return;
   audio(); state=makeRun(); view='playing'; serial=''; finish=0; painter.reset();
-  cover.hidden=true; hud.hidden=false; play.blur();
+  cover.hidden=true;byId('ending').hidden=true;hud.hidden=false;
+  byId('game').dataset.scene='play';
+  play.blur();byId('retry').blur();
 }
 
 function end() {
@@ -60,23 +62,35 @@ function end() {
       try { localStorage.setItem(saveKey,String(best)); } catch {}
     }
   }
-  view='ending';endingAt=performance.now();hud.hidden=true;cover.hidden=false;
-  cover.classList.add('ending');
-  byId('eyebrow').textContent=win?'TEMPLE CLEARED':'JOURNEY ENDED';
-  byId('headline').textContent=win?'Victory':'Defeated';
-  byId('subtitle').textContent=win?'THE STONE WARDEN FALLS':'THE TEMPLE KEEPS ITS SECRET';
-  byId('story').textContent=win?`You restored the song of Aethel. Score: ${state.score.toLocaleString()} · ${Math.floor(state.elapsed)} seconds.`:
-    'The ruins have not heard the last of you. Keep your shield raised through the enemy’s strike, then answer.';
-  play.textContent='Play again'; showBest();
+  view='ending';endingAt=performance.now();tallyTime=0;hud.hidden=true;
+  byId('game').dataset.scene='ending';
+  byId('ending').hidden=false;byId('ending').dataset.outcome=state.mode;
+  byId('result').textContent=win?'Victory':'Defeat';
+  byId('score-tally').hidden=!win;byId('retry').focus();
+  drawTally(0);
+}
+
+function drawTally(dt) {
+  tallyTime=Math.min(1,tallyTime+dt/1.65);
+  const t=1-(1-tallyTime)**3;
+  const count=value=>Math.floor(Math.floor(value)*t);
+  const time=count(state.elapsed);
+  const values=[`${Math.floor(time/60)}:${String(time%60).padStart(2,'0')}`,count(state.hero.hp),
+    count(state.score).toLocaleString(),count(best).toLocaleString()];
+  ['run-time','run-hearts','run-score','run-best'].forEach((id,i)=>{
+    const output=byId(id);
+    if(output.value!==String(values[i])) output.value=values[i];
+  });
 }
 
 function showBest() { byId('best').textContent=best?'BEST SCORE · '+best.toLocaleString():''; }
 function pauseGame() {
   if(view==='playing' && state.mode==='play') {
     view='paused';keys.clear();shieldPointers.clear();resetJoystick();
+    byId('game').dataset.scene='paused';
     byId('pause').hidden=false;hud.inert=true;byId('resume').focus();
   } else if(view==='paused') {
-    view='playing';byId('pause').hidden=true;hud.inert=false;byId('resume').blur();
+    view='playing';byId('game').dataset.scene='play';byId('pause').hidden=true;hud.inert=false;byId('resume').blur();
   }
 }
 function trigger(action) {
@@ -100,6 +114,7 @@ window.addEventListener('keyup',e=>{keys.delete(e.code);});
 window.addEventListener('blur',()=>{keys.clear();shieldPointers.clear();resetJoystick();});
 play.disabled=true;
 play.addEventListener('click',start);
+byId('retry').addEventListener('click',start);
 byId('pause-button').addEventListener('click',pauseGame);
 byId('resume').addEventListener('click',pauseGame);
 byId('read').addEventListener('click',()=>trigger('read'));
@@ -185,6 +200,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   let dt=Math.min(.12,(now-(previous||now))/1000);previous=now;
   const pad=controller();
+  if(view==='ending') { if(tallyTime<1) drawTally(dt); return; }
   if(view!=='playing') return;
   const down=action=>[...keys].some(k=>code[k]===action);
   const input={
