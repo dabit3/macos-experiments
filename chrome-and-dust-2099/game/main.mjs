@@ -87,8 +87,10 @@ function turn(dx,dy,touch=false) {
   p.pitch=Math.max(-1.24,Math.min(1.2,p.pitch-dy*(touch?.0046:.0023)));
 }
 function dispatch(name) {if(phase==='play')arena.action(name);}
+const isTouchPointer=e=>e.pointerType==='touch'||e.pointerType==='pen';
 function switchPointer(e) {
-  const touch=e.pointerType==='touch';
+  const touch=isTouchPointer(e);
+  if (!touch && e.pointerType!=='mouse') return;
   if (touchMode===touch) return;
   touchMode=touch;
   clearInput();
@@ -104,11 +106,11 @@ ui.home.addEventListener('click',()=>{
 });
 ui.pause.addEventListener('click',()=>overlay('pause'));
 document.addEventListener('pointerdown',e=>{
-  if(e.button!==0||phase!=='play'||touchMode||
+  if(e.pointerType!=='mouse'||e.button!==0||phase!=='play'||touchMode||
     !(ui.viewport.contains(e.target)||ui.touch.contains(e.target)))return;
   pointer=true;dispatch('fire');if(!document.pointerLockElement)capture();
 });
-document.addEventListener('pointerup',e=>{if(e.pointerType!=='touch')pointer=false;});
+document.addEventListener('pointerup',e=>{if(e.pointerType==='mouse')pointer=false;});
 document.addEventListener('mousemove',e=>{
   if(document.pointerLockElement||pointer)turn(e.movementX,e.movementY);
 });
@@ -126,7 +128,7 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('keyup',e=>keys.delete(e.code));
 ui.stick.addEventListener('pointerdown',e=>{
-  if(e.pointerType!=='touch'||stick.id!==null)return;
+  if(!isTouchPointer(e)||stick.id!==null)return;
   stick.id=e.pointerId;stick.x=e.clientX;stick.y=e.clientY;
   ui.stick.setPointerCapture(e.pointerId);
 });
@@ -141,7 +143,7 @@ ui.stick.addEventListener('lostpointercapture',e=>{
   stick.id=null;stick.dx=stick.dy=0;ui.stick.firstElementChild.style.transform='';
 });
 ui.look.addEventListener('pointerdown',e=>{
-  if(e.pointerType!=='touch'||look.id!==null)return;
+  if(!isTouchPointer(e)||look.id!==null)return;
   look.id=e.pointerId;look.x=e.clientX;look.y=e.clientY;
   ui.look.setPointerCapture(e.pointerId);
 });
@@ -153,7 +155,7 @@ ui.look.addEventListener('pointermove',e=>{
 ui.look.addEventListener('lostpointercapture',e=>{if(look.id===e.pointerId)look.id=null;});
 for (const button of ui.touch.querySelectorAll('button')) {
   button.addEventListener('pointerdown',e=>{
-    if(e.pointerType!=='touch')return;
+    if(!isTouchPointer(e))return;
     e.preventDefault();
     button.setPointerCapture(e.pointerId);
     const name=button.dataset.act;
