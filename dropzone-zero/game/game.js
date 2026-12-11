@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { buildArena, buildStorm, coverMesh } from './arena.js'
-import { makeView, SHIELDS, setFrame, WEAPONS } from './effects.js'
+import { buildArena, buildAtmosphere, buildStorm, coverMesh } from './arena.js'
+import { CombatFX, healthBar, makeView, SHIELDS, setFrame, WEAPONS } from './effects.js'
 import { damageVitals, groundPathBlocked, moveXZ, outcome, overlaps, route, stormRadius } from './rules.js'
 
 const UP = new T.Vector3(0, 1, 0)
@@ -47,6 +47,8 @@ export class Game {
     this.renderer.autoClear = false
     this.terrain = buildArena(this.scene, arena).map(block => ({ ...block, box: bounds(block) }))
     this.storm = buildStorm(this.scene)
+    this.atmosphere = buildAtmosphere(this.scene, arena)
+    this.combat = new CombatFX(this.scene)
     this.view = makeView(effects)
     this.light = new T.PointLight(0xffcb77, 0, 13)
     this.scene.add(this.light)
@@ -54,6 +56,8 @@ export class Game {
     this.covers = []
     this.enemies = []
     this.beams = []
+    this.lobbyTime = 0
+    this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
     this.phase = 'ready'
     this.reset()
     this.controls()
@@ -70,6 +74,10 @@ export class Game {
           dt -= step
         }
         this.draw()
+      } else if (this.phase === 'ready') {
+        this.lobbyTime += dt
+        this.lobbyPose()
+        this.draw()
       } else if (this.needsDraw) this.draw()
       requestAnimationFrame(loop)
     }
@@ -81,12 +89,18 @@ export class Game {
       e.mesh.removeFromParent()
       e.mesh.geometry.dispose()
       this.removeBeam(e.laser)
+      e.bar.removeFromParent()
+      for (const mesh of e.bar.children) {
+        mesh.geometry.dispose()
+        mesh.material.dispose()
+      }
     }
     for (const b of this.beams) this.removeBeam(b.line)
     if (this.covers.length) this.renderer.shadowMap.needsUpdate = true
     for (const c of this.covers) disposeGroup(c.mesh)
     this.covers = []
     this.beams = []
+    this.combat.reset()
     const spawn = this.arena.plan.spawns.find(cell => cell.actor === 'player')
     this.player = { x: spawn.x, z: spawn.z, y: 0, vy: 0, grounded: true, radius: 0.42,
       health: 100, shield: SHIELDS, yaw: 0, pitch: 0, walking: 0 }
@@ -95,11 +109,13 @@ export class Game {
       const mesh = new T.Mesh(new T.PlaneGeometry(ai.scale, ai.scale), this.effects.enemies[kind])
       mesh.position.set(cell.x, (cell.elevationMeters ?? 0) + ai.scale * 0.44, cell.z)
       mesh.receiveShadow = true
+      setFrame(mesh, this.effects.frames.idle)
       const laser = kind === 'sniper' ? this.line(0xef7dff) : null
       if (laser) laser.visible = false
-      this.scene.add(mesh)
+      const bar = healthBar()
+      this.scene.add(mesh, bar)
       return { kind, ai, x: cell.x, z: cell.z, y: cell.elevationMeters ?? 0, radius: 0.49, hp: ai.hp,
-        mesh, laser, cooldown: 6.8 + i * 0.35, mobilizeAt: 1.6 + i * 0.26, stagger: 0, firing: 0,
+        mesh, laser, bar, cooldown: 6.8 + i * 0.35, mobilizeAt: 1.6 + i * 0.26, stagger: 0, firing: 0,
         charge: 0, burst: 0, sign: i % 2 ? -1 : 1, repath: 0 }
     })
     this.loadout = WEAPONS.map(w => ({ ammo: w.capacity, reserve: w.reserve }))
@@ -112,15 +128,22 @@ export class Game {
     this.recoil = 0
     this.flashAge = 10
     this.hitAge = 10
+    this.killAge = 10
     this.damageAge = 10
+    this.damageBearing = null
+    this.ads = this.sway = this.sprinting = 0
+    this.aimHeld = this.aimToggle = false
     this.charges = MAX_COVER
     this.recharge = COVER_CHARGE
+    this.coverRecharge = COVER_CHARGE
     this.shots = 0
     this.hits = 0
     this.deployments = 0
     this.hudClock = 0
     this.mouseDown = false
     this.keys.clear()
+    this.camera.fov = 67
+    this.camera.updateProjectionMatrix()
     this.cameraPose()
   }
 
@@ -130,7 +153,8 @@ export class Game {
     this.phase = 'live'
     this.ui.live()
     this.updateHud()
-    this.sound.unlock()
+    this.sound.unlock().then(() => this.sound.cue('start'))
+    this.sound.ambience(.11)
     this.lockPointer()
   }
 
@@ -157,28 +181,42 @@ export class Game {
       if (event.code === 'Digit3') this.select(2)
       if (event.code === 'KeyR') this.beginReload()
       if (event.code === 'KeyQ' || event.code === 'KeyE') this.deployCover()
+      if (event.code === 'KeyV' || event.code === 'KeyC') this.aimToggle = !this.aimToggle
     })
     addEventListener('keyup', event => this.keys.delete(event.code))
     addEventListener('blur', () => {
       this.keys.clear()
       this.mouseDown = false
+      this.aimHeld = false
     })
     this.canvas.addEventListener('contextmenu', event => event.preventDefault())
     this.canvas.addEventListener('mousedown', event => {
       if (this.phase !== 'live') return
       this.sound.unlock()
-      if (event.button === 2) this.deployCover()
+      if (event.button === 2) {
+        this.aimHeld = true
+        this.lockPointer()
+      }
       if (event.button === 0) {
         this.mouseDown = true
         this.fire()
         this.lockPointer()
       }
     })
-    addEventListener('mouseup', () => { this.mouseDown = false })
+    addEventListener('mouseup', event => {
+      if (event.button === 0) this.mouseDown = false
+      if (event.button === 2) this.aimHeld = false
+    })
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement === this.canvas) return
+      this.mouseDown = this.aimHeld = false
+    })
     document.addEventListener('mousemove', event => {
       if (this.phase !== 'live' || document.pointerLockElement !== this.canvas) return
-      this.player.yaw -= event.movementX * 0.00235
-      this.player.pitch = T.MathUtils.clamp(this.player.pitch - event.movementY * 0.00235, -1.25, 1.25)
+      const sensitivity = .00235 * (1 - this.ads * .43)
+      this.player.yaw -= event.movementX * sensitivity
+      this.player.pitch = T.MathUtils.clamp(this.player.pitch - event.movementY * sensitivity, -1.25, 1.25)
+      this.sway = T.MathUtils.clamp(this.sway - event.movementX * .035, -1, 1)
     })
   }
 
@@ -198,14 +236,33 @@ export class Game {
     this.camera.updateMatrixWorld()
   }
 
+  lobbyPose() {
+    const angle = .43 + (this.reducedMotion ? 0 : this.lobbyTime * .037)
+    this.camera.position.set(39 * Math.sin(angle), 14.6 + Math.cos(angle * 2) * 1.7, 39 * Math.cos(angle))
+    this.camera.lookAt(-2, 7.4, -7)
+    for (const e of this.enemies) e.mesh.rotation.y = Math.atan2(this.camera.position.x - e.x, this.camera.position.z - e.z)
+  }
+
   movePlayer(dt, blockers) {
     const p = this.player, key = code => this.keys.has(code)
-    p.yaw += (Number(key('ArrowLeft')) - Number(key('ArrowRight'))) * 1.95 * dt
-    p.pitch = T.MathUtils.clamp(p.pitch + (Number(key('ArrowUp')) - Number(key('ArrowDown'))) * 1.55 * dt, -1.25, 1.25)
+    const turn = Number(key('ArrowLeft')) - Number(key('ArrowRight'))
+    const sensitivity = 1 - this.ads * .43
+    p.yaw += turn * 1.95 * dt * sensitivity
+    p.pitch = T.MathUtils.clamp(p.pitch + (Number(key('ArrowUp')) - Number(key('ArrowDown'))) * 1.55 * dt * sensitivity, -1.25, 1.25)
+    this.sway = T.MathUtils.lerp(this.sway, turn * .67, 1 - Math.exp(-8 * dt))
     const forward = Number(key('KeyW')) - Number(key('KeyS'))
     const lateral = Number(key('KeyD')) - Number(key('KeyA'))
     const norm = Math.hypot(forward, lateral) || 1
-    const speed = (key('ShiftLeft') || key('ShiftRight') ? 10.6 : 7.1) * dt
+    const sprint = forward > 0 && (key('ShiftLeft') || key('ShiftRight'))
+    const aiming = (this.aimHeld || this.aimToggle) && !sprint && this.reload <= 0
+    this.ads = T.MathUtils.lerp(this.ads, Number(aiming), 1 - Math.exp(-13 * dt))
+    this.sprinting = T.MathUtils.lerp(this.sprinting, Number(sprint), 1 - Math.exp(-10 * dt))
+    const fov = 67 - this.ads * (this.index === 2 ? 23 : 17) + this.sprinting * 4
+    if (Math.abs(this.camera.fov - fov) > .015) {
+      this.camera.fov = fov
+      this.camera.updateProjectionMatrix()
+    }
+    const speed = (sprint ? 10.6 : 7.1 - this.ads * 2.75) * dt
     const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw)
     const x = p.x, z = p.z
     moveXZ(p, (-forward * sin + lateral * cos) / norm * speed,
@@ -247,6 +304,7 @@ export class Game {
       return
     }
     this.reload = w.reload
+    this.sound.cue('reload')
     this.updateHud()
   }
 
@@ -278,7 +336,7 @@ export class Game {
         target = null
       }
     }
-    return { point: ray.at(distance, new T.Vector3()), target }
+    return { point: ray.at(distance, new T.Vector3()), target, impact: distance < maximum }
   }
 
   fire() {
@@ -299,25 +357,38 @@ export class Game {
     const direction = this.camera.getWorldDirection(new T.Vector3())
     const right = direction.clone().cross(UP).normalize()
     const vertical = right.clone().cross(direction)
-    const muzzle = origin.clone().addScaledVector(direction, 0.73).addScaledVector(right, 0.27).addScaledVector(UP, -0.19)
+    const muzzle = origin.clone().addScaledVector(direction, 0.73).addScaledVector(right, .27 * (1 - this.ads))
+      .addScaledVector(UP, -.19 + this.ads * .06)
     this.light.position.copy(muzzle)
     this.light.color.setHex(w.color)
-    let hit = false
+    const hits = new Map()
+    const spread = w.spread * (1 - this.ads * .66) * (1 + this.sprinting * .55)
     for (let i = 0; i < (w.pellets ?? 1); i++) {
-      const dir = direction.clone().addScaledVector(right, (Math.random() * 2 - 1) * w.spread)
-        .addScaledVector(vertical, (Math.random() * 2 - 1) * w.spread).normalize()
-      const { point, target } = this.trace(origin, dir, w.range, true)
-      if (i < 3) this.tracer(muzzle, point, w.color, this.index === 2 ? 0.24 : 0.105)
+      const dir = direction.clone().addScaledVector(right, (Math.random() * 2 - 1) * spread)
+        .addScaledVector(vertical, (Math.random() * 2 - 1) * spread).normalize()
+      const { point, target, impact } = this.trace(origin, dir, w.range, true)
+      if (i < 6) this.combat.bolt(muzzle, point, w)
       if (target?.ai) {
         const dist = origin.distanceTo(point)
-        this.hurtEnemy(target, this.index === 1 ? w.damage * (1 - dist / (w.range * 1.3)) : w.damage)
-        hit = true
+        const damage = this.index === 1 ? w.damage * (1 - dist / (w.range * 1.3)) : w.damage
+        this.hurtEnemy(target, damage)
+        hits.set(target, (hits.get(target) ?? 0) + damage)
       } else if (target?.mesh && target.maxHp) this.hurtCover(target, w.damage * 0.7)
+      if (impact) this.combat.burst(point.clone().addScaledVector(dir, -.12),
+        this.index === 2 ? [0x63f5ff, 0xe1f8ff] : [0xffbd63, 0xff8041], w.pellets ? 4 : 14, 5, .33, dir.clone().negate())
     }
-    if (hit) {
+    if (hits.size > 0) {
       this.hits++
       this.hitAge = 0
       this.sound.play('hit', 0.63)
+      for (const [enemy, damage] of hits) {
+        const knocked = enemy.hp <= 0, point = new T.Vector3(enemy.x, enemy.y + 2.2, enemy.z)
+        this.ui.pop(point, knocked ? 'ELIMINATED' : `-${Math.round(damage)}`, knocked)
+        if (!knocked) continue
+        this.killAge = 0
+        this.ui.kill(enemy.kind, w.name)
+        this.sound.cue('kill')
+      }
     }
     this.updateHud()
   }
@@ -368,13 +439,16 @@ export class Game {
     enemy.hp -= damage
     if (enemy.hp <= 0) {
       enemy.mesh.visible = false
+      enemy.bar.visible = false
       if (enemy.laser) enemy.laser.visible = false
+      this.combat.burst(enemy.mesh.position, [0x67e9ff, 0xffab50, 0xeaf6ff], 52, 7.5, .75)
     } else enemy.stagger = 0.18
   }
 
-  hurtPlayer(damage, storm = false) {
+  hurtPlayer(damage, storm = false, origin = null) {
     damageVitals(this.player, damage, storm)
     this.damageAge = 0
+    this.damageBearing = origin ? Math.atan2(origin.x - this.player.x, this.player.z - origin.z) : null
   }
 
   line(color) {
@@ -484,6 +558,14 @@ export class Game {
     setFrame(mesh, this.effects.frames[frame])
     mesh.position.set(enemy.x, enemy.y + ai.scale * 0.44, enemy.z)
     mesh.rotation.y = Math.atan2(p.x - enemy.x, p.z - enemy.z)
+    enemy.bar.visible = enemy.hp < ai.hp
+    if (enemy.bar.visible) {
+      enemy.bar.position.set(enemy.x, enemy.y + ai.scale + .12, enemy.z)
+      enemy.bar.quaternion.copy(this.camera.quaternion)
+      const fill = enemy.bar.children[1], fraction = enemy.hp / ai.hp
+      fill.scale.x = fraction
+      fill.position.x = (fraction - 1) * .53
+    }
   }
 
   enemyShot(enemy, origin, test) {
@@ -491,7 +573,7 @@ export class Game {
     enemy.firing = 0.22
     if (test.target?.maxHp) this.hurtCover(test.target, ai.damage)
     if (!test.target && Math.random() < ai.accuracy) {
-      this.hurtPlayer(ai.damage)
+      this.hurtPlayer(ai.damage, false, origin)
     } else if (!test.target) {
       test.point.x += Math.random() < 0.5 ? -0.9 : 0.9
     }
@@ -505,6 +587,7 @@ export class Game {
     this.cooldown -= dt
     this.flashAge += dt
     this.hitAge += dt
+    this.killAge += dt
     this.damageAge += dt
     this.recoil *= Math.exp(-12 * dt)
     const blockers = [...this.terrain, ...this.covers]
@@ -516,6 +599,7 @@ export class Game {
         const transfer = Math.min(load.reserve, WEAPONS[this.index].capacity - load.ammo)
         load.ammo += transfer
         load.reserve -= transfer
+        this.sound.cue('reload')
       }
     }
     if (this.mouseDown || this.keys.has('KeyF') || this.keys.has('Enter')) this.fire()
@@ -536,6 +620,7 @@ export class Game {
       }
     }
     for (const enemy of this.enemies) this.updateEnemy(enemy, dt, blockers)
+    this.combat.update(dt)
     this.beams = this.beams.filter(beam => {
       beam.life -= dt
       if (beam.life <= 0) {
@@ -548,15 +633,17 @@ export class Game {
     this.hudClock -= dt
     if (this.hudClock <= 0) {
       this.updateHud()
+      const exposure = Math.hypot(this.player.x, this.player.z) - this.radius
+      this.sound.ambience(.09 + T.MathUtils.smoothstep(exposure, -8, 4) * .23)
       this.hudClock = 0.06
     }
-    this.ui.feedback(this.hitAge < 0.16, Math.max(0, 1 - this.damageAge / 0.31))
     const remaining = this.enemies.filter(e => e.hp > 0).length
     const result = outcome(this.player.health, remaining)
     if (result) {
       this.phase = result
       this.mouseDown = false
       this.keys.clear()
+      this.sound.ambience(.04)
       if (document.pointerLockElement === this.canvas) document.exitPointerLock()
       this.updateHud()
       this.ui.result(result, { time: this.time, hits: this.hits, shots: this.shots,
@@ -570,13 +657,19 @@ export class Game {
 
   draw() {
     this.needsDraw = false
-    this.storm(this.radius, this.time)
+    const elapsed = this.phase === 'ready' ? this.lobbyTime : this.time
+    this.atmosphere(elapsed)
+    this.storm(this.radius, elapsed)
     this.light.intensity = Math.max(0, 1 - this.flashAge / 0.115) * 58
-    this.view.update({ index: this.index, recoil: this.recoil, flashAge: this.flashAge, elapsed: this.time,
-      walking: this.player.walking, reload: this.reload > 0 ? Math.sin(Math.PI * this.reload / WEAPONS[this.index].reload) : 0 })
     this.renderer.clear()
     this.renderer.render(this.scene, this.camera)
-    this.renderer.clearDepth()
-    this.renderer.render(this.view.scene, this.view.camera)
+    if (this.phase === 'live') {
+      this.view.update({ index: this.index, recoil: this.recoil, flashAge: this.flashAge, elapsed,
+        walking: this.player.walking, reload: this.reload > 0 ? Math.sin(Math.PI * this.reload / WEAPONS[this.index].reload) : 0,
+        ads: this.ads, sprint: this.sprinting, sway: this.sway })
+      this.renderer.clearDepth()
+      this.renderer.render(this.view.scene, this.view.camera)
+      this.ui.frame(this)
+    }
   }
 }

@@ -113,3 +113,9 @@ export function damageVitals(vitals, damage, bypassShield = false) {
 }
 
 export const outcome = (health, remaining) => health <= 0 ? 'defeat' : remaining === 0 ? 'victory' : null
+
+export const compassOffset = (bearing, heading) => ((bearing - heading + 180) % 360 + 360) % 360 - 180
+
+export function crosshairGap(walking, recoil, flashAge, ads, sprint) {
+  return Math.max(3, (6 + walking * 8 + recoil * 4 + Math.max(0, 1 - flashAge / .15) * 6 + sprint * 5) * (1 - ads * .55))
+}

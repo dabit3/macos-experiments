@@ -1,6 +1,6 @@
 import { deepEqual, equal, ok, throws } from 'node:assert/strict'
 import { test } from 'node:test'
-import { damageVitals, groundPathBlocked, mergeObstacles, moveXZ, outcome, overlaps, parseCells, route, stormRadius } from './rules.js'
+import { compassOffset, crosshairGap, damageVitals, groundPathBlocked, mergeObstacles, moveXZ, outcome, overlaps, parseCells, route, stormRadius } from './rules.js'
 
 const legend = {
   cellsPerSide: 3, metersPerCell: 2, imagePixels: 3,
@@ -78,4 +78,16 @@ test('storm waits, closes, and stops; outcomes respect shield bypass and zero ho
   equal(outcome(vitals.health, 0), 'victory')
   damageVitals(vitals, 200)
   equal(outcome(vitals.health, 0), 'defeat')
+})
+
+test('combat HUD wraps compass bearings and expands and tightens the reticle', () => {
+  equal(compassOffset(0, 0), 0)
+  equal(compassOffset(2, 359), 3)
+  equal(compassOffset(359, 722), -3)
+  equal(compassOffset(180, 0), -180)
+  const neutral = crosshairGap(0, 0, 1, 0, 0)
+  equal(neutral, 6)
+  ok(crosshairGap(1, 1, 0, 0, 1) > neutral)
+  equal(crosshairGap(0, 0, 1, 1, 0), 3)
+  ok(crosshairGap(1, 1, 0, 1, 0) < crosshairGap(1, 1, 0, 0, 0))
 })

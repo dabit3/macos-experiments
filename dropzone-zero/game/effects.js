@@ -63,14 +63,17 @@ export function makeView(effects) {
       camera.right = aspect
       camera.updateProjectionMatrix()
     },
-    update({ index, recoil, flashAge, elapsed, walking, reload }) {
+    update({ index, recoil, flashAge, elapsed, walking, reload, ads, sprint, sway }) {
       gun.material = effects.weapons[index]
-      const size = Math.min(2.52, ratio * 2.07)
-      const bob = walking * Math.sin(elapsed * 13) * 0.024
-      gun.position.set(ratio - size / 2 + 0.06 + recoil * 0.042, -1 + size / 2 - 0.08 + bob + recoil * 0.043 - reload * 0.43, 0)
-      gun.scale.set(size, size, 1)
-      gun.rotation.z = -recoil * 0.043 + reload * 0.15
       const spec = WEAPONS[index]
+      const size = Math.min(2.52, ratio * 2.07) * (1 + ads * .10)
+      const bob = walking * Math.sin(elapsed * (13 + sprint * 4)) * (.023 + sprint * .018) * (1 - ads * .8)
+      const rest = ratio - size / 2 + .06
+      const center = -((spec.nozzle[0] - .5) * size) + .035
+      gun.position.set(T.MathUtils.lerp(rest, center, ads) + recoil * .041 + sway * .065 + sprint * .17,
+        -1 + size / 2 - .08 + bob + recoil * .043 - reload * .43 - sprint * .22 - ads * .065, 0)
+      gun.scale.set(size, size, 1)
+      gun.rotation.z = -recoil * .043 + reload * .15 + sway * .035 - sprint * .22
       flare.visible = flashAge < 0.19
       if (flare.visible) {
         flare.position.set(gun.position.x + (spec.nozzle[0] - 0.5) * size,
@@ -83,6 +86,127 @@ export function makeView(effects) {
       }
       light.intensity = Math.max(0, 1 - flashAge / 0.11) * 4
     },
+  }
+}
+
+export function healthBar() {
+  const bar = new T.Group()
+  const track = new T.Mesh(new T.PlaneGeometry(1.12, .078), new T.MeshBasicMaterial({ color: 0x14203c, side: T.DoubleSide, depthWrite: false }))
+  const fill = new T.Mesh(new T.PlaneGeometry(1.06, .041), new T.MeshBasicMaterial({ color: 0xff785b, side: T.DoubleSide, depthWrite: false }))
+  fill.position.z = .012
+  bar.add(track, fill)
+  bar.visible = false
+  return bar
+}
+
+export class CombatFX {
+  constructor(scene) {
+    this.scene = scene
+    this.beams = []
+    this.particles = []
+    const cap = 340
+    const geometry = new T.BufferGeometry()
+    this.positions = new T.BufferAttribute(new Float32Array(cap * 3), 3).setUsage(T.DynamicDrawUsage)
+    this.colors = new T.BufferAttribute(new Float32Array(cap * 3), 3).setUsage(T.DynamicDrawUsage)
+    geometry.setAttribute('position', this.positions)
+    geometry.setAttribute('sparkColor', this.colors)
+    geometry.setDrawRange(0, 0)
+    this.cloud = new T.Points(geometry, new T.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+      vertexShader: `attribute vec3 sparkColor; varying vec3 tint;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = clamp(136. / max(1., -mv.z), 2., 12.);
+          tint = sparkColor;
+        }`,
+      fragmentShader: `varying vec3 tint;
+        void main() {
+          float s = 1. - smoothstep(.05, .49, length(gl_PointCoord - .5));
+          gl_FragColor = vec4(tint, s);
+        }`,
+    }))
+    this.cloud.frustumCulled = false
+    scene.add(this.cloud)
+  }
+
+  burst(point, color, count, speed, lifetime, axis = null) {
+    for (let i = 0; i < count && this.particles.length < this.positions.count; i++) {
+      const velocity = new T.Vector3(Math.random() - .5, Math.random() - .3, Math.random() - .5).multiplyScalar(speed)
+      if (axis) velocity.addScaledVector(axis, speed * .28)
+      const life = lifetime * (.45 + Math.random() * .55)
+      this.particles.push({ point: point.clone(), velocity, tint: new T.Color(color[i % color.length]), life, max: life })
+    }
+  }
+
+  bolt(start, end, weapon) {
+    const axis = end.clone().sub(start), len = axis.length(), rail = weapon.id === 'railgun'
+    if (len < .03) return
+    const beam = new T.Group()
+    beam.position.copy(start).lerp(end, .5)
+    beam.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), axis.normalize())
+    const cylinder = (width, color, opacity) => {
+      const body = new T.Mesh(new T.CylinderGeometry(width, width, len, 6, 1, true), new T.MeshBasicMaterial({
+        color, opacity, transparent: true, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false,
+      }))
+      body.userData.opacity = opacity
+      beam.add(body)
+    }
+    cylinder(rail ? .093 : weapon.id === 'rifle' ? .028 : .019, rail ? 0xe9ffff : weapon.color, .88)
+    if (rail) {
+      cylinder(.23, 0x35dbff, .29)
+      for (const fraction of [.1, .22, .39, .56, .72, .87]) {
+        const wave = new T.Mesh(new T.RingGeometry(.22, .31, 28), new T.MeshBasicMaterial({
+          color: 0x72edff, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
+        }))
+        wave.rotation.x = -Math.PI / 2
+        wave.position.y = (fraction - .5) * len
+        wave.userData.opacity = .75
+        wave.userData.ring = true
+        beam.add(wave)
+      }
+    }
+    this.scene.add(beam)
+    const lifetime = rail ? .53 : weapon.id === 'rifle' ? .14 : .105
+    this.beams.push({ beam, life: lifetime, max: lifetime })
+  }
+
+  remove(beam) {
+    beam.removeFromParent()
+    for (const mesh of beam.children) {
+      mesh.geometry.dispose()
+      mesh.material.dispose()
+    }
+  }
+
+  reset() {
+    for (const { beam } of this.beams) this.remove(beam)
+    this.beams.length = this.particles.length = 0
+    this.cloud.geometry.setDrawRange(0, 0)
+  }
+
+  update(dt) {
+    this.beams = this.beams.filter(entry => {
+      entry.life -= dt
+      if (entry.life <= 0) { this.remove(entry.beam); return false }
+      const f = entry.life / entry.max
+      for (const mesh of entry.beam.children) {
+        mesh.material.opacity = mesh.userData.opacity * f
+        if (mesh.userData.ring) mesh.scale.setScalar(1 + (1 - f) * 3)
+      }
+      return true
+    })
+    this.particles = this.particles.filter(p => p.life > dt)
+    this.particles.forEach((p, i) => {
+      p.life -= dt
+      p.velocity.y -= dt * 6
+      p.point.addScaledVector(p.velocity, dt)
+      const f = Math.min(1, p.life / p.max * 1.75)
+      this.positions.setXYZ(i, p.point.x, p.point.y, p.point.z)
+      this.colors.setXYZ(i, p.tint.r * f, p.tint.g * f, p.tint.b * f)
+    })
+    this.positions.needsUpdate = this.colors.needsUpdate = true
+    this.cloud.geometry.setDrawRange(0, this.particles.length)
   }
 }
 
@@ -106,6 +230,7 @@ export class Sound {
     try {
       this.context ??= new Audio()
       await this.context.resume()
+      this.startWind()
       this.decoding ??= Promise.all(this.files.map(async (request, index) => {
         const file = await request
         if (file) this.buffers.set(this.names[index], await this.context.decodeAudioData(file))
@@ -114,6 +239,51 @@ export class Sound {
     } catch {
       // Audio failure must not block the round.
     }
+  }
+
+  startWind() {
+    if (this.wind || this.context.state !== 'running') return
+    const { context } = this
+    const noise = context.createBuffer(1, context.sampleRate * 3, context.sampleRate)
+    const channel = noise.getChannelData(0)
+    let sample = 0
+    for (let i = 0; i < channel.length; i++) {
+      sample = (sample + (Math.random() * 2 - 1) * .042) / 1.043
+      channel[i] = sample * Math.sin(Math.PI * i / channel.length)
+    }
+    const source = context.createBufferSource(), filter = context.createBiquadFilter()
+    source.buffer = noise
+    source.loop = true
+    filter.type = 'lowpass'
+    filter.frequency.value = 280
+    this.wind = context.createGain()
+    this.wind.gain.value = this.windLevel ?? 0
+    source.connect(filter).connect(this.wind).connect(context.destination)
+    source.start()
+  }
+
+  ambience(intensity) {
+    this.windLevel = intensity
+    if (this.wind) this.wind.gain.setTargetAtTime(intensity, this.context.currentTime, .25)
+  }
+
+  cue(name) {
+    if (this.context?.state !== 'running') return
+    const { context } = this, now = context.currentTime
+    const notes = name === 'kill' ? [620, 940, 1320] : name === 'reload' ? [210, 165] : name === 'start' ? [330, 550] : [740]
+    notes.forEach((hz, i) => {
+      const oscillator = context.createOscillator(), gain = context.createGain()
+      const start = now + i * (name === 'kill' ? .045 : .026), end = start + (name === 'kill' ? .125 : .056)
+      oscillator.type = name === 'reload' ? 'triangle' : 'sine'
+      oscillator.frequency.setValueAtTime(hz, start)
+      oscillator.frequency.exponentialRampToValueAtTime(hz * (name === 'reload' ? .43 : .92), end)
+      gain.gain.setValueAtTime(.001, start)
+      gain.gain.linearRampToValueAtTime(name === 'hover' ? .032 : .074, start + .005)
+      gain.gain.exponentialRampToValueAtTime(.001, end)
+      oscillator.connect(gain).connect(context.destination)
+      oscillator.start(start)
+      oscillator.stop(end + .006)
+    })
   }
 
   play(name, volume = 1) {

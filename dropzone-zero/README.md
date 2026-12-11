@@ -12,16 +12,17 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite (usually <http://localhost:5173>) and click **Deploy**. To serve a production build instead, run `npm run build` then `npm run preview` (usually <http://localhost:4173>). The self-contained `game/dist/` directory can also be served by a static web server. Serve it over HTTP; opening the HTML directly from the filesystem is not supported.
+Open the local URL printed by Vite (usually <http://localhost:5173>) and click **Play**. To serve a production build instead, run `npm run build` then `npm run preview` (usually <http://localhost:4173>). The self-contained `game/dist/` directory can also be served by a static web server. Serve it over HTTP; opening the HTML directly from the filesystem is not supported.
 
 | Action | Input |
 | --- | --- |
 | Move / sprint / jump | WASD / Shift / Space |
 | Aim / fire | Mouse / left click |
+| Aim down sights | Hold right click, or toggle V / C |
 | Aim / fire without pointer lock | Arrow keys / F or Enter |
 | Select assault rifle, shotgun, or railgun | 1 / 2 / 3 |
 | Reload | R |
-| Deploy tactical cover | Q, E, or right click |
+| Deploy tactical cover | Q or E |
 
 Cover stops incoming shots and movement until destroyed. You start with two cover charges, recharging one every nine seconds. The radar shows the safe ring and remaining hostiles. The storm bypasses your shield; keep inside the ring. Press Escape to release the mouse.
 
