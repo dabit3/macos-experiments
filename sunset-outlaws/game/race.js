@@ -220,7 +220,7 @@
     for (let i=0;i<s.cars.length;i++) for (let j=i+1;j<s.cars.length;j++) {
       const a=s.cars[i],b=s.cars[j];
       if (a.finish!==null || b.finish!==null || a.air>.12 || b.air>.12) continue;
-      if (Math.abs(a.s-b.s)<2.2 && Math.abs(a.lane-b.lane)<1.42) {
+      if (Math.abs(mod(a.s-b.s+LENGTH/2,LENGTH)-LENGTH/2)<2.2 && Math.abs(a.lane-b.lane)<1.42) {
         if (a.shield>0) hit(s,b);
         if (b.shield>0) hit(s,a);
         const side=a.lane > b.lane ? 1 : -1;
