@@ -21,9 +21,9 @@ const SECURITY = {
 
 const EFFECTS = {
   vfx_cloak: { duration: 0.50, color: [0.15, 0.86, 1], radius: 235, size: 0.75 },
-  vfx_hack: { duration: 0.55, color: [0.66, 0.29, 1], radius: 335, size: 0.95 },
-  vfx_slash: { duration: 0.40, color: [0.40, 0.86, 1], radius: 260, size: 0.83 },
-  vfx_muzzle: { duration: 0.30, color: [1, 0.52, 0.18], radius: 270, size: 0.59 },
+  vfx_hack: { duration: 0.55, color: [0.46, 0.63, 1], radius: 410, size: 0.95 },
+  vfx_slash: { duration: 0.40, color: [0.24, 0.90, 1], radius: 330, size: 0.83 },
+  vfx_muzzle: { duration: 0.30, color: [1, 0.60, 0.24], radius: 330, size: 0.59 },
 };
 
 export class Engine {
@@ -40,13 +40,17 @@ export class Engine {
     this.time = 0;
     this.effects = [];
     this.traces = [];
+    this.sparks = [];
+    this.ghosts = [];
+    this.hitStop = 0;
+    this.kick = null;
     this.alert = 'GHOST';
     this.damageFlash = 0;
     this.stats = { takedowns: 0, hacks: 0, alerts: 0 };
     this.hero = {
       ...this.level.spawn, vx: 0, vy: 0, facing: 1, hp: 100, energy: 100, grounded: true,
       cloak: false, cover: false, vault: null, dropUntil: 0, action: 'idle', actionUntil: 0,
-      regenAt: 0, lastDamage: -2, firedAt: -2, hackTarget: null,
+      regenAt: 0, lastDamage: -2, firedAt: -2, hackTarget: null, lungeUntil: 0, lungeFacing: 1,
       cooldown: { katana: 0, smg: 0, cloak: 0, hack: 0 },
     };
     this.units = [
@@ -54,7 +58,7 @@ export class Engine {
       ...this.level.turrets.map((turret) => ({ ...turret, kind: 'turret' })),
     ].map((unit, index) => ({
       ...unit, id: index + 1, y0: unit.y, facing: index % 2 ? 1 : -1,
-      hp: SECURITY[unit.kind].hp, trace: 0, hackedUntil: 0, fireAt: 0, firedAt: -2, deadAt: -2,
+      hp: SECURITY[unit.kind].hp, trace: 0, hackedUntil: 0, fireAt: 0, firedAt: -2, deadAt: -2, hitAt: -2,
     }));
   }
 
@@ -117,6 +121,7 @@ export class Engine {
         h.regenAt = this.time + 0.85;
         this.stats.hacks++;
         this.effect('vfx_hack', target.x, lookY(target), 1);
+        this.shake(Math.sign(target.x - h.x), -0.45, 7);
         this.sound('sfx_hack');
         this.notify(`${target.kind === 'drone' ? 'Drone' : 'Turret'} commandeered · 10s`);
       } else {
@@ -129,13 +134,22 @@ export class Engine {
       h.cooldown.katana = this.time + 0.35;
       h.action = 'katana';
       h.actionUntil = this.time + 0.26;
+      h.lungeUntil = this.time + 0.10;
+      h.lungeFacing = h.facing;
       const x = h.x + 47 * h.facing;
       this.effect('vfx_slash', x, h.y - 46, h.facing);
+      this.shake(h.facing, -0.35, 9);
       this.sound('sfx_katana');
       for (const unit of this.units) {
         if (unit.hp > 0 && unit.hackedUntil <= this.time
             && distance(x, h.y - 45, unit.x, lookY(unit)) < 77
-            && !this.blocked(h.x, h.y - 44, unit.x, lookY(unit))) this.hit(unit, 66);
+            && !this.blocked(h.x, h.y - 44, unit.x, lookY(unit))) {
+          this.hit(unit, 66, h.facing, [0.37, 0.96, 1]);
+          if (!unit.hp) {
+            this.hitStop = 0.045;
+            this.shake(h.facing, -0.48, 15);
+          }
+        }
       }
     }
     if (input.smg && this.time >= h.cooldown.smg) {
@@ -165,9 +179,12 @@ export class Engine {
           range = ahead;
         }
       }
-      if (target) this.hit(target, 22);
+      if (target) this.hit(target, 22, dx);
+      else if (range < 560) this.sparks.push({ x: x + dx * range, y: y + dy * range,
+        direction: -dx, color: [1, 0.70, 0.31], start: this.time });
       this.trace(x, y, x + dx * range, y + dy * range, [1, 0.74, 0.38], 0.095, 2);
       this.effect('vfx_muzzle', x + 28 * h.facing, y, h.facing);
+      this.shake(-dx, -0.36 - dy * 0.4, 4);
       this.sound('sfx_smg');
     }
   }
@@ -186,8 +203,15 @@ export class Engine {
     this.traces.push({ x, y, tx, ty, color, start: this.time, duration, width });
   }
 
-  hit(unit, damage) {
+  shake(x, y, strength) {
+    if (this.kick?.at === this.time && this.kick.strength > strength) return;
+    this.kick = { x, y, strength, at: this.time };
+  }
+
+  hit(unit, damage, direction = -unit.facing, color = [1, 0.70, 0.31]) {
     unit.hp = Math.max(0, unit.hp - damage);
+    unit.hitAt = this.time;
+    this.sparks.push({ x: unit.x, y: lookY(unit), direction, color, start: this.time });
     unit.trace = Math.max(unit.trace, 0.5);
     if (!unit.hp) {
       unit.deadAt = this.time;
@@ -258,7 +282,15 @@ export class Engine {
       h.vy = 180;
       h.grounded = false;
     }
-    h.vx = direction * (h.cloak ? SPEED * 0.91 : SPEED);
+    const lunging = this.time <= h.lungeUntil;
+    if (lunging) {
+      h.facing = h.lungeFacing;
+      const last = this.ghosts.at(-1);
+      if (!last || this.time - last.start >= 0.024) {
+        this.ghosts.push({ x: h.x, y: h.y, facing: h.facing, start: this.time });
+      }
+    }
+    h.vx = lunging ? h.lungeFacing * 720 : direction * (h.cloak ? SPEED * 0.91 : SPEED);
     const oldX = h.x;
     h.x = clamp(h.x + h.vx * dt, HALF_WIDTH, this.level.width - HALF_WIDTH);
     for (const block of this.solids) {
@@ -347,6 +379,7 @@ export class Engine {
           h.hp = Math.max(0, h.hp - rules.damage);
           h.lastDamage = this.time;
           this.damageFlash = 0.3;
+          this.shake(Math.sign(h.x - unit.x), -0.64, 12);
         }
       }
     }
@@ -378,5 +411,7 @@ export class Engine {
     this.damageFlash = Math.max(0, this.damageFlash - dt);
     this.effects = this.effects.filter((item) => this.time - item.start < item.duration);
     this.traces = this.traces.filter((item) => this.time - item.start < item.duration);
+    this.sparks = this.sparks.filter((item) => this.time - item.start < 0.27);
+    this.ghosts = this.ghosts.filter((item) => this.time - item.start < 0.17);
   }
 }

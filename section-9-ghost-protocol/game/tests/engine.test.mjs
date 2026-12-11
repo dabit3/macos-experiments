@@ -66,6 +66,41 @@ test('cloak burns charge, bladework breaks it, and SMG damages a visible guard',
   assert.equal(game.stats.takedowns, 1);
 });
 
+test('a katana kill triggers hit-stop, sparks and a directional lunge trail', () => {
+  const game = new Engine(level);
+  game.start();
+  const guard = game.units.find(({ kind }) => kind === 'guard');
+  game.hero.x = guard.x - 55;
+  game.tick(frame, { katana: true });
+  assert.equal(guard.hp, 0);
+  assert.equal(guard.hitAt, game.time);
+  assert.equal(game.hitStop, 0.045);
+  assert.equal(game.sparks.length, 1);
+  assert.equal(game.kick.x, 1);
+  const start = game.hero.x;
+  advance(game, 4, {});
+  assert.ok(game.hero.x > start + 30);
+  assert.equal(game.ghosts[0].x, start);
+  advance(game, 24, {});
+  assert.equal(game.ghosts.length + game.sparks.length, 0);
+  game.start();
+  assert.equal(game.hitStop, 0);
+  assert.equal(game.kick, null);
+});
+
+test('an empty katana lunge stops at a wall without kill feedback', () => {
+  const game = new Engine(quietLevel);
+  game.start();
+  const wall = level.vaultableWalls[0];
+  game.hero.x = wall.x - 26;
+  game.tick(frame, { katana: true });
+  advance(game, 6, {});
+  assert.equal(game.hero.x, wall.x - 18);
+  assert.equal(game.hitStop, 0);
+  assert.equal(game.sparks.length, 0);
+  assert.equal(game.stats.takedowns, 0);
+});
+
 test('SMG hits a point-blank guard without moving the muzzle flash', () => {
   const game = new Engine(level);
   game.start();

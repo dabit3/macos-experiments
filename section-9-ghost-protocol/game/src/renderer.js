@@ -22,6 +22,7 @@ const lightingFragment = `#version 300 es
 precision highp float;
 uniform sampler2D u_color;
 uniform sampler2D u_normals;
+uniform sampler2D u_skyMask;
 uniform vec4 u_lights[${CAP}];
 uniform vec3 u_hues[${CAP}];
 uniform int u_count;
@@ -29,11 +30,17 @@ uniform float u_flip;
 uniform float u_cloak;
 uniform float u_time;
 uniform vec4 u_tint;
+uniform int u_layer;
 in vec2 v_position;
 in vec2 v_uv;
 out vec4 out_color;
 void main() {
   vec4 albedo = texture(u_color, v_uv);
+  if (u_layer == 1) {
+    out_color = vec4(albedo.rgb * vec3(0.75, 0.92, 1.00), 1.0);
+    return;
+  }
+  if (u_layer == 2) albedo.a *= 1.0 - texture(u_skyMask, v_uv).r;
   if (albedo.a < 0.008) discard;
   vec3 normal = normalize(texture(u_normals, v_uv).rgb * 2.0 - 1.0);
   normal.x *= 1.0 - 2.0 * u_flip;
@@ -94,7 +101,7 @@ function program(gl, vert, frag) {
   return {
     id, position: gl.getAttribLocation(id, 'a_position'), color: gl.getAttribLocation(id, 'a_color'),
     uniforms: Object.fromEntries(['camera', 'rect', 'uv', 'flip', 'color', 'normals', 'lights[0]',
-      'hues[0]', 'count', 'cloak', 'time', 'tint'].map((key) => [key, gl.getUniformLocation(id, `u_${key}`)])),
+      'hues[0]', 'count', 'cloak', 'time', 'tint', 'layer', 'skyMask'].map((key) => [key, gl.getUniformLocation(id, `u_${key}`)])),
   };
 }
 
@@ -112,11 +119,13 @@ async function imageAsset(path) {
 }
 
 export class Renderer {
-  constructor(canvas) {
+  constructor(canvas, signals) {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, depth: false });
     if (!gl) throw new Error('WebGL2 is not available. Try a current browser with graphics acceleration enabled.');
     this.gl = gl;
     this.canvas = canvas;
+    this.signals = signals;
+    this.marker = signals.getContext('2d');
     this.lighting = program(gl, lightingVertex, lightingFragment);
     this.ink = program(gl, inkVertex, inkFragment);
     this.quad = gl.createVertexArray();
@@ -137,6 +146,7 @@ export class Renderer {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
     this.camera = [0, 0, 1280, 710];
+    this.follow = [0, 0];
     this.initialCamera = true;
     this.atlases = {};
   }
@@ -166,10 +176,13 @@ export class Renderer {
       this.atlases[name] = { ...meta, albedo: this.texture(image), normals: this.texture(normal) };
     };
     const loadWorld = async () => {
-      const [image, normal] = await Promise.all([
+      const [image, normal, mask, skyline] = await Promise.all([
         imageAsset('processed/world_albedo.png'), imageAsset('normals/world_normal.png'),
+        imageAsset('processed/world_sky_mask.png'), imageAsset('processed/bg_skyline.png'),
       ]);
       this.world = { albedo: this.texture(image), normals: this.texture(normal) };
+      this.skyMask = this.texture(mask);
+      this.skyline = { albedo: this.texture(skyline), normals: this.world.normals };
     };
     await Promise.all([loadWorld(), ...atlases.map(loadAtlas)]);
   }
@@ -181,7 +194,7 @@ export class Renderer {
       y: y + (clientY - rect.top) / rect.height * h };
   }
 
-  setCamera(engine, dt) {
+  setCamera(engine, time, dt) {
     const { canvas, gl, camera } = this;
     const ratio = Math.min(devicePixelRatio || 1, 1.7);
     const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
@@ -189,30 +202,52 @@ export class Renderer {
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
+      this.signals.width = width;
+      this.signals.height = height;
     }
     gl.viewport(0, 0, width, height);
     camera[3] = Math.min(747, Math.max(675, 699 * (height / width) ** 0.07));
     camera[2] = Math.min(engine.level.width, camera[3] * width / height);
-    const aimX = clamps(engine.hero.x - camera[2] * 0.31, 0, engine.level.width - camera[2]);
-    const aimY = clamps(engine.hero.y - camera[3] * 0.70, 0, engine.level.height - camera[3]);
-    const blend = this.initialCamera ? 1 : 1 - Math.exp(-dt * 8);
-    camera[0] += (aimX - camera[0]) * blend;
-    camera[1] += (aimY - camera[1]) * blend;
+    const title = engine.mode === 'title';
+    const aimX = clamps(title ? 810 + 64 * Math.sin(time * 0.22) : engine.hero.x - camera[2] * 0.31,
+      0, engine.level.width - camera[2]);
+    const aimY = clamps(title ? 142 + 21 * Math.cos(time * 0.19) : engine.hero.y - camera[3] * 0.70,
+      0, engine.level.height - camera[3]);
+    const blend = this.initialCamera ? 1 : 1 - Math.exp(-dt * 9);
+    const [fx, fy] = this.follow;
+    this.follow = [fx + (aimX - fx) * blend, fy + (aimY - fy) * blend];
+    const kick = engine.kick;
+    const strength = kick ? kick.strength * Math.max(0, 1 - (engine.time - kick.at) / 0.18) ** 2 : 0;
+    camera[0] = this.follow[0] + (kick?.x ?? 0) * strength * Math.cos(time * 83);
+    camera[1] = this.follow[1] + (kick?.y ?? 0) * strength * Math.cos(time * 83);
     this.initialCamera = false;
   }
 
   lightUniforms(engine, time) {
-    const dynamic = engine.effects.map((effect) => [effect.x, effect.y, effect.radius,
-      1.8 * (1 - (engine.time - effect.start) / effect.duration) + 0.16, effect.color]);
+    const dynamic = engine.effects.map((effect) => {
+      const progress = (engine.time - effect.start) / effect.duration;
+      const slash = effect.name === 'vfx_slash';
+      const muzzle = effect.name === 'vfx_muzzle';
+      const emp = effect.name === 'vfx_hack';
+      return [effect.x + (slash ? (progress - 0.3) * 125 * effect.facing : 0),
+        effect.y + (slash ? Math.cos(progress * Math.PI) * -45 : 0),
+        effect.radius * (emp ? 0.6 + progress * 0.7 : 1),
+        (muzzle ? 5.4 : emp || slash ? 3.35 : 1.8) * (1 - progress) ** (muzzle ? 3 : 1.6), effect.color];
+    });
     if (engine.hero.cloak) dynamic.push([engine.hero.x, engine.hero.y - 39, 202,
       0.56 + 0.21 * Math.sin(time * 8), [0.05, 0.73, 1]]);
     for (const trace of engine.traces) dynamic.push([trace.x, trace.y, 190, 0.86, trace.color]);
+    for (const spark of engine.sparks.slice(-3)) dynamic.push([spark.x, spark.y, 120,
+      2.2 * Math.max(0, 1 - (engine.time - spark.start) / 0.13), spark.color]);
     for (const unit of engine.units) {
       if (unit.hp > 0 && unit.kind === 'turret' && unit.trace > 0.22) {
         dynamic.push([unit.x, unit.y - 35, 165, unit.trace * 0.65, [1, 0.12, 0.52]]);
       }
     }
-    const lights = [...dynamic.reverse(), ...SIGNS].filter(([x, , r]) => x >= this.camera[0] - r
+    const ambient = SIGNS.map(([x, y, r, power, color], i) => [x, y, r,
+      power * (0.84 + Math.sin(time * (1.9 + i * 0.07) + i) * 0.18
+        + Math.sin(time * 36 + i * 2) * 0.075), color]);
+    const lights = [...dynamic.reverse(), ...ambient].filter(([x, , r]) => x >= this.camera[0] - r
       && x <= this.camera[0] + this.camera[2] + r).slice(0, CAP);
     const gl = this.gl;
     const u = this.lighting.uniforms;
@@ -223,7 +258,7 @@ export class Renderer {
     }
   }
 
-  drawTexture(texture, rect, uv = [0, 0, 1, 1], facing = 1, tint = [1, 1, 1, 1], cloak = 0) {
+  drawTexture(texture, rect, uv = [0, 0, 1, 1], facing = 1, tint = [1, 1, 1, 1], cloak = 0, layer = 0) {
     const gl = this.gl;
     const u = this.lighting.uniforms;
     gl.uniform4fv(u.rect, rect);
@@ -231,6 +266,7 @@ export class Renderer {
     gl.uniform1f(u.flip, facing < 0 ? 1 : 0);
     gl.uniform4fv(u.tint, tint);
     gl.uniform1f(u.cloak, cloak);
+    gl.uniform1i(u.layer, layer);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texture.albedo);
     gl.activeTexture(gl.TEXTURE1);
@@ -260,13 +296,19 @@ export class Renderer {
       const frames = atlas.animations[action];
       const frame = frames[Math.floor(engine.time * 7) % frames.length];
       const size = name === 'enforcer' ? 0.46 : name === 'drone' ? 0.32 : 0.35;
-      const tint = hacked ? [0.62, 1.12, 1.18, 1]
+      const hitFlash = engine.time - unit.hitAt < 0.115;
+      const tint = hitFlash ? [3.1, 2.7, 2.5, 1] : hacked ? [0.62, 1.12, 1.18, 1]
         : [1, 1, 1, unit.hp ? 1 : clamps((1.4 - (engine.time - unit.deadAt)) * 2, 0, 1)];
       this.drawFrame(atlas, frame, unit.x, unit.y, size, unit.facing, tint, 0);
     }
     const hero = engine.hero;
     if (hero.hp) {
       const atlas = this.atlases.hero;
+      for (const ghost of engine.ghosts) {
+        const fade = 1 - (engine.time - ghost.start) / 0.17;
+        this.drawFrame(atlas, atlas.animations.katana[0], ghost.x, ghost.y,
+          0.49, ghost.facing, [0.28, 2.0, 2.6, 0.53 * fade], 0);
+      }
       const frames = atlas.animations[hero.action] || atlas.animations.idle;
       const index = hero.action === 'katana' ? Number(hero.actionUntil - engine.time < 0.135)
         : Math.floor(engine.time * (hero.action === 'run' ? 13 : 3)) % frames.length;
@@ -294,18 +336,47 @@ export class Renderer {
     };
     for (const ray of engine.traces) {
       const alpha = 1 - (engine.time - ray.start) / ray.duration;
-      line(ray.x, ray.y, ray.tx, ray.ty, ray.width * 4, [...ray.color, alpha * 0.18]);
-      line(ray.x, ray.y, ray.tx, ray.ty, ray.width, [...ray.color, alpha * 0.87]);
+      line(ray.x, ray.y, ray.tx, ray.ty, ray.width * 4, [...ray.color, alpha * 0.20]);
+      line(ray.x, ray.y, ray.tx, ray.ty, ray.width, [...ray.color, alpha * 0.73]);
+      line(ray.x * 0.14 + ray.tx * 0.86, ray.y * 0.14 + ray.ty * 0.86,
+        ray.tx, ray.ty, ray.width * 1.1, [1, 0.99, 0.87, alpha]);
+    }
+    for (const burst of engine.sparks) {
+      const age = engine.time - burst.start;
+      const alpha = Math.max(0, 1 - age / 0.27);
+      for (let i = 0; i < 12; i++) {
+        const angle = i * 2.399 + burst.x * 0.013;
+        const vx = Math.cos(angle) * (110 + i * 16) + burst.direction * 125;
+        const vy = Math.sin(angle) * (92 + i * 10);
+        const start = Math.max(0, age - (0.028 + i % 4 * 0.008));
+        line(burst.x + vx * start, burst.y + vy * start + 340 * start ** 2,
+          burst.x + vx * age, burst.y + vy * age + 340 * age ** 2, 1 + i % 2,
+          [...burst.color, alpha ** 1.3]);
+      }
+    }
+    for (const effect of engine.effects) {
+      if (effect.name !== 'vfx_hack') continue;
+      const progress = (engine.time - effect.start) / effect.duration;
+      const radius = 16 + 165 * progress;
+      for (let i = 0; i < 36; i++) {
+        const a = i * Math.PI / 18;
+        const b = (i + 1) * Math.PI / 18;
+        line(effect.x + Math.cos(a) * radius, effect.y + Math.sin(a) * radius * 0.62,
+          effect.x + Math.cos(b) * radius, effect.y + Math.sin(b) * radius * 0.62,
+          2.5 * (1 - progress), [0.45, 0.78, 1, 0.74 * (1 - progress)]);
+      }
     }
     for (const unit of engine.units) {
       if (!unit.hp || unit.trace < 0.24 || unit.kind !== 'turret'
         || unit.hackedUntil > engine.time || engine.hero.cloak) continue;
       line(unit.x, unit.y - 34, engine.hero.x, engine.hero.y - 47, 1.2, [1, 0.16, 0.50, unit.trace * 0.42]);
     }
-    const extract = engine.level.extraction;
-    const markerY = extract.y - 102 + Math.sin(time * 3) * 5;
-    line(extract.x - 11, markerY - 8, extract.x, markerY + 3, 2.5, [0.25, 0.99, 1, 0.82]);
-    line(extract.x, markerY + 3, extract.x + 11, markerY - 8, 2.5, [0.25, 0.99, 1, 0.82]);
+    if (engine.mode === 'playing') {
+      const extract = engine.level.extraction;
+      const markerY = extract.y - 102 + Math.sin(time * 3) * 5;
+      line(extract.x - 11, markerY - 8, extract.x, markerY + 3, 2.5, [0.25, 0.99, 1, 0.82]);
+      line(extract.x, markerY + 3, extract.x + 11, markerY - 8, 2.5, [0.25, 0.99, 1, 0.82]);
+    }
     const [cx, cy, cw, ch] = this.camera;
     for (let i = 0; i < 145; i++) {
       const depth = i % 3;
@@ -323,9 +394,48 @@ export class Renderer {
     gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 6);
   }
 
-  frame(engine, time, dt) {
+  drawSignals(engine, time, show) {
+    const ctx = this.marker;
+    const { width, height } = this.signals;
+    ctx.clearRect(0, 0, width, height);
+    if (!show) return;
+    const [cx, cy, cw, ch] = this.camera;
+    const scale = width / cw;
+    const screen = (x, y) => [(x - cx) * scale, (y - cy) * height / ch];
+    ctx.lineCap = 'round';
+    for (const unit of engine.units) {
+      if (!unit.hp || unit.trace < 0.08 || unit.hackedUntil > engine.time) continue;
+      const [x, y] = screen(unit.x, unit.y - (unit.kind === 'drone' ? 25 : 88));
+      if (x < -20 || x > width + 20 || y < -20 || y > height + 20) continue;
+      const start = Math.PI * 1.19;
+      const span = Math.PI * 0.62;
+      ctx.beginPath();
+      ctx.arc(x, y, 13 * scale, start, start + span);
+      ctx.lineWidth = 3.8 * scale;
+      ctx.strokeStyle = '#0b111ceb';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, 13 * scale, start, start + span * unit.trace);
+      ctx.lineWidth = 2 * scale;
+      ctx.strokeStyle = unit.trace > 0.88 ? '#ff5b80' : '#ffce7d';
+      ctx.stroke();
+    }
+    const target = engine.canExtract() ? engine.level.extraction
+      : engine.hero.energy >= 28 && engine.time >= engine.hero.cooldown.hack ? engine.findHackTarget() : null;
+    if (!target) return;
+    const [x, y] = screen(target.x, target.y - (target.kind === 'drone' ? 42 : 111) + Math.sin(time * 4) * 3);
+    ctx.font = `bold ${Math.max(12, 14 * scale)}px ui-monospace, monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#0a1623db';
+    ctx.fillRect(x - 16 * scale, y - 10 * scale, 32 * scale, 20 * scale);
+    ctx.fillStyle = '#a2fff1';
+    ctx.fillText('[E]', x, y);
+  }
+
+  frame(engine, time, dt, showSignals) {
     const gl = this.gl;
-    this.setCamera(engine, dt);
+    this.setCamera(engine, time, dt);
     gl.clearColor(0.02, 0.03, 0.06, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(this.lighting.id);
@@ -333,10 +443,20 @@ export class Renderer {
     gl.uniform4fv(this.lighting.uniforms.camera, this.camera);
     gl.uniform1i(this.lighting.uniforms.color, 0);
     gl.uniform1i(this.lighting.uniforms.normals, 1);
+    gl.uniform1i(this.lighting.uniforms.skyMask, 2);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.skyMask);
     gl.uniform1f(this.lighting.uniforms.time, time);
     this.lightUniforms(engine, time);
-    this.drawTexture(this.world, [0, 0, engine.level.width, engine.level.height]);
-    this.drawPeople(engine);
+    const [x, y, width, height] = this.camera;
+    const panoWidth = Math.max(1920, width + (engine.level.width - width) * 0.25 + 18);
+    const panoHeight = Math.max(panoWidth * (1080 / 1920), height + 100);
+    this.drawTexture(this.skyline, [x, y, width, height],
+      [(Math.max(0, x) * 0.25 + 8) / panoWidth, Math.max(0, y) * 0.14 / panoHeight,
+        width / panoWidth, height / panoHeight], 1, undefined, 0, 1);
+    this.drawTexture(this.world, [0, 0, engine.level.width, engine.level.height], undefined, 1, undefined, 0, 2);
+    if (engine.mode !== 'title') this.drawPeople(engine);
     this.drawInk(engine, time);
+    this.drawSignals(engine, time, showSignals);
   }
 }

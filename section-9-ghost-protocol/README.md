@@ -9,10 +9,10 @@ sight, cloak through danger, or turn nearby security systems against each other.
 From this directory, run:
 
 ```sh
-python3 -m http.server 8199
+python3 -m http.server 8200
 ```
 
-Open [localhost:8199](http://localhost:8199/). The game runs directly from the
+Open [localhost:8200](http://localhost:8200/). The game runs directly from the
 static server, with no install or build. A WebGL2-capable browser is required.
 
 | Input | Action |
@@ -22,9 +22,11 @@ static server, with no install or build. A WebGL2-capable browser is required.
 | S or Down | Drop through a catwalk |
 | J or right mouse button | Katana |
 | K or left mouse button | SMG; mouse aims |
-| L | Toggle thermo-optic cloak |
+| L or either Shift | Toggle thermo-optic cloak |
 | E | Hack a nearby drone or turret, or extract at the terminal |
 | Esc | Pause or resume |
+| R | Retry after flatlining |
+| M | Toggle sound |
 
 Touch devices have on-screen controls. Cloaking consumes charge and firing
 breaks it. Hacking costs 28 charge; cover makes charge replenish faster.

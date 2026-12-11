@@ -4,80 +4,60 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0a111a">
-    <meta name="description" content="A cyber-tactical stealth action game set in the flooded Kowloon server district.">
     <title>Section 9: Ghost Protocol</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230a111a'/%3E%3Ctext x='7' y='24' font-size='23' font-family='monospace' fill='%237aeee9'%3E9%3C/text%3E%3C/svg%3E">
+    <link rel="icon" href="data:,">
     <link rel="stylesheet" href="./styles.css">
     <script type="module" src="./src/main.js"></script>
   </head>
   <body>
-    <main id="app">
-      <canvas id="scene" aria-label="Kowloon server district game view"></canvas>
+    <main id="app" data-mode="title">
+      <canvas id="scene" aria-label="Kowloon server district"></canvas>
+      <canvas id="signals" aria-hidden="true"></canvas>
       <div class="vignette" aria-hidden="true"></div>
       <section id="hud" hidden aria-label="Mission status">
-        <header class="game-top">
-          <div class="sigil" aria-hidden="true">09</div>
-          <div class="systems">
-            <div class="meter-line"><span>VITALS</span><div id="hp-bar" class="meter" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100"><i></i></div><b id="hp-value">100</b></div>
-            <div class="meter-line"><span>CHARGE</span><div id="energy-bar" class="meter energy" role="progressbar" aria-label="Energy" aria-valuemin="0" aria-valuemax="100"><i></i></div><b id="energy-value">100</b></div>
+        <div class="tactical">
+          <div class="portrait"><img src="../assets/processed/ui/hud_portrait.png" alt=""></div>
+          <div class="gauges">
+            <div id="hp-bar" class="meter vital" role="progressbar" aria-label="Vitality" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i></i></div>
+            <div id="energy-bar" class="meter neural" role="progressbar" aria-label="Neural charge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i></i></div>
           </div>
-          <div class="locator">
-            <span id="sector-number">SECTOR 01 / 03</span>
-            <strong id="sector">Insertion Docks</strong>
-            <div id="route" class="route"><i></i></div>
-          </div>
-          <div id="threat" class="threat">GHOST</div>
-          <button class="utility" id="sound" type="button" aria-pressed="false" title="Toggle sound">♫<span class="sr-only">Mute</span></button>
-          <button class="utility" id="pause" type="button" title="Pause (Esc)">Ⅱ<span class="sr-only">Pause</span></button>
-        </header>
-        <aside class="objective"><span>ACTIVE DIRECTIVE</span><strong>Reach Extraction Core</strong><small id="hint">Use the vault walls to climb the district.</small></aside>
-        <p id="dispatch" class="dispatch" aria-live="polite"></p>
-        <div class="abilities" aria-label="Ability status">
-          <div data-ability="katana"><kbd>J</kbd><span>Katana</span><i></i></div>
-          <div data-ability="smg"><kbd>K</kbd><span>SMG</span><i></i></div>
-          <div data-ability="cloak"><kbd>L</kbd><span>Cloak</span><i></i></div>
-          <div data-ability="hack"><kbd>E</kbd><span>Breach</span><i></i></div>
         </div>
-        <div class="touch" aria-label="Touch controls">
-          <div class="touch-group">
+        <div class="sensor">
+          <div class="threat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M9 12h6m-3-3v6"/></svg><span id="threat">GHOST</span></div>
+          <div class="sector"><span id="sector-number">01</span><svg id="objective" viewBox="0 0 18 18" role="img" aria-label="Direction to extraction"><path d="m6 3 6 6-6 6"/></svg></div>
+        </div>
+        <div class="dock" aria-label="Abilities">
+          <button type="button" data-touch="katana" data-ability="katana" aria-label="Katana (J)"><i class="skill"></i><i class="sweep"></i><kbd>[J]</kbd></button>
+          <button type="button" data-touch="smg" data-ability="smg" aria-label="SMG (K)"><i class="skill"></i><i class="sweep"></i><kbd>[K]</kbd></button>
+          <button type="button" data-touch="cloak" data-ability="cloak" aria-label="Cloak (L or Shift)"><i class="skill"></i><i class="sweep"></i><kbd>[L]</kbd></button>
+          <button type="button" data-touch="hack" data-ability="hack" aria-label="Breach (E)"><i class="skill"></i><i class="sweep"></i><kbd>[E]</kbd></button>
+        </div>
+        <div class="touch" aria-label="Touch movement">
+          <div>
             <button type="button" data-touch="left" aria-label="Move left">◀</button>
             <button type="button" data-touch="right" aria-label="Move right">▶</button>
+          </div>
+          <div>
             <button type="button" data-touch="drop" aria-label="Drop through catwalk">↓</button>
-          </div>
-          <div class="touch-group">
             <button type="button" data-touch="jump" aria-label="Jump or vault">↑</button>
-            <button type="button" data-touch="katana">Blade</button>
-            <button type="button" data-touch="smg">Fire</button>
-            <button type="button" data-touch="cloak">Cloak</button>
-            <button type="button" data-touch="hack">Hack</button>
           </div>
         </div>
       </section>
-      <section id="title" class="title-screen" aria-labelledby="title-heading">
-        <header class="title-top"><div class="brand"><b>09</b><span>PUBLIC SECURITY<br>TACTICAL DIVISION</span></div><span class="online"><i></i> KOWLOON NODE / ONLINE</span></header>
-        <div class="title-content">
-          <p class="eyebrow"><span></span> SECTION 9 <b>//</b> FIELD OPERATIONS</p>
-          <h1 id="title-heading">GHOST<br><em>PROTOCOL</em></h1>
-          <p class="mission">Infiltrate the flooded Kowloon server district. Slip past security, turn its weapons against it, and reach extraction.</p>
-          <button id="play" class="primary" type="button" disabled>PLAY <span aria-hidden="true">↗</span></button>
-          <p id="loading" class="loading" role="status">Establishing connection…</p>
-        </div>
-        <footer class="title-bottom">
-          <div class="title-controls"><span><kbd>A</kbd> <kbd>D</kbd> Move</span><span><kbd>SPACE</kbd> Jump / Vault</span><span><kbd>J</kbd> Katana</span><span><kbd>K</kbd> SMG</span><span><kbd>L</kbd> Cloak</span><span><kbd>E</kbd> Hack / Extract</span></div>
-          <span class="designation">NIGHT OPERATIONS &nbsp; / &nbsp; 01</span>
-        </footer>
+      <section id="title" aria-label="Section 9: Ghost Protocol">
+        <h1><img src="../assets/processed/ui/title_logo.png" alt="Section 9: Ghost Protocol"></h1>
+        <button id="play" class="command" type="button" disabled>PLAY</button>
+        <p id="loading" role="status" hidden></p>
       </section>
-      <section id="result" class="result-screen" aria-labelledby="result-heading" hidden>
-        <div class="result-panel">
-          <p id="result-tag" class="eyebrow">SECTION 9 // AFTER ACTION</p>
-          <h2 id="result-heading"></h2>
-          <p id="result-text"></p>
-          <p id="result-stats"></p>
-          <div class="result-actions">
-            <button id="again" type="button" class="primary">REDEPLOY <span aria-hidden="true">↗</span></button>
-            <button id="title-return" type="button" class="secondary">TITLE SCREEN</button>
-          </div>
-        </div>
+      <section id="result" aria-labelledby="result-heading" hidden>
+        <h2 id="result-heading"><img id="victory-art" src="../assets/processed/ui/victory_banner.png" alt="Extraction Complete" hidden><span id="result-word"></span></h2>
+        <dl id="result-stats" hidden>
+          <div><dt>Rank</dt><dd id="rank"></dd></div>
+          <div><dt>Time</dt><dd id="time"></dd></div>
+          <div><dt>Takedowns</dt><dd id="kills"></dd></div>
+          <div><dt>Hacks</dt><dd id="hacks"></dd></div>
+        </dl>
+        <button id="again" class="command" type="button"></button>
+        <button id="title-return" class="command" type="button" hidden>MAIN MENU</button>
       </section>
     </main>
   </body>

@@ -3,36 +3,28 @@ import { Engine } from './engine.js';
 import { Renderer, jsonAsset } from './renderer.js';
 
 const byId = (id) => document.getElementById(id);
+const app = byId('app');
 const canvas = byId('scene');
-const title = byId('title');
 const play = byId('play');
-const hud = byId('hud');
-const result = byId('result');
-const dispatch = byId('dispatch');
+const again = byId('again');
 const audio = new AudioBank();
 const pressed = new Set();
 const held = new Set();
 const touches = new Map();
-const abilityLabels = ['katana', 'smg', 'cloak', 'hack'];
+const cooldowns = { katana: 0.35, smg: 0.16, cloak: 0.23, hack: 0.8 };
+const dock = [...document.querySelectorAll('[data-ability]')];
 const controlKeys = {
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
   Space: 'jump', KeyW: 'jump', ArrowUp: 'jump', KeyS: 'drop', ArrowDown: 'drop',
-  KeyJ: 'katana', KeyK: 'smg', KeyL: 'cloak', KeyE: 'hack',
+  KeyJ: 'katana', KeyK: 'smg', KeyL: 'cloak', ShiftLeft: 'cloak', ShiftRight: 'cloak', KeyE: 'hack',
 };
-
 let renderer;
 let engine;
 let paused = false;
 let shownMode = '';
 let mouseDown = false;
 let aim = null;
-let messageUntil = 0;
 let frameCount = 0;
-
-function announce(text) {
-  dispatch.textContent = text;
-  messageUntil = engine.time + 2.1;
-}
 
 function clearInput() {
   held.clear();
@@ -55,11 +47,18 @@ window.addEventListener('keydown', (event) => {
     togglePause();
     return;
   }
+  if (event.code === 'KeyR' && !event.repeat && engine?.mode === 'lost') {
+    event.preventDefault();
+    redeploy();
+    return;
+  }
+  if (event.code === 'KeyM' && !event.repeat) audio.setMuted(!audio.muted);
   const action = controlKeys[event.code];
   if (!action || paused || engine?.mode !== 'playing') return;
   event.preventDefault();
+  const alreadyHeld = action === 'cloak' && [...held].some((code) => controlKeys[code] === 'cloak');
   held.add(event.code);
-  if (!event.repeat) pressed.add(action);
+  if (!event.repeat && !alreadyHeld) pressed.add(action);
 });
 window.addEventListener('keyup', (event) => held.delete(event.code));
 window.addEventListener('blur', clearInput);
@@ -87,7 +86,7 @@ for (const button of document.querySelectorAll('[data-touch]')) {
   const { touch } = button.dataset;
   button.addEventListener('pointerdown', (event) => {
     event.preventDefault();
-    if (paused || engine?.mode !== 'playing') return;
+    if (event.button !== 0 || paused || engine?.mode !== 'playing') return;
     button.setPointerCapture(event.pointerId);
     touches.set(event.pointerId, touch);
     pressed.add(touch);
@@ -95,6 +94,9 @@ for (const button of document.querySelectorAll('[data-touch]')) {
   for (const change of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     button.addEventListener(change, (event) => touches.delete(event.pointerId));
   }
+  button.addEventListener('click', (event) => {
+    if (event.detail === 0 && !paused && engine?.mode === 'playing') pressed.add(touch);
+  });
 }
 
 function controls() {
@@ -114,37 +116,27 @@ function controls() {
   return input;
 }
 
-function meter(name, amount) {
-  const bar = byId(`${name}-bar`);
-  const rounded = Math.max(0, Math.ceil(amount));
+function meter(bar, amount) {
   bar.firstElementChild.style.transform = `scaleX(${amount / 100})`;
-  bar.setAttribute('aria-valuenow', rounded);
-  byId(`${name}-value`).textContent = rounded;
+  bar.setAttribute('aria-valuenow', Math.ceil(amount));
 }
 
 function renderHud() {
   const hero = engine.hero;
-  const sector = engine.sector();
-  meter('hp', hero.hp);
-  meter('energy', hero.energy);
-  byId('sector').textContent = sector.name;
-  byId('sector-number').textContent = `SECTOR 0${engine.level.sectors.indexOf(sector) + 1} / 03`;
-  byId('route').firstElementChild.style.transform = `scaleX(${hero.x / engine.level.width})`;
+  meter(byId('hp-bar'), hero.hp);
+  meter(byId('energy-bar'), hero.energy);
+  byId('sector-number').textContent = `0${engine.level.sectors.indexOf(engine.sector()) + 1}`;
   const threat = byId('threat');
-  threat.dataset.level = engine.alert;
-  threat.textContent = hero.cloak ? 'CLOAKED' : engine.alert;
-  const target = engine.findHackTarget();
-  byId('hint').textContent = engine.canExtract() ? 'Press E to uplink and extract.'
-    : target ? `Breach in range · ${target.kind.toUpperCase()} [E]`
-      : engine.vaultWall() ? 'Wall in reach · press Space to vault.'
-        : hero.cover ? 'Inside cover · charge regenerates faster.' : 'Use the vault walls to climb the district.';
-  if (engine.time >= messageUntil) dispatch.textContent = '';
-  for (const name of abilityLabels) {
-    const item = document.querySelector(`[data-ability="${name}"]`);
-    item.dataset.active = String(name === 'cloak' && hero.cloak || name === hero.action
-      || name === 'hack' && target && hero.energy >= 28 ? true : false);
-    const maxTime = { katana: 0.35, smg: 0.16, cloak: 0.23, hack: 0.8 }[name];
-    item.lastElementChild.style.transform = `scaleX(${1 - Math.max(0, hero.cooldown[name] - engine.time) / maxTime})`;
+  threat.parentElement.dataset.level = engine.alert;
+  threat.textContent = { GHOST: 'GHOST', TRACE: 'ALERT', ENGAGED: 'COMBAT' }[engine.alert];
+  const { x, y } = engine.level.extraction;
+  byId('objective').style.transform = `rotate(${Math.atan2(y - hero.y, x - hero.x)}rad)`;
+  const breachReady = engine.canExtract() || Boolean(engine.findHackTarget() && hero.energy >= 28);
+  for (const item of dock) {
+    const name = item.dataset.ability;
+    item.dataset.active = String(name === 'cloak' ? hero.cloak : name === hero.action);
+    item.dataset.ready = String(name === 'hack' && breachReady);
+    item.style.setProperty('--cooldown', `${Math.max(0, hero.cooldown[name] - engine.time) / cooldowns[name]}turn`);
   }
 }
 
@@ -152,21 +144,28 @@ function renderOverlay() {
   const mode = paused ? 'paused' : engine.mode;
   if (shownMode === mode) return;
   shownMode = mode;
-  title.hidden = mode !== 'title';
-  hud.hidden = mode === 'title';
+  app.dataset.mode = mode;
+  byId('title').hidden = mode !== 'title';
+  byId('hud').hidden = mode !== 'playing';
+  const result = byId('result');
   result.hidden = !['lost', 'victory', 'paused'].includes(mode);
   if (result.hidden) return;
-  const [heading, description, button] = {
-    lost: ['SIGNAL LOST', 'The operative’s link dropped in the district. Redeploy and try a different route.', 'REDEPLOY'],
-    victory: ['EXTRACTION COMPLETE', 'The server uplink is secure. Ghost Protocol confirmed.', 'REDEPLOY'],
-    paused: ['OPERATION PAUSED', 'The district is holding. Resume when you are ready.', 'RESUME'],
+  const [heading, button] = {
+    lost: ['FLATLINED', '[R] RETRY'], victory: ['', 'PLAY AGAIN'], paused: ['PAUSED', 'RESUME'],
   }[mode];
-  byId('result-heading').textContent = heading;
-  byId('result-text').textContent = description;
-  byId('again').firstChild.textContent = `${button} `;
-  const { hacks, takedowns, alerts } = engine.stats;
-  byId('result-stats').textContent = `HACKS ${hacks}  /  TAKEDOWNS ${takedowns}  /  ALERTS ${alerts}`;
-  byId('again').focus();
+  byId('result-word').textContent = heading;
+  again.textContent = button;
+  byId('title-return').hidden = mode !== 'paused';
+  byId('victory-art').hidden = byId('result-stats').hidden = mode !== 'victory';
+  if (mode === 'victory') {
+    const { hacks, takedowns, alerts } = engine.stats;
+    byId('rank').textContent = alerts === 0 ? 'S' : alerts <= 3 ? 'A' : 'B';
+    const seconds = Math.floor(engine.time);
+    byId('time').textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+    byId('kills').textContent = String(takedowns);
+    byId('hacks').textContent = String(hacks);
+  }
+  again.focus();
 }
 
 function redeploy() {
@@ -174,7 +173,7 @@ function redeploy() {
   paused = false;
   engine.start();
   renderer.initialCamera = true;
-  announce('Ghost link established. Move through the docks.');
+  renderHud();
   renderOverlay();
 }
 
@@ -182,8 +181,7 @@ play.addEventListener('click', () => {
   audio.unlock().catch((error) => { console.warn('Audio could not be enabled:', error.message); });
   redeploy();
 });
-byId('again').addEventListener('click', () => { if (paused) togglePause(); else redeploy(); });
-byId('pause').addEventListener('click', togglePause);
+again.addEventListener('click', () => { if (paused) togglePause(); else redeploy(); });
 byId('title-return').addEventListener('click', () => {
   clearInput();
   paused = false;
@@ -192,36 +190,37 @@ byId('title-return').addEventListener('click', () => {
   renderOverlay();
   play.focus();
 });
-byId('sound').addEventListener('click', (event) => {
-  audio.setMuted(!audio.muted);
-  event.currentTarget.setAttribute('aria-pressed', audio.muted);
-  event.currentTarget.querySelector('span').textContent = audio.muted ? 'Unmute' : 'Mute';
-});
 
 let previous;
 function loop(now) {
-  const dt = previous === undefined ? 1 / 60 : Math.min((now - previous) / 1000, 1 / 20);
+  const elapsed = previous === undefined ? 1 / 60 : (now - previous) / 1000;
+  const dt = Math.min(elapsed, 1 / 20);
   previous = now;
   if (engine.mode === 'playing' && !paused) {
-    const input = controls();
-    const steps = Math.max(1, Math.ceil(dt / (1 / 60)));
-    engine.tick(dt / steps, input);
-    for (let step = 1; step < steps; step++) {
-      engine.tick(dt / steps, { left: input.left, right: input.right, smg: input.smg,
-        aimX: input.aimX, aimY: input.aimY });
+    const frozen = Math.min(engine.hitStop, elapsed);
+    engine.hitStop -= frozen;
+    const stepTime = Math.min(dt, Math.max(0, elapsed - frozen));
+    if (stepTime > 0) {
+      const input = controls();
+      const steps = Math.max(1, Math.ceil(stepTime / (1 / 60)));
+      engine.tick(stepTime / steps, input);
+      for (let step = 1; step < steps && !engine.hitStop; step++) {
+        engine.tick(stepTime / steps, { left: input.left, right: input.right, smg: input.smg,
+          aimX: input.aimX, aimY: input.aimY });
+      }
+      renderHud();
     }
-    renderHud();
   }
   renderOverlay();
-  if (engine.mode !== 'title') renderer.frame(engine, now / 1000, dt);
+  renderer.frame(engine, now / 1000, dt, !paused && engine.mode === 'playing');
   frameCount++;
   requestAnimationFrame(loop);
 }
 
 async function boot() {
-  renderer = new Renderer(canvas);
+  renderer = new Renderer(canvas, byId('signals'));
   const [level] = await Promise.all([jsonAsset('plan/level_data.json'), renderer.load(), audio.load()]);
-  engine = new Engine(level, { sound: (name) => audio.play(name), notify: announce });
+  engine = new Engine(level, { sound: (name) => audio.play(name) });
   window.section9 = Object.freeze({
     inspect: () => ({
       mode: paused ? 'paused' : engine.mode, time: engine.time, hero: structuredClone(engine.hero),
@@ -230,16 +229,18 @@ async function boot() {
       hacked: engine.units.filter((unit) => unit.hackedUntil > engine.time).map(({ id, kind }) => ({ id, kind })),
       context: renderer.gl instanceof WebGL2RenderingContext ? 'webgl2' : null,
       glError: renderer.gl.getError(), audioState: audio.context?.state ?? null, clips: audio.buffers.size,
+      ambience: Boolean(audio.ambience), camera: [...renderer.camera], hitStop: engine.hitStop,
       frameCount,
     }),
   });
   renderOverlay();
   play.disabled = false;
-  byId('loading').textContent = '';
   requestAnimationFrame(loop);
 }
 
 boot().catch((error) => {
-  byId('loading').textContent = error.message;
+  const loading = byId('loading');
+  loading.hidden = false;
+  loading.textContent = error.message;
   console.error(error);
 });

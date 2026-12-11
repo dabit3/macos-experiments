@@ -29,7 +29,42 @@ export class AudioBank {
       }));
     }
     await this.context.resume();
+    if (!this.ambience) this.startAmbience();
     await this.decoded;
+  }
+
+  startAmbience() {
+    const context = this.context;
+    const rain = context.createBuffer(1, context.sampleRate * 4, context.sampleRate);
+    const samples = rain.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    const source = context.createBufferSource();
+    source.buffer = rain;
+    source.loop = true;
+    const filter = context.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1040;
+    filter.Q.value = 0.47;
+    const rainLevel = context.createGain();
+    rainLevel.gain.value = 0.045;
+    source.connect(filter).connect(rainLevel).connect(this.master);
+    source.start();
+    const droneLevel = context.createGain();
+    droneLevel.gain.value = 0.014;
+    droneLevel.connect(this.master);
+    for (const frequency of [48.9, 73.4, 97.6]) {
+      const oscillator = context.createOscillator();
+      oscillator.frequency.value = frequency;
+      oscillator.connect(droneLevel);
+      oscillator.start();
+    }
+    const swell = context.createOscillator();
+    const depth = context.createGain();
+    swell.frequency.value = 0.17;
+    depth.gain.value = 0.004;
+    swell.connect(depth).connect(droneLevel.gain);
+    swell.start();
+    this.ambience = true;
   }
 
   setMuted(muted) {
