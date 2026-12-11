@@ -90,6 +90,33 @@ const material={grass:0,trail:1,water:2,ridge:3,cave:4,forest:5,granite:0,iron:4
 const actorSize={builder:[1.51,1.58],skitter:[1.42,.84],stalker:[1.46,1.60],golem:[1.72,1.9]};
 const effectId={mine:0,torch:1,wall:2,turret:3};
 const WHITE=[1,1,1];
+const slope=.52, tileEdge=.501;
+const cliffHeight=tile=>(tile?.z??0)*.68;
+const terrainHeight=tile=>cliffHeight(tile)+(tile.kind==='water'?-.24:0);
+
+export function pickTerrain(world,groundX,groundY) {
+  let hit=null, depth=-Infinity;
+  const consider=(tile,x,y,z)=>{
+    const score=x+y+z*.18;
+    if (score>=depth) {hit=tile; depth=score;}
+  };
+  for(const row of world) for(const tile of row) {
+    const {x,y}=tile, z=terrainHeight(tile);
+    const offset=z/(2*slope), topX=groundX+offset, topY=groundY+offset;
+    if (Math.abs(topX-x)<=tileEdge && Math.abs(topY-y)<=tileEdge) consider(tile,topX,topY,z);
+    if (z<=0) continue;
+    const eastX=x+tileEdge, eastY=groundY+eastX-groundX, eastZ=(eastX-groundX)*2*slope;
+    if (Math.abs(eastY-y)<=tileEdge && eastZ>=cliffHeight(row[x+1]) && eastZ<=z) {
+      consider(tile,eastX,eastY,eastZ);
+    }
+    const southY=y+tileEdge, southX=groundX+southY-groundY, southZ=(southY-groundY)*2*slope;
+    if (Math.abs(southX-x)<=tileEdge && southZ>=cliffHeight(world[y+1]?.[x]) && southZ<=z) {
+      consider(tile,southX,southY,southZ);
+    }
+  }
+  return hit;
+}
+
 export async function makeRenderer(canvas) {
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false});
   if (!gl) throw Error('WebGL2 is unavailable. Enable graphics acceleration or try another browser.');
@@ -120,10 +147,10 @@ export async function makeRenderer(canvas) {
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
   gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   let width=1,height=1,unit=36,cx=11,cy=11;
-  const project=(x,y,z=0)=>[width*.5+(x-cx-y+cy)*unit,height*.48+(x-cx+y-cy)*unit*.52-z*unit];
-  function inverse(x,y) {
-    const rect=canvasRect(), a=(x-rect.left-width*.5)/unit,b=(y-rect.top-height*.48)/(unit*.52);
-    return {x:cx+(a+b)/2,y:cy+(b-a)/2};
+  const project=(x,y,z=0)=>[width*.5+(x-cx-y+cy)*unit,height*.48+(x-cx+y-cy)*unit*slope-z*unit];
+  function pick(world,x,y) {
+    const rect=canvasRect(), a=(x-rect.left-width*.5)/unit,b=(y-rect.top-height*.48)/(unit*slope);
+    return pickTerrain(world,cx+(a+b)/2,cy+(b-a)/2);
   }
   let batches={};
   function quad(atlas,frame,verts,tint=WHITE,face=0,glow=0,flip=false) {
@@ -150,7 +177,7 @@ export async function makeRenderer(canvas) {
   }
   function marker(tile,good) {
     if(!tile) return;
-    const {x,y,z}=tile, r=.475, tint=good?[.94,.73,.37]:[.9,.35,.20];
+    const {x,y}=tile, z=terrainHeight(tile), r=.475, tint=good?[.94,.73,.37]:[.9,.35,.20];
     const points=[vertex(x-r,y-r,z+.02),vertex(x+r,y-r,z+.02),vertex(x+r,y+r,z+.02),vertex(x-r,y+r,z+.02)];
     for(let i=0;i<4;i++) line(points[i],points[(i+1)%4],1.1,tint,.68);
   }
@@ -175,17 +202,18 @@ export async function makeRenderer(canvas) {
     for(const row of s.world) for(const t of row) {
       const {x,y}=t;
       if(!visible(x,y)) continue;
-      const z=t.z*.68+(t.kind==='water'?-.24:0);
+      const z=terrainHeight(t);
       const id=!t.hits&&t.kind==='granite'?6:!t.hits&&t.kind==='iron'?7:material[t.kind];
       const variation=.79+((x*31+y*71)%17)/67;
       const tint=t.kind==='grass'?[.84,1.02,.79]:t.kind==='water'?[.56,.84,.88]:t.kind==='cave'?[.67,.79,.90]:WHITE;
       const col=tint.map(n=>n*variation);
-      const a=vertex(x-.501,y-.501,z), b=vertex(x+.501,y-.501,z), c=vertex(x+.501,y+.501,z),d=vertex(x-.501,y+.501,z);
+      const r=tileEdge;
+      const a=vertex(x-r,y-r,z), b=vertex(x+r,y-r,z), c=vertex(x+r,y+r,z),d=vertex(x-r,y+r,z);
       quad('materials',id,[a,b,c,d],col);
       if(z>0) {
-        const east=(s.world[y]?.[x+1]?.z ?? 0)*.68, south=(s.world[y+1]?.[x]?.z ?? 0)*.68;
-        if(east<z) quad('materials',3,[b,c,vertex(x+.501,y+.501,east),vertex(x+.501,y-.501,east)],[.68,.70,.72],1);
-        if(south<z) quad('materials',3,[d,c,vertex(x+.501,y+.501,south),vertex(x-.501,y+.501,south)],[.70,.72,.74],2);
+        const east=cliffHeight(row[x+1]), south=cliffHeight(s.world[y+1]?.[x]);
+        if(east<z) quad('materials',3,[b,c,vertex(x+r,y+r,east),vertex(x+r,y-r,east)],[.68,.70,.72],1);
+        if(south<z) quad('materials',3,[d,c,vertex(x+r,y+r,south),vertex(x-r,y+r,south)],[.70,.72,.74],2);
       }
       if(t.hits) {
         const prop={forest:[0,1.67,2.48],granite:[1,1.08,.83],iron:[2,1.12,.9]}[t.kind], size=.86+variation*.17;
@@ -199,7 +227,7 @@ export async function makeRenderer(canvas) {
         sprite('props',prop[0],x,y,.03,prop[1],prop[2],WHITE,placed.id==='torch'?.57:0);
       }
     }
-    const aimPoint=aim?inverse(aim.x,aim.y):null;
+    const aimPoint=aim?pick(s.world,aim.x,aim.y):undefined;
     const tile=target(s,slot,aimPoint);
     if(tile && distance(p,tile)<2.25) marker(tile,slot===0?tile.hits>0:!tile.hits&&!tile.z&&!buildAt(s,tile.x,tile.y)&&!['water','nest','camp'].includes(tile.kind));
     const entities=[[p,'builder',p.fx-p.fy,p.swing>0?[1.27,1.18,.91]:WHITE]];
@@ -235,5 +263,5 @@ export async function makeRenderer(canvas) {
       gl.drawArrays(gl.TRIANGLES,0,verts.length/12);
     }
   }
-  return {render,inverse};
+  return {render,pick};
 }

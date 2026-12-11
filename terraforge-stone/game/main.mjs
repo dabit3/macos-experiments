@@ -157,7 +157,7 @@ canvas.addEventListener('pointerleave',()=>{aim=null;});
 canvas.addEventListener('pointerdown',e=>{
   if(e.button!==0) return;
   canvas.focus({preventScroll:true});
-  act(render?.inverse(e.clientX,e.clientY));
+  if(state) act(render.pick(state.world,e.clientX,e.clientY));
 });
 for(const button of document.querySelectorAll('[data-motion]')){
   button.addEventListener('pointerdown',e=>{
