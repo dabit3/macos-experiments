@@ -122,6 +122,25 @@ test("solid terrain blocks melee strikes, including lance sweeps", () => {
   }
 });
 
+test("melee troopers maneuver around cover before starting an attack", () => {
+  const passable = (x, y, radius = .7) =>
+    x + radius < 31 || x - radius > 31.5 || y + radius < 29.5;
+  for (const kind of ["trooper_melee", "trooper_heavy"]) {
+    const { game } = fixture({ passable });
+    const enemy = game.enemies.find((trooper) => trooper.kind === kind);
+    game.enemies = [enemy];
+    Object.assign(enemy, { x: 32.5, y: 30, recovery: 0 });
+
+    step(game, .05);
+    assert.equal(enemy.windup, 0, kind);
+    assert.ok(enemy.y < 30, kind);
+
+    for (let i = 0; i < 40 && !enemy.windup; i++) step(game, .05);
+    assert.ok(enemy.windup > 0, kind);
+    assert.equal(game.clearMeleePath(enemy, game.player, distance(enemy, game.player)), true, kind);
+  }
+});
+
 test("Wormsign grows on deep sand; a nearby pad lures the worm through enemies", () => {
   const { game, sounds } = fixture({ surface: () => "deep_open_sand", pads: [{ x: 33, y: 30 }] });
   game.setMove(1, 0);

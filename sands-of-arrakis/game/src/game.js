@@ -305,10 +305,11 @@ export class Game {
         continue;
       }
       enemy.dir = between(enemy, p);
-      if (!enemy.recovery && dist <= stats.range) {
+      const behindCover = !ranged && dist <= stats.range && !this.clearMeleePath(enemy, p, dist);
+      if (!enemy.recovery && dist <= stats.range && !behindCover) {
         enemy.windup = stats.windup;
         if (heavy) this.effect("lance", enemy, stats.windup, { dir: enemy.dir });
-      } else if (dist > stats.range * .77 || ranged && dist < 7.5) {
+      } else if (behindCover || dist > stats.range * .77 || ranged && dist < 7.5) {
         const dir = ranged && dist < 7.5 ? between(p, enemy) : enemy.dir;
         const step = stats.speed * dt;
         this.seek(enemy, dir, Math.min(step, Math.max(.01, dist - 1.35)));
