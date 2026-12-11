@@ -21,7 +21,7 @@ def uri(path):
     return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
 
 
-def paint(kind, target, prompt="", refs=(), ratio="16:9"):
+def paint(kind, target, prompt="", refs=(), ratio="16:9", *, style=STYLE, seed=None):
     if target.exists():
         return target
     if kind == "normals":
@@ -31,7 +31,9 @@ def paint(kind, target, prompt="", refs=(), ratio="16:9"):
         body = {"prompt": prompt, "resolution": CONFIG["resolution"],
                 "aspect_ratio": ratio, "output_format": "png"}
         if kind == "edit":
-            body["image_urls"] = [uri(STYLE), *(uri(p) for p in refs)]
+            body["image_urls"] = [uri(style), *(uri(p) for p in refs)]
+    if seed is not None:
+        body["seed"] = seed
     print(f"fal {kind}: {target.name}", flush=True)
     ticket = json.loads(request("https://queue.fal.run/" + CONFIG[kind], body))
     for _ in range(150):
