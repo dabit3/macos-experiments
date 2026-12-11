@@ -3,59 +3,104 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#171712">
+  <meta name="theme-color" content="#101614">
   <title>Chrome &amp; Dust: Frontier 2099</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="game/ui.css">
 </head>
 <body>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
+    <symbol id="mark" viewBox="0 0 56 48"><path d="M2 3h13l13 22L41 3h13L28 46z M19 3h18l-9 15z" fill="currentColor"/></symbol>
+    <symbol id="rotor" viewBox="0 0 32 32"><path d="M16 3l8 3 5 10-5 10-8 3-8-3-5-10L8 6z M16 10l6 6-6 6-6-6z" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+    <symbol id="visor-icon" viewBox="0 0 32 32"><path d="M3 10h26v12H3z M8 16h6m4 0h6" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="plasma-icon" viewBox="0 0 32 32"><path d="m17 2-9 16h7l-1 12 11-18h-8z" fill="currentColor"/></symbol>
+    <symbol id="revolver-icon" viewBox="0 0 64 24"><path d="M2 3h43l4 3h12v6H34l-7 11H15l5-11H2zm29 3v3h8V6z" fill="currentColor" fill-rule="evenodd"/></symbol>
+    <symbol id="scattergun-icon" viewBox="0 0 64 24"><path d="M2 7h18l7-3h35v5H35v3H21L3 21H1V12z" fill="currentColor"/></symbol>
+  </svg>
   <main id="shell" data-phase="title">
     <div id="viewport" aria-label="First-person game view"></div>
-    <div id="thermal"></div><div id="damage"></div><div id="scanlines"></div>
+    <div id="thermal"></div><div id="damage"></div>
     <div id="hud" hidden>
-      <header class="hud-top"><div class="badge">C<span>+</span>D <small>FRONTIER / 2099</small></div>
-        <div class="bearing"><span id="bearing">N · 000°</span><b id="target">◇ CONTACT</b></div>
-        <button id="pause" type="button" aria-label="Pause"><span aria-hidden="true">Ⅱ</span></button>
+      <svg class="helmet" viewBox="0 0 1280 720" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M7 114V46L39 17H280M1000 17h241l32 29v68M7 594v80l32 29h164m874 0h164l32-29v-80"/>
+        <path class="helmet-secondary" d="M13 140V49l30-26h145m904 0h145l30 26v91M13 570v100l30 26h114m966 0h114l30-26V570"/>
+      </svg>
+      <header class="hud-top">
+        <div class="hud-call"><svg aria-hidden="true"><use href="#mark"/></svg><span>FRONTIER</span></div>
+        <div class="compass">
+          <div class="compass-readout"><span id="bearing">000° N</span></div>
+          <div class="compass-track"><span id="compass-ticks"></span><i></i></div>
+          <b id="target">◇ 0 m</b>
+        </div>
+        <button id="pause" type="button" aria-label="Pause">Ⅱ</button>
       </header>
-      <div class="mission"><small>LIVE CONTRACT / 07</small><strong>RETIRE THE ROGUE SYNTH</strong>
-        <span id="hostiles"></span></div>
+      <div class="mission"><svg aria-hidden="true"><use href="#rotor"/></svg><div><strong>RETIRE THE ROGUE SYNTH</strong><span id="hostiles"></span></div></div>
       <div id="reticle" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
       <p id="feed" role="status"></p>
       <div class="hud-bottom">
-        <div class="vitals"><small>SUIT INTEGRITY</small><strong id="health">100</strong>
-          <div class="meter"><i id="healthbar"></i></div><span id="visor-state">VISOR / STANDBY</span></div>
-        <div class="loadout"><small id="weapon">01 / HEAVY REVOLVER</small>
-          <strong id="ammo">06 <span>/ ∞</span></strong><div id="equipment">[1] REVOLVER [2] SCATTERGUN [G] PLASMA [Q] VISOR</div></div>
+        <div class="vitals">
+          <div class="vital-readout"><strong id="health">100</strong><small>SUIT<br>INTEGRITY</small></div>
+          <div class="meter"><i id="healthbar"></i></div>
+        </div>
+        <div class="gear">
+          <div title="Thermal visor"><svg aria-hidden="true"><use href="#visor-icon"/></svg><b id="visor-state">100%</b><kbd>Q</kbd></div>
+          <div title="Plasma grenade"><svg aria-hidden="true"><use href="#plasma-icon"/></svg><b id="equipment">03</b><kbd>G</kbd></div>
+        </div>
+        <div class="loadout">
+          <div class="ammo-readout"><svg aria-hidden="true"><use id="weapon-icon" href="#revolver-icon"/></svg><strong id="ammo">06 <span>/ ∞</span></strong></div>
+          <small id="weapon">HEAVY REVOLVER</small>
+        </div>
       </div>
       <div id="touch" aria-label="Touch controls">
         <div id="stick" aria-label="Move"><i></i></div><div id="look" aria-label="Drag to look"></div>
         <div class="touch-actions">
-          <button data-act="visor" type="button">THERMAL</button><button data-act="grenade" type="button">PLASMA</button>
-          <button data-act="swap" type="button">SWAP</button><button data-act="reload" type="button">RELOAD</button>
-          <button data-act="fire" type="button">FIRE</button>
+          <button data-act="visor" aria-label="Thermal visor" type="button"><svg aria-hidden="true"><use href="#visor-icon"/></svg></button>
+          <button data-act="grenade" aria-label="Plasma grenade" type="button"><svg aria-hidden="true"><use href="#plasma-icon"/></svg><span>3</span></button>
+          <button data-act="swap" aria-label="Swap weapon" type="button">⇄</button>
+          <button data-act="reload" aria-label="Reload" type="button">↻</button>
+          <button data-act="fire" aria-label="Fire" type="button"><svg aria-hidden="true"><use href="#rotor"/></svg></button>
         </div>
       </div>
     </div>
     <section id="title" class="overlay" aria-labelledby="game-title">
-      <div class="title-top"><span class="wordmark"><b>✳</b> FRONTIER<br><i>BOUNTY NETWORK</i></span><span class="station">SECTOR 07 <i></i> LIVE FEED</span></div>
-      <div class="title-copy">
-        <div class="eyebrow"><b></b> WASTELAND FIELD OPERATIONS <span>/ 2099</span></div>
-        <h1 id="game-title">CHROME<span>&amp;</span><br>DUST<span class="period">.</span></h1>
-        <div class="contract">F R O N T I E R &nbsp; // &nbsp; 2 0 9 9</div>
-        <p>A rogue synth has gone dark in the ruins. Follow the heat signature. Bring the contract to a close.</p>
-        <button id="start" class="primary" type="button" disabled>LINKING TO SECTOR… <span>↗</span></button>
-        <p class="controls desktop"><b>WASD</b> Move · <b>Mouse</b> Aim / Fire · <b>Shift</b> Sprint<br><b>1 / 2</b> Swap · <b>R</b> Reload · <b>G</b> Plasma · <b>Q</b> Thermal</p>
-        <p class="controls mobile">Left thumb to move · Drag right to aim · Tap FIRE</p>
-        <p id="error" role="alert" hidden></p>
+      <div class="title-lockup">
+        <h1 id="game-title">
+          <svg viewBox="0 0 608 140" role="img" aria-label="Chrome and Dust">
+            <defs><linearGradient id="chrome" x2="0" y2="100%" gradientUnits="objectBoundingBox"><stop stop-color="#fff4d9"/><stop offset=".51" stop-color="#c5c8b8"/><stop offset=".52" stop-color="#9d9b89"/><stop offset="1" stop-color="#ded3b1"/></linearGradient></defs>
+            <g fill="url(#chrome)">
+              <path d="M15 7h66L69 24H27L17 35v27l10 11h53L68 90H15L0 73V24z M91 7h18v33h44V7h18v83h-18V57h-44v33H91z"/>
+              <path fill-rule="evenodd" d="M183 7h57l16 16v22l-12 12 17 33h-21l-17-32h-22v32h-18zm18 17v17h32l5-5v-7l-5-5z M280 7h55l15 17v49l-15 17h-55l-15-17V24zm12 17-9 9v31l9 9h31l9-9V33l-9-9z"/>
+              <path d="M362 7h17l33 36 33-36h17v83h-18V34l-32 33-32-33v56h-18z M475 7h76l-12 17h-46v16h43v17h-43v16h58l-12 17h-64z"/>
+              <path fill-rule="evenodd" d="M0 100h41l11 9v20l-11 11H0zm11 9v22h25l6-5v-12l-6-5z"/>
+              <path d="M60 100h10v25l6 6h22l6-6v-25h10v30l-10 10H70l-10-10z M133 100h49l-7 9h-38l-4 3 4 3h34l10 8v9l-10 8h-49l7-9h38l4-3-4-4h-34l-10-8v-8z M190 100h60l-7 9h-18v31h-11v-31h-24z"/>
+            </g>
+            <path fill="#ffb471" d="M568 16h27l8 8v16l-8 9 13 15-8 10-8-8-8 8h-19l-9-8V51l12-11-8-8v-8zm4 9v4l8 8 11-8v-4zm5 22-9 8v7h13l5-5z"/>
+            <path fill="#ffb471" d="M263 119h345l-11 4H263z"/>
+          </svg>
+        </h1>
+        <div class="title-era">FRONTIER <span>2099</span></div>
+        <div class="title-menu">
+          <button id="start" class="menu-action" type="button" disabled>LINKING<span aria-hidden="true">▰</span></button>
+          <button id="controls" class="menu-action minor" type="button" aria-expanded="false" aria-controls="bindings">CONTROLS<span aria-hidden="true">▰</span></button>
+          <div id="bindings" hidden>
+            <dl class="desktop"><div><dt>WASD</dt><dd>Move</dd></div><div><dt>MOUSE</dt><dd>Aim / fire</dd></div><div><dt>SHIFT</dt><dd>Sprint</dd></div><div><dt>1 / 2</dt><dd>Swap</dd></div><div><dt>R</dt><dd>Reload</dd></div><div><dt>G / Q</dt><dd>Plasma / thermal</dd></div></dl>
+            <dl class="mobile"><div><dt>LEFT STICK</dt><dd>Move</dd></div><div><dt>DRAG RIGHT</dt><dd>Aim</dd></div><div><dt>RETICLE</dt><dd>Fire</dd></div></dl>
+          </div>
+          <p id="error" role="alert" hidden></p>
+        </div>
       </div>
-      <div class="title-bottom"><span>35° 04′ N &nbsp; / &nbsp; THE DUST BELT</span><span>INTERNAL USE · DO NOT DISTRIBUTE</span></div>
+      <div class="title-stamp"><svg aria-hidden="true"><use href="#mark"/></svg><span>THE DUST BELT<br><b>SECTOR 07</b></span></div>
     </section>
     <section id="outcome" class="overlay" hidden aria-labelledby="result-title">
-      <div class="result"><div class="eyebrow"><b></b> FIELD OPERATIONS / 07</div>
-        <h2 id="result-title"></h2><p id="result-copy"></p>
+      <div class="result">
+        <svg class="result-mark" aria-hidden="true"><use href="#mark"/></svg>
+        <h2 id="result-title"></h2>
+        <p id="result-copy"></p>
         <div id="results"></div>
-        <button id="again" class="primary" type="button">REDEPLOY <span>↗</span></button>
-        <button id="home" class="secondary" type="button">RETURN TO TERMINAL</button>
+        <nav class="result-actions" aria-label="Contract actions">
+          <button id="again" class="menu-action" type="button">REDEPLOY<span aria-hidden="true">▰</span></button>
+          <button id="home" class="menu-action minor" type="button">EXIT TO TITLE<span aria-hidden="true">▰</span></button>
+        </nav>
       </div>
     </section>
   </main>

@@ -18,6 +18,32 @@ ENEMIES = ("needle scout synth", "rust-cloaked raider", "broad teal armored ward
            "rogue masked synth with white coat and amber circular core")
 
 
+def key_art():
+    compositions = (
+        ("key-art", "Landscape 16:9 game title background. Place hunter on the far right, "
+                    "occupying the rightmost third. Keep the left half dark, low contrast, "
+                    "and clear with layered smoke and a softly visible ruined skyline."),
+        ("key-art-portrait", "Portrait 2:3 game title background. Show hunter in upper middle "
+                             "third looking sideways, with a ruined skyline, backlit by a "
+                             "pale dusty sun. Lower half is dark and quiet for title and menu."),
+    )
+    for stem, framing in compositions:
+        source = paint(RAW / f"{stem}.png",
+                       "Paint original AAA science-fiction game key art, tactile high-end "
+                       "digital oils, arresting chiaroscuro. A lone frontier bounty hunter "
+                       "with a squared dark ceramic breathing helmet, two tiny mint lights, "
+                       "weathered bronze armor, and ragged soot-black cape. Standing in the "
+                       "shadow of an immense ruined concrete megastructure, layered distant "
+                       "orange dust veiling the larger city. Keep the palette restrained: "
+                       "oxide red, rust, dark graphite and pale gold with a hint of mint. "
+                       "Specific crafted artifact detail in the helmet, atmospheric scale "
+                       "beyond. No writing, logos, title, graphics, UI or frames. " + framing,
+                       aspect="16:9" if stem == "key-art" else "2:3")
+        artwork = Image.open(source).convert("RGB")
+        artwork.thumbnail((1920, 1440), Image.Resampling.LANCZOS)
+        artwork.save(OUT / f"{stem}.webp", quality=91)
+
+
 def normal(src):
     return paint(RAW / f"{src.stem}_normal.png", references=(src,), mode="normals")
 
@@ -151,7 +177,8 @@ if __name__ == "__main__":
     import sys
     for directory in (RAW, OUT, NORMALS, ASSETS / "audio"):
         directory.mkdir(parents=True, exist_ok=True)
-    jobs = dict(arena=arena, surfaces=surfaces, characters=characters, effects=effects)
+    jobs = dict(arena=arena, surfaces=surfaces, characters=characters, effects=effects,
+                key_art=key_art)
     selected = sys.argv[1:] or list(jobs)
     with ThreadPoolExecutor(max_workers=4) as pool:
         for result in pool.map(lambda name: jobs[name](), selected):

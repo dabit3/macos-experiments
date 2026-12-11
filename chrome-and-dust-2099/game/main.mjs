@@ -4,7 +4,9 @@ import {createView, url} from './view.mjs';
 const $=id=>document.getElementById(id);
 const ui=Object.fromEntries(['shell','viewport','title','outcome','hud','start','target','bearing',
   'hostiles','health','healthbar','ammo','weapon','equipment','visor-state','feed','damage','reticle',
-  'pause','again','home','result-title','result-copy','results','stick','look','touch','error'].map(id=>[id,$(id)]));
+  'pause','again','home','result-title','result-copy','results','stick','look','touch','error',
+  'compass-ticks','weapon-icon','controls','bindings'].map(id=>[id,$(id)]));
+const touchPlasma=ui.touch.querySelector('[data-act=grenade] span');
 let touchMode=matchMedia('(pointer: coarse)').matches;
 ui.shell.classList.toggle('touch-mode',touchMode);
 const keys=new Set();
@@ -58,7 +60,7 @@ function begin() {
   arena=createArena(plan);view.reset(arena.state);
   hitTime=damageTime=0;
   pitch=seeded(2107);toggle('play');capture();
-  showFeed('CONTRACT ACTIVE  /  FOLLOW THE DIAMOND');
+  showFeed('BOUNTY SIGNAL ACQUIRED');
 }
 function resume() {
   if(phase!=='pause')return;
@@ -69,14 +71,10 @@ function overlay(next) {
   const s=arena.state;
   clearInput();toggle(next);
   if (document.pointerLockElement) document.exitPointerLock();
-  ui['result-title'].textContent={pause:'SIGNAL PAUSED',win:'BOUNTY CLOSED',loss:'SIGNAL LOST'}[next];
-  ui['result-copy'].textContent={
-    pause:'Field connection on hold. Resume when you’re ready.',
-    win:'Rogue synth retired. Contract confirmed by Frontier Control.',
-    loss:'Your suit went dark in the Dust Belt. Break line of sight when you spot incoming fire.'
-  }[next];
-  ui.results.textContent=next==='pause'?'SECTOR 07 / FIELD LINK STANDBY':
-    `${String(s.kills).padStart(2,'0')} NEUTRALIZED · ${Math.floor(s.time)}S IN FIELD · ${s.player.hp} SUIT`;
+  ui['result-title'].textContent={pause:'PAUSED',win:'BOUNTY CLOSED',loss:'SIGNAL LOST'}[next];
+  ui['result-copy'].textContent={pause:'SECTOR 07',win:'ROGUE SYNTH RETIRED',loss:'SUIT OFFLINE'}[next];
+  ui.results.hidden=next==='pause';
+  ui.results.textContent=`${String(s.kills).padStart(2,'0')} NEUTRALIZED  /  ${Math.floor(s.time)} S  /  ${s.player.hp}% SUIT`;
   ui.again.firstChild.textContent=next==='pause'?'RESUME CONTRACT ':'REDEPLOY ';
   ui.again.focus({preventScroll:true});
 }
@@ -100,6 +98,10 @@ function switchPointer(e) {
 document.addEventListener('pointerdown',switchPointer,true);
 document.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')switchPointer(e);},true);
 ui.start.addEventListener('click',begin);
+ui.controls.addEventListener('click',()=>{
+  ui.bindings.hidden=!ui.bindings.hidden;
+  ui.controls.setAttribute('aria-expanded',String(!ui.bindings.hidden));
+});
 ui.again.addEventListener('click',()=>phase==='pause'?resume():begin());
 ui.home.addEventListener('click',()=>{
   toggle('title');ui.shell.classList.remove('thermal');ui.damage.style.opacity='0';ui.start.focus();
@@ -171,16 +173,19 @@ function hud(s) {
   const axis=['N','NE','E','SE','S','SW','W','NW'][Math.round(bearing/45)%8];
   const dx=target.x-p.x,dz=target.z-p.z;
   const off=Math.atan2(Math.sin(Math.atan2(dx,-dz)-p.yaw),Math.cos(Math.atan2(dx,-dz)-p.yaw));
-  ui.bearing.textContent=`${axis} · ${String(bearing).padStart(3,'0')}°`;
-  ui.target.textContent=`${off<-.18?'‹':off>.18?'›':'◇'} BOUNTY ${Math.round(Math.hypot(dx,dz))}m`;
-  ui.hostiles.textContent=`${s.enemies.length-s.kills} SIGNALS REMAINING`;
+  ui.bearing.textContent=`${String(bearing).padStart(3,'0')}° ${axis}`;
+  ui['compass-ticks'].style.translate=`${-bearing % 15 * 2}px 0`;
+  ui.target.textContent=`${off<-.18?'‹':off>.18?'›':'◇'} ${Math.round(Math.hypot(dx,dz))} m`;
+  ui.hostiles.textContent=`${s.enemies.length-s.kills} HOSTILES`;
   ui.health.textContent=String(p.hp).padStart(2,'0');
-  ui.healthbar.style.width=p.hp+'%';
+  ui.healthbar.style.scale=`${p.hp/100} 1`;
+  ui.hud.classList.toggle('critical',p.hp<=25);
   ui.ammo.firstChild.textContent=String(p.ammo[p.weapon]).padStart(2,'0')+' ';
-  ui.weapon.textContent=`0${p.weapon+1} / ${WEAPONS[p.weapon].name}`;
-  ui.equipment.textContent=`[1] [2] SWAP  [R] RELOAD  [G] PLASMA ×${p.plasma}  [Q] VISOR`;
-  ui['visor-state'].textContent=`VISOR / ${p.thermal?'THERMAL':p.lockout?'CHARGING':'STANDBY'} ${Math.ceil(p.energy)}%`;
-  ui.touch.querySelector('[data-act=grenade]').textContent=`PLASMA ${p.plasma}`;
+  ui.weapon.textContent=WEAPONS[p.weapon].name;
+  ui['weapon-icon'].setAttribute('href',p.weapon?'#scattergun-icon':'#revolver-icon');
+  ui.equipment.textContent=String(p.plasma).padStart(2,'0');
+  ui['visor-state'].textContent=`${Math.ceil(p.energy)}%`;
+  touchPlasma.textContent=p.plasma;
   ui.shell.classList.toggle('thermal',p.thermal);
   ui.damage.style.opacity=Math.min(.87,damageTime*2.8);
   ui.reticle.classList.toggle('hit',hitTime>0);
@@ -222,11 +227,11 @@ try {
   if(!response.ok)throw new Error('Arena data failed to load');
   plan=await response.json();
   view=await createView(ui.viewport,plan);
-  ui.start.firstChild.textContent='ACCEPT CONTRACT ';
+  ui.start.firstChild.textContent='DEPLOY ';
   ui.start.disabled=false;
   requestAnimationFrame(frame);
 } catch(error) {
   console.error(error);
   ui.error.hidden=false;
-  ui.error.textContent='Field link unavailable. Serve this folder over HTTP and use a WebGL 2–capable browser.';
+  ui.error.textContent='WebGL 2 unavailable. Open in a browser with hardware acceleration.';
 }
