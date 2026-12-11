@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 import os
 import sys
@@ -16,7 +17,10 @@ def data_url(path):
 
 
 def call(model, payload, output):
-    if output.exists():
+    cache_stamp = output.with_suffix(".sha256") if model == "normals" else None
+    source_hash = hashlib.sha256(payload["image_url"].encode()).hexdigest() if cache_stamp else None
+    if output.exists() and (cache_stamp is None or
+                            cache_stamp.exists() and cache_stamp.read_text().strip() == source_hash):
         return
     headers = {"Authorization": "Key " + os.environ["FAL_KEY"]}
 
@@ -40,7 +44,11 @@ def call(model, payload, output):
         raise RuntimeError(f"{model}: no image in result; keys={list(result)}")
     image = requests.get(candidates[0]["url"], timeout=60)
     image.raise_for_status()
+    if cache_stamp:
+        cache_stamp.unlink(missing_ok=True)
     output.write_bytes(image.content)
+    if cache_stamp:
+        cache_stamp.write_text(source_hash + "\n")
     print(f"{model}: {output.relative_to(ROOT)}", flush=True)
 
 
